@@ -36,9 +36,10 @@ pnpm.cmd run dev
 | 位置 | 所需文件 |
 | --- | --- |
 | `.tools/WinDivert/2.2.2/x64/` | `WinDivert.dll`、`WinDivert64.sys`、`WinDivert-LICENSE.txt` |
-| `.tools/` | `windowsdesktop-runtime-10.0.16-win-x64.exe` |
 
-请使用上游正式发布的文件，并保留构建脚本中的哈希及签名校验。回到源码根目录，执行以下命令。
+从 [WinDivert 2.2.2 官方发布页](https://github.com/basil00/WinDivert/releases/tag/v2.2.2) 获取 `WinDivert-2.2.2-A.zip`。将其中 `x64` 目录的两个二进制文件放到上表目录，把压缩包根目录的 `LICENSE` 复制为 `WinDivert-LICENSE.txt`。文件必须与 [Payload.txt](../integration/Winflux.Setup/Payload.txt) 一致。
+
+轻量安装器不打包 .NET 运行时。构建前请准备好 SDK，并保留依赖校验。在源码根目录执行以下命令。
 
 ```powershell
 .\integration\Winflux.Setup\Restore.ps1
@@ -53,7 +54,7 @@ pnpm.cmd run dev
 
 ## 许可
 
-Winflux 自有源码采用 [MPL 2.0](../LICENSE)，另有标明的文件及第三方组件以各自许可为准。安装包内的第三方声明见 `Notices.txt` 及随附的许可证文件。
+Winflux 自有源码采用 [MPL 2.0](../LICENSE)，另有标明的文件及第三方组件以各自许可为准。安装包内的第三方声明见 `Notices.txt` 和 `WinDivert-LICENSE.txt`。WinDivert 使用未修改的上游文件，可获取[对应源码和构建脚本](https://github.com/basil00/WinDivert/tree/1789526ecfb9ff5397c94f9f54c1a3dc2fb60440)。
 
 Copyright (c) 2026 AppRoute contributors
 

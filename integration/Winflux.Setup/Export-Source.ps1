@@ -16,10 +16,10 @@ $paths=@(
 )
 $files=@(git -c core.quotepath=false ls-files --cached --others --exclude-standard -- @paths | Where-Object {
     $_ -notmatch '^tests/.*\.ps1$' -and $_ -notmatch '(^|/)(\.scratch|bin|obj|publish[^/]*|node_modules|\.cache|dist(-installed)?|profiles)/' -and
-    $_ -match '(\.(cs|csproj|slnx|props|targets|cpp|vcxproj|h|inf|ts|tsx|cjs|css|mjs|html|svg|ico|xaml|ps1|md|gitignore|gitattributes)|(?:^|/)(Astryx-LICENSE\.txt|Version\.txt|Release\.txt|Payload\.txt|pnpm-(lock|workspace)\.yaml|tsconfig\.json|packages\.lock\.json|package\.json|LICENSE|global\.json|NuGet\.Config))$'
+    $_ -match '(\.(cs|csproj|slnx|props|targets|cpp|vcxproj|h|inf|ts|tsx|cjs|css|mjs|html|svg|ico|xaml|ps1|md|gitignore|gitattributes)|(?:^|/)(Astryx-LICENSE\.txt|ThirdParty\.txt|Version\.txt|Release\.txt|Payload\.txt|pnpm-(lock|workspace)\.yaml|tsconfig\.json|packages\.lock\.json|package\.json|LICENSE|global\.json|NuGet\.Config))$'
 } | Sort-Object -Unique)
 if($LASTEXITCODE){throw 'Source inventory failed'}
-foreach($required in 'integration/Winflux.Setup/Version.txt','integration/Winflux.Setup/Release.txt','integration/Winflux.Setup/Payload.txt',"$a/frontend/src/main.tsx","$a/frontend/pnpm-lock.yaml","$a/host/packages.lock.json",'src/AppRoute.Service/packages.lock.json'){
+foreach($required in 'integration/Winflux.Setup/ThirdParty.txt','integration/Winflux.Setup/Version.txt','integration/Winflux.Setup/Release.txt','integration/Winflux.Setup/Payload.txt',"$a/frontend/src/main.tsx","$a/frontend/pnpm-lock.yaml","$a/host/packages.lock.json",'src/AppRoute.Service/packages.lock.json'){
     if($required -notin $files){throw "Missing $required"}
 }
 $out=New-Item -ItemType Directory -Path $Destination

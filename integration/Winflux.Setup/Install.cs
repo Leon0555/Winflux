@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
-using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
@@ -99,7 +98,7 @@ namespace Winflux.Setup
             return Directory.Exists(path) && Directory.GetDirectories(path).Any(dir=>Stable10(Path.GetFileName(dir)) &&
                 File.Exists(Path.Combine(dir,file)));
         }
-        static bool RuntimePresent()
+        internal static bool RuntimePresent()
         {
             string dir=Path.Combine(PF,"dotnet");
             using(var key=Registry.LocalMachine.OpenSubKey(@"SOFTWARE\dotnet\Setup\InstalledVersions\x64"))
@@ -125,32 +124,9 @@ namespace Winflux.Setup
             return false;
         }
 #endif
-        static int RuntimeOutcome(int exit,bool present)
-        {
-            if(exit==3010 || exit==1641) return 3010;
-            return (exit==0 || exit==1638) && present ? 0 : 21;
-        }
         static int PrepareRuntime()
         {
-            if(RuntimePresent()) return 0;
-            string temp=Path.Combine(PF,"WinfluxSetup-"+Guid.NewGuid().ToString("N"));
-            string path=Path.Combine(temp,"windowsdesktop-runtime-10.0.16-win-x64.exe");
-            FreshDirectory(temp,Private);
-            try
-            {
-                using(var src=Package.Open("DesktopRuntime")) Write(path,src,Private,PackagePins.Runtime);
-                using(var file=File.Open(path,FileMode.Open,FileAccess.Read,FileShare.Read))
-                {
-                    Package.Verify(file,PackagePins.Runtime);
-                    using(var process=Process.Start(new ProcessStartInfo(path,"/install /quiet /norestart") {
-                        UseShellExecute=false,WorkingDirectory=temp }))
-                    {
-                        process.WaitForExit();
-                        return RuntimeOutcome(process.ExitCode,RuntimePresent());
-                    }
-                }
-            }
-            finally { File.Delete(path); Directory.Delete(temp,false); }
+            return RuntimePresent() ? 0 : 21;
         }
         static bool Conflict(string name)
         {
@@ -181,8 +157,7 @@ namespace Winflux.Setup
                 !CanRetireDriver(ServiceControllerStatus.Running,0,3) && !CanRetireDriver(ServiceControllerStatus.StopPending,0,3) &&
                 !CanRetireDriver(ServiceControllerStatus.Stopped,1,3) && !CanRetireDriver(ServiceControllerStatus.Stopped,0,2));
             if(!Stable10("10.0.16") || Stable10("10.0.16-preview") || Stable10("9.0.22") ||
-               RuntimeOutcome(0,false)==0 || RuntimeOutcome(1638,false)==0 || RuntimeOutcome(3010,true)!=3010 ||
-               RuntimeOutcome(1603,true)==0 || RuntimeOutcome(0,true)!=0 || !Conflict("WinDivert14") ||
+               Stable10("10.0") || Stable10("10.0.1.1") || Stable10("11.0.0") || !Conflict("WinDivert14") ||
                !Conflict(Service) || Conflict("Spooler")) throw new InvalidDataException();
         }
 

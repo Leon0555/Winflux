@@ -12,6 +12,7 @@ using System.Threading;
 using System.Windows.Forms;
 
 [assembly:AssemblyProduct("Winflux")]
+[assembly:AssemblyCopyright("Copyright (c) 2026 AppRoute contributors")]
 [assembly:AssemblyTitle("Winflux 安装程序")]
 [assembly:AssemblyDescription("Winflux 安装程序 · Windows 11 x64")]
 namespace Winflux.Setup
@@ -63,7 +64,8 @@ namespace Winflux.Setup
                 files["WinDivert64.sys"] != PackagePins.Driver) throw new InvalidDataException();
             files.Add("SHA256SUMS",PackagePins.Manifest);
             foreach (var item in files) using (var stream = Open(item.Key)) Verify(stream,item.Value);
-            using (var stream = Open("DesktopRuntime")) Verify(stream,PackagePins.Runtime);
+            if (Assembly.GetExecutingAssembly().GetManifestResourceNames().Length != files.Count)
+                throw new InvalidDataException("安装包包含未知资源。");
             return files;
         }
     }
@@ -84,7 +86,7 @@ namespace Winflux.Setup
                     Package.Read();
                     using (var bad = new MemoryStream(new byte[1]))
                     {
-                        try { Package.Verify(bad,PackagePins.Runtime); return 11; }
+                        try { Package.Verify(bad,PackagePins.Manifest); return 11; }
                         catch (InvalidDataException) { }
                     }
                     Install.CheckPolicy();
@@ -108,6 +110,11 @@ namespace Winflux.Setup
             upgrade=!remove && Directory.Exists(Install.Root);
 #endif
             string title = remove ? "卸载 Winflux" : upgrade ? "更新 Winflux" : "安装 Winflux";
+            if (!remove)
+            {
+                try { if (!DesktopRuntimeReady(title)) return 1223; }
+                catch { return Finish(21,false,title); }
+            }
             if (remove && MessageBox.Show("卸载 Winflux 和后台服务？\n\n请先停止分流并退出 Winflux。代理与规则将保留在本机，原账号重装此版本后自动恢复。",
                     title, MessageBoxButtons.OKCancel,MessageBoxIcon.Information) != DialogResult.OK) return 1223;
             int code;
@@ -124,6 +131,41 @@ namespace Winflux.Setup
                     title,MessageBoxButtons.RetryCancel,MessageBoxIcon.Information)!=DialogResult.Retry) return 1223;
             } while(true);
             return Finish(code,remove,title);
+        }
+        const string RuntimePage = "https://dotnet.microsoft.com/zh-cn/download/dotnet/10.0";
+        static bool DesktopRuntimeReady(string title)
+        {
+            // Run in the initiating user's UI only. The elevated worker checks again before writing.
+            if (Install.RuntimePresent()) return true;
+            using (var dialog = new Form { Text=title, StartPosition=FormStartPosition.CenterScreen,
+                FormBorderStyle=FormBorderStyle.FixedDialog, MaximizeBox=false, MinimizeBox=false,
+                AutoScaleMode=AutoScaleMode.Dpi, AutoSize=true, AutoSizeMode=AutoSizeMode.GrowAndShrink,
+                Font=SystemFonts.MessageBoxFont, Padding=new Padding(18) })
+            using (var body = new FlowLayoutPanel { AutoSize=true, AutoSizeMode=AutoSizeMode.GrowAndShrink,
+                FlowDirection=FlowDirection.TopDown, WrapContents=false })
+            {
+                var note=new Label { AutoSize=true, MaximumSize=new Size(445,0),
+                    Text="Winflux 需要 .NET 10 桌面运行时 (x64)。\n\n请在微软官网找到「.NET 桌面运行时 10.0」，选择 Windows x64 安装程序。安装完成后，回到这里点「重新检查」。" };
+                var download=new LinkLabel { Text="前往微软官网下载", AutoSize=true, Margin=new Padding(3,12,3,14), TabIndex=0 };
+                var actions=new FlowLayoutPanel { AutoSize=true, WrapContents=false, TabIndex=1 };
+                var retry=new Button { Text="重新检查", AutoSize=true, MinimumSize=new Size(92,32), TabIndex=0 };
+                var cancel=new Button { Text="取消", AutoSize=true, MinimumSize=new Size(76,32), DialogResult=DialogResult.Cancel, TabIndex=1 };
+                download.LinkClicked+=delegate {
+                    try { Process.Start(new ProcessStartInfo(RuntimePage) { UseShellExecute=true }); }
+                    catch { MessageBox.Show(dialog,"无法打开浏览器。请访问\n"+RuntimePage,title,MessageBoxButtons.OK,MessageBoxIcon.Information); }
+                };
+                retry.Click+=delegate {
+                    try {
+                        if(Install.RuntimePresent()){dialog.DialogResult=DialogResult.OK;return;}
+                        note.Text="还未检测到 .NET 10 桌面运行时 (x64)。\n\n请确认已完成 Windows x64 桌面运行时的安装，然后重新检查。";
+                    }
+                    catch { MessageBox.Show(dialog,"无法确认 .NET 安装位置，请检查系统安装状态。",title,MessageBoxButtons.OK,MessageBoxIcon.Warning); }
+                };
+                actions.Controls.Add(retry); actions.Controls.Add(cancel);
+                body.Controls.Add(note); body.Controls.Add(download); body.Controls.Add(actions);
+                dialog.Controls.Add(body); dialog.AcceptButton=retry; dialog.CancelButton=cancel;
+                return dialog.ShowDialog()==DialogResult.OK;
+            }
         }
         static int Execute(string[] args,bool remove,bool upgrade,string title)
         {
@@ -185,7 +227,7 @@ namespace Winflux.Setup
                 case 15: message="安装包校验失败，请重新获取完整安装包。"; break;
                 case 16: message="需要 Windows 11 x64。"; break;
                 case 20: message="检测到冲突的安装目录、服务或驱动。无法确认归属，未覆盖原有文件。"; break;
-                case 21: message="无法安装或确认 .NET 10 桌面运行库。请检查系统安装状态。"; break;
+                case 21: message="无法确认 .NET 10 桌面运行时 (x64)。请检查安装位置并重新运行安装程序。"; break;
                 case 22: message="无法准备受保护的安装文件。请检查安装目录和权限。"; break;
                 case 23: message="后台服务未能启动或通过首次配置检查。"; break;
                 case 24: message="安装未完成，部分文件或服务需要检查。为保护数据，已停止自动清理。"; break;

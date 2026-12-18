@@ -8,17 +8,24 @@
 
 ## 安装与覆盖升级
 
-此候选版面向 Windows 11 x64。安装包尚未公开发布，当前安装器未签名。请保留系统和安全软件的防护。
+此预发布版适用于 Windows 11 x64。安装器未签名。请从 [GitHub Releases](https://github.com/Leon0555/Winflux/releases/tag/v1.0.0-rc.1) 获取轻量安装包和 `SHA256SUMS.txt`，核对 SHA-256 后再运行。
 
 ### 首次安装
 
-使用管理员账号从普通桌面打开 `WinfluxSetup.exe`，按 Windows 提示授权。安装器会安装桌面应用和后台服务，并按需安装随包提供的 .NET 10 桌面运行时。若出现代码 `29`，请先安装 [Microsoft Edge WebView2 运行时](https://developer.microsoft.com/microsoft-edge/webview2/)。
+1. [下载 Winflux-1.0.0-rc.1-win11-x64-setup.exe](https://github.com/Leon0555/Winflux/releases/download/v1.0.0-rc.1/Winflux-1.0.0-rc.1-win11-x64-setup.exe)。在下载目录打开 PowerShell，运行以下命令，将结果与发布页中的 SHA-256 逐位对照。如果不一致，请勿运行。
+
+   ```powershell
+   Get-FileHash -Algorithm SHA256 .\Winflux-1.0.0-rc.1-win11-x64-setup.exe
+   ```
+
+2. 用当前管理员账号从普通桌面双击安装包。轻量版不包含 .NET 运行时。若出现提示，请点「前往微软官网下载」，在 [.NET 10 官方下载页](https://dotnet.microsoft.com/zh-cn/download/dotnet/10.0) 的「.NET 桌面运行时」中选择 **Windows x64**。完成安装后回到 Winflux 点「重新检查」。已有相应运行时可直接继续。
+3. 确认 Windows 授权，安装桌面应用和后台服务。若出现代码 `29`，请安装 [Microsoft Edge WebView2 运行时](https://developer.microsoft.com/microsoft-edge/webview2/)，再重试。
 
 从开始菜单打开 Winflux。默认需要手动启动代理。首次添加代理或规则时，请阅读并确认一次代理范围。以后可在「设置 → 关于 → 代理范围」再次查看说明。
 
 ### 覆盖升级
 
-仅支持安装器能够识别的旧版。升级前，请保存手头的工作并完成 Winflux 中的编辑。
+仅支持安装器能够识别的指定旧版。若已使用同号内部 RC1，无需重复安装。升级前，请保存手头的工作并完成 Winflux 中的编辑。
 
 1. 在「概览」或托盘菜单停止代理，等到显示「代理未启动」。如果状态未知，先点「重新核查」。
 2. 右键托盘图标，选择「退出 Winflux」。仅关闭窗口会保留托盘图标。
@@ -93,7 +100,11 @@
 
 **驱动加载失败**
 
-检查系统及安全软件的拦截记录，保留安全防护。代理未启动时，应用仍可能按原网络设置联网。等待问题处理完成后手动重试，并核对启动状态。请勿靠反复点击启动或停止来判断状态。
+请查看系统和安全软件的拦截记录，核对被拦截的文件是否为安装目录中的 `WinDivert64.sys`。可在文件属性中检查数字签名，并对照[安装文件清单](../integration/Winflux.Setup/Payload.txt)中的 SHA-256。
+
+如已确认是误报且设备策略允许，可仅为该文件设置白名单，然后点「重试启动」。遇到签名无效、文件不符或提示存在已知漏洞时，请保留拦截，不要关闭防护。请勿把整个目录加入白名单。
+
+代理未启动时应用可能直接联网。看到「状态未知」时，请点「重新核查」后再使用需要代理的应用。
 
 如果仍有问题，可[提交问题](https://github.com/Leon0555/Winflux/issues)。请附 Winflux 版本、Windows 版本、代理协议、复现步骤及脱敏后的错误提示。请勿上传账号密码、令牌、个人路径、完整网络配置或原始日志。
 
@@ -101,6 +112,6 @@
 
 打开 Winflux 时会在后台检查一次 GitHub 版本。也可进入「设置 → 关于 → 检查更新」。发现新版本时，左下角 GitHub 图标旁会出现更新入口。点击后在浏览器中打开对应版本的下载页，Winflux 不会自行下载、安装或重启。
 
-版本检查不读取你的 GitHub 登录信息。若仓库为私有或读取版本失败，可能显示「暂时无法检查更新」，不影响本地配置和代理使用。
+版本检查不读取你的 GitHub 登录信息。若读取版本失败，可能显示「暂时无法检查更新」，不影响本地配置和代理使用。
 
 [返回首页](../README.md) · [查看界面](screenshots.md)

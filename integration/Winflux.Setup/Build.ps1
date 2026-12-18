@@ -16,17 +16,13 @@ $astryx=Join-Path $root 'experiments/Winflux.Astryx'
 $front=Join-Path $astryx 'frontend'
 $sdk=Join-Path $astryx '.cache/nuget/microsoft.web.webview2/1.0.4402.50'
 $driver='.tools/WinDivert/2.2.2/x64'
-$runtime='.tools/windowsdesktop-runtime-10.0.16-win-x64.exe'
-$pin='CB64D47D25E65B95D9A33ACACABC8742BF432DB2CC687E0642765566FC3A3FD3'
-$signature=Get-AuthenticodeSignature -LiteralPath $runtime
-if((Get-FileHash $runtime).Hash -cne $pin -or $signature.Status -ne 'Valid' -or
-   $signature.SignerCertificate.Thumbprint -ne '43A50DB15AC95D0C1D187616AE187467975846D0'){throw 'Invalid Microsoft runtime installer'}
 if((Get-AuthenticodeSignature "$driver/WinDivert64.sys").Status -ne 'Valid'){throw 'Driver signature not verified'}
 $build=New-Item -ItemType Directory -Path "$o/$([guid]::NewGuid().ToString('N'))"
 $desk="$build/desktop"
 $svc="$build/service"
 # The FN fixture used app-relative runtime lookup. Both product hosts must use machine .NET.
-$common=@('-c','Release','--no-restore','-m:1','-p:NuGetAudit=false','--nologo')
+$common=@('-c','Release','--no-restore','-m:1','-p:NuGetAudit=false','--nologo',
+    '-p:DebugSymbols=false','-p:DebugType=None',"-p:PathMap=$root=/_/Winflux")
 Push-Location $front
 try{
     & pnpm.cmd run build:installed *> "$build/vite.log"
@@ -63,6 +59,7 @@ if((Get-FileHash "$desk/WebView2Loader.dll").Hash -ne (Get-FileHash "$sdk/runtim
 $notices=@(
     'Winflux / MPL 2.0'
     Get-Content -Raw "$root/LICENSE"
+    Get-Content -Raw "$PSScriptRoot/ThirdParty.txt"
     'Microsoft WebView2 SDK'
     Get-Content -Raw "$sdk/LICENSE.txt"
     Get-Content -Raw "$sdk/NOTICE.txt"
@@ -104,10 +101,9 @@ $mh=(Get-FileHash $manifest).Hash
 $bh=(Get-FileHash "$svc/AppRoute.Service.dll").Hash
 $dh=(Get-FileHash "$driver/WinDivert64.sys").Hash
 $desktopHash=(Get-FileHash "$desk/AppRoute.Desktop.dll").Hash
-$source="namespace Winflux.Setup { internal static class PackagePins { internal const int Count=$($rows.Count); internal const string Version=""$version"",Desktop=""$desktopHash"",Manifest=""$mh"",Broker=""$bh"",Driver=""$dh"",Runtime=""$pin""; } }"
+$source="namespace Winflux.Setup { internal static class PackagePins { internal const int Count=$($rows.Count); internal const string Version=""$version"",Desktop=""$desktopHash"",Manifest=""$mh"",Broker=""$bh"",Driver=""$dh""; } }"
 [IO.File]::WriteAllText("$build/Pins.cs",$source)
 $files['SHA256SUMS']=$manifest
-$files['DesktopRuntime']=$runtime
 $resources=foreach($key in $files.Keys){"/resource:$([IO.Path]::GetFullPath($files[$key])),Winflux.$key"}
 $exe="$build\WinfluxSetup.exe"
 & "$env:SystemRoot/Microsoft.NET/Framework64/v4.0.30319/csc.exe" /nologo /platform:x64 /target:winexe /optimize+ /warnaserror+ /codepage:65001 "/define:WINFLUX_SETUP;WINFLUX_ASTRYX" /main:Winflux.Setup.Program "/win32icon:$astryx\brand\Winflux.ico" /reference:System.ServiceProcess.dll /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Web.Extensions.dll /reference:Microsoft.CSharp.dll "/out:$exe" @resources "$build\Pins.cs" "$PSScriptRoot\Program.cs" "$PSScriptRoot\Install.cs" "$PSScriptRoot\Maintenance.cs" "$PSScriptRoot\Upgrade.cs" packaging\setup\SetupHandoffProbe.cs
