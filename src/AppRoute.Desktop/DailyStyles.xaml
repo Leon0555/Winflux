@@ -1,0 +1,32 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml">
+    <ResourceDictionary.MergedDictionaries>
+        <ui:ThemesDictionary Theme="Light" />
+        <ui:ControlsDictionary />
+    </ResourceDictionary.MergedDictionaries>
+
+    <CornerRadius x:Key="ControlCornerRadius">8</CornerRadius>
+    <CornerRadius x:Key="PopupCornerRadius">8</CornerRadius>
+    <SolidColorBrush x:Key="AccentButtonBackground" Color="#315F9B" />
+    <SolidColorBrush x:Key="AccentButtonBackgroundPointerOver" Color="#284F83" />
+    <SolidColorBrush x:Key="AccentButtonBackgroundPressed" Color="#21436F" />
+    <SolidColorBrush x:Key="ToggleSwitchFillOn" Color="#315F9B" />
+    <SolidColorBrush x:Key="DailyInputBorder" Color="#8795A6" />
+
+    <Style TargetType="{x:Type TextBox}" BasedOn="{StaticResource DefaultTextBoxStyle}">
+        <Setter Property="BorderBrush" Value="{StaticResource DailyInputBorder}" />
+        <Setter Property="MinHeight" Value="38" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <Style TargetType="{x:Type ComboBox}" BasedOn="{StaticResource DefaultComboBoxStyle}">
+        <Setter Property="BorderBrush" Value="{StaticResource DailyInputBorder}" />
+        <Setter Property="MinHeight" Value="38" />
+        <Setter Property="HorizontalAlignment" Value="Stretch" />
+        <Style.Triggers>
+            <Trigger Property="IsKeyboardFocusWithin" Value="True">
+                <Setter Property="BorderBrush" Value="{StaticResource AccentButtonBackground}" />
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+</ResourceDictionary>

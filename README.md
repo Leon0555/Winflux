@@ -1,0 +1,70 @@
+<h1 align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/winflux-dark.png">
+    <img src="docs/images/winflux-light.png" width="100%" alt="Winflux">
+  </picture>
+</h1>
+
+<p align="center">
+  <strong>让不同应用同时使用不同代理</strong><br>
+  Windows 11 x64 &nbsp;·&nbsp; 1.0.0-rc.1 &nbsp;·&nbsp; <a href="LICENSE">MPL 2.0</a>
+</p>
+
+<p align="center">
+  <a href="#快速开始">快速开始</a> &nbsp;·&nbsp;
+  <a href="docs/screenshots.md">界面预览</a> &nbsp;·&nbsp;
+  <a href="#代理范围">代理范围</a> &nbsp;·&nbsp;
+  <a href="docs/guide.md">使用指南</a>
+</p>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/overview-dark.png">
+  <img src="docs/images/overview-light.png" width="100%" alt="Winflux 概览示例。Microsoft Edge 走办公代理，Firefox 走测试代理，Windows Terminal 直连。">
+</picture>
+
+<p align="center"><sub>示例配置 · Edge 走办公代理，Firefox 走测试代理，终端直连。</sub></p>
+
+## 快速开始
+
+只给需要的应用添加规则，其他应用照常联网。Winflux 不改系统代理，不使用 TUN，也不解密 HTTPS。
+
+**当前为候选版，暂未开放下载。** 使用前请自备代理服务。[安装与覆盖升级](docs/guide.md#安装与覆盖升级)
+
+1. **添加代理**　填写 HTTP、HTTPS 或 SOCKS5 代理信息。首次添加时确认代理范围，保存后点「测试」。
+2. **选择线路**　在「规则 → 添加应用」中搜索应用或拖入 `.exe`、`.lnk` 文件，为应用选择线路。
+3. **启动代理**　在「概览」点击电源按钮。显示「代理已启动」后，再打开目标应用。
+4. **核对连接**　在「连接」核对线路。握手成功只表示代理已接受连接，请回到应用验证登录或访问。
+
+### 运行中换线
+
+假设 Edge 正通过「办公代理」下载文件。在「规则」里把 Edge 切到「测试代理」，点击「应用」。确认生效后，**当前下载连接继续走办公代理，Edge 的新连接走测试代理**。Firefox 的线路不变。
+
+代理未启动时，更改会自动保存。关闭窗口不会停止代理。需要停止时，请在「概览」或托盘菜单操作。
+
+## 代理范围
+
+代理启动后，Winflux 按可执行文件的完整路径匹配新连接，首条匹配的已启用规则生效。
+
+| 规则 | IPv4 TCP | IPv6 及非 TCP |
+| --- | --- | --- |
+| **代理** | 走指定代理 | 仅加密转发[特定 DNS 查询](docs/guide.md#dns-查询)，其余阻止 |
+| **直连**或未匹配 | 正常联网 | 正常联网 |
+| **阻止** | 阻止 | 阻止 |
+
+本机回环流量豁免，局域网地址仍按规则处理。代理连接失败时，Winflux 不会自动改用直连或其他代理。
+
+> **启动失败时，应用仍可能直接联网。** 请保留安全防护，查看驱动拦截记录。状态未知时点「重新核查」。
+
+## 常见问题
+
+- [应用更新后路径变了，规则还生效吗？](docs/guide.md#应用和路径)
+- [代理需要账号密码，应该选哪种协议？](docs/guide.md#代理与认证)
+- [为什么握手成功，应用却无法登录？](docs/guide.md#连接排查)
+
+## 开发与许可
+
+[开发说明](docs/development.md) · [反馈问题](https://github.com/Leon0555/Winflux/issues)
+
+Winflux 自有源码采用 [MPL 2.0](LICENSE)，另有标明的文件和第三方组件遵循各自的许可。
+
+Copyright (c) 2026 AppRoute contributors

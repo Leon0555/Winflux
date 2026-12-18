@@ -1,0 +1,40 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <OutputType>WinExe</OutputType>
+    <ApplicationIcon>../brand/Winflux.ico</ApplicationIcon>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <OutputPath>bin/Integration/</OutputPath>
+    <PlatformTarget>x64</PlatformTarget>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>false</SelfContained>
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(WinfluxInstalled)' == 'true'">
+    <DefineConstants>$(DefineConstants);WINFLUX_INSTALLED</DefineConstants>
+    <AssemblyName>AppRoute.Desktop</AssemblyName>
+    <Product>Winflux</Product>
+    <AssemblyTitle>Winflux</AssemblyTitle>
+    <OutputPath>bin/Installed/</OutputPath>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(WinfluxInstalled)' == 'true'">
+    <Compile Remove="CaptureWindow.cs;ReleaseChecks.cs;Measure.cs"/>
+    <EmbeddedResource Include="../../../integration/Winflux.Setup/Release.txt" LogicalName="Winflux.Release"/>
+    <EmbeddedResource Include="../frontend/dist-installed/**/*" Exclude="../frontend/dist-installed/frontend-licenses.md">
+      <LogicalName>Winflux.Web/%(RecursiveDir)%(Filename)%(Extension)</LogicalName>
+    </EmbeddedResource>
+  </ItemGroup>
+  <Target Name="CheckInstalledWeb" BeforeTargets="PrepareForBuild" Condition="'$(WinfluxInstalled)' == 'true'">
+    <Error Condition="!Exists('../frontend/dist-installed/index.html')" Text="Build the installed frontend before publishing."/>
+  </Target>
+  <ItemGroup>
+    <ProjectReference Include="../../../src/AppRoute.Contracts/AppRoute.Contracts.csproj" />
+    <Using Include="System.IO" />
+    <Compile Include="../../../src/AppRoute.Service/DriverApplicationId.cs" Link="Desktop/DriverApplicationId.cs" />
+    <Compile Include="../../../src/AppRoute.Desktop/DailyClient.cs;../../../src/AppRoute.Desktop/ExperimentalClient.cs;../../../src/AppRoute.Desktop/ExperimentalPipeTransport.cs" Link="Desktop/%(Filename)%(Extension)" />
+    <PackageReference Include="Microsoft.Web.WebView2" Version="[1.0.4402.50]" />
+    <Content Include="../brand/Winflux.ico" Link="Winflux.ico" CopyToOutputDirectory="PreserveNewest" />
+    <Content Condition="'$(WinfluxInstalled)' != 'true'" Include="../frontend/dist/**/*" Link="web/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

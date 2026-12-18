@@ -1,0 +1,39 @@
+; SPDX-License-Identifier: MPL-2.0
+; Experimental x64 primitive software driver. No boot/persistent policy is installed.
+[Version]
+Signature="$WINDOWS NT$"
+Class=NetService
+ClassGuid={4D36E974-E325-11CE-BFC1-08002BE10318}
+Provider=%Provider%
+DriverVer=11/12/2026,0.0.1.0
+CatalogFile=AppRoute.cat
+PnpLockdown=1
+
+[DefaultInstall.NTamd64.10.0...22000]
+CopyFiles=DriverCopy
+
+[DefaultInstall.NTamd64.10.0...22000.Services]
+AddService=AppRoute,0x00000002,ServiceInstall
+
+[DestinationDirs]
+DriverCopy=13
+
+[SourceDisksNames]
+1=%Disk%,,,
+[SourceDisksFiles]
+AppRoute.sys=1
+[DriverCopy]
+AppRoute.sys
+
+[ServiceInstall]
+DisplayName=%Service%
+ServiceType=1
+StartType=3
+ErrorControl=1
+ServiceBinary=%13%\AppRoute.sys
+Dependencies=BFE
+
+[Strings]
+Provider="AppRoute Project"
+Service="AppRoute Experimental WFP Driver"
+Disk="AppRoute Driver Package"

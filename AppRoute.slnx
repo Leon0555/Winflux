@@ -1,0 +1,18 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/AppRoute.Contracts/AppRoute.Contracts.csproj" />
+    <Project Path="src/AppRoute.Service/AppRoute.Service.csproj" />
+    <Project Path="src/AppRoute.Desktop/AppRoute.Desktop.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="docs/architecture/ContractChecks/ContractChecks.csproj" />
+    <Project Path="tests/AppRoute.Service.Tests/AppRoute.Service.Tests.csproj" />
+    <Project Path="tests/AppRoute.Contracts.Tests/AppRoute.Contracts.Tests.csproj" />
+    <Project Path="tests/AppRoute.Acceptance/AppRoute.Acceptance.csproj" />
+    <Project Path="tests/AppRoute.Acceptance/TrafficFixture/TrafficFixture.csproj" />
+  </Folder>
+  <Folder Name="/packaging/">
+    <Project Path="packaging/alpha/ReceiptValidator/ReceiptValidator.csproj" />
+    <Project Path="packaging/daily/ReceiptValidator/Winflux.DailyReceiptValidator.csproj" />
+  </Folder>
+</Solution>

@@ -1,0 +1,95 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup Label="ProjectConfigurations">
+    <ProjectConfiguration Include="Debug|x64"><Configuration>Debug</Configuration><Platform>x64</Platform></ProjectConfiguration>
+    <ProjectConfiguration Include="Release|x64"><Configuration>Release</Configuration><Platform>x64</Platform></ProjectConfiguration>
+  </ItemGroup>
+  <PropertyGroup Label="Globals">
+    <ProjectGuid>{6904D300-2A22-4CF1-9A56-B04CEF823101}</ProjectGuid>
+    <RootNamespace>AppRouteDriver</RootNamespace>
+    <WindowsTargetPlatformVersion>$(AppRouteWdkVersion)</WindowsTargetPlatformVersion>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
+  <PropertyGroup Label="Configuration">
+    <ConfigurationType>Driver</ConfigurationType><DriverType>WDM</DriverType>
+    <PlatformToolset>WindowsKernelModeDriver10.0</PlatformToolset>
+    <TargetVersion>Windows10</TargetVersion><DriverTargetPlatform>Desktop</DriverTargetPlatform>
+    <!-- WDK OS.Props validates this value; sdkddkver.h maps CO to 0x0A00000B.
+         Compilation baseline Windows 11 22000, NOT a runtime compatibility claim. -->
+    <_NT_TARGET_VERSION>0xA00000B</_NT_TARGET_VERSION>
+    <UseDebugLibraries Condition="'$(Configuration)'=='Debug'">true</UseDebugLibraries>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
+  <PropertyGroup><TargetName>AppRoute</TargetName><OutDir>$(ProjectDir)out\native12\$(Platform)\$(Configuration)\</OutDir><IntDir>$(ProjectDir)obj\native12\$(Platform)\$(Configuration)\</IntDir></PropertyGroup>
+  <ItemDefinitionGroup>
+    <ClCompile><WarningLevel>Level4</WarningLevel><TreatWarningAsError>true</TreatWarningAsError><LanguageStandard>stdcpp17</LanguageStandard><ExceptionHandling>false</ExceptionHandling><RuntimeTypeInfo>false</RuntimeTypeInfo></ClCompile>
+    <Link><AdditionalDependencies>Fwpkclnt.lib;Wdmsec.lib;NtosKrnl.lib;Netio.lib;%(AdditionalDependencies)</AdditionalDependencies><AdditionalOptions>/INTEGRITYCHECK %(AdditionalOptions)</AdditionalOptions></Link>
+    <DriverSign><FileDigestAlgorithm>sha256</FileDigestAlgorithm></DriverSign>
+  </ItemDefinitionGroup>
+  <ItemDefinitionGroup Condition="'$(AppRouteAuthResultTrace)'=='true'">
+    <ClCompile><PreprocessorDefinitions>AR_ENABLE_AUTH_RESULT_TRACE=1;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+  </ItemDefinitionGroup>
+  <PropertyGroup Condition="'$(AppRouteAuthResultTrace)'=='true'">
+    <OutDir>$(ProjectDir)out\auth-result\$(Platform)\$(Configuration)\</OutDir>
+    <IntDir>$(ProjectDir)obj\auth-result\$(Platform)\$(Configuration)\</IntDir>
+  </PropertyGroup>
+  <ItemGroup><ClCompile Include="Driver.cpp"/><ClCompile Include="Wfp.cpp"/><ClCompile Include="AleLifecycleObservation.cpp"/></ItemGroup>
+  <ItemGroup><ClInclude Include="Abi.h"/><ClInclude Include="Driver.h"/><ClInclude Include="PolicyChecks.h"/><ClInclude Include="AleObservation.h"/><ClInclude Include="AleLifecycleObservation.h"/></ItemGroup>
+  <ItemGroup><ClInclude Include="AuthResultTrace.h"/></ItemGroup>
+  <ItemDefinitionGroup Condition="'$(AppRouteDirectKeepExperiment)'=='true'">
+    <ClCompile><PreprocessorDefinitions>AR_ENABLE_DIRECT_KEEP_EXPERIMENT=1;AR_ENABLE_LIFETIME_OBSERVATION=1;AR_ENABLE_AUTH_RESULT_TRACE=1;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+  </ItemDefinitionGroup>
+  <PropertyGroup Condition="'$(AppRouteDirectKeepExperiment)'=='true'">
+    <OutDir>$(ProjectDir)out\direct-keep\$(Platform)\$(Configuration)\</OutDir>
+    <IntDir>$(ProjectDir)obj\direct-keep\$(Platform)\$(Configuration)\</IntDir>
+  </PropertyGroup>
+  <ItemGroup><ClCompile Include="DirectKeepRuntime.cpp" Condition="'$(AppRouteDirectKeepExperiment)'=='true'"/></ItemGroup>
+  <ItemGroup><ClInclude Include="DirectKeepState.h"/><ClInclude Include="DirectKeepChecks.h"/><ClInclude Include="DirectKeepRuntime.h"/></ItemGroup>
+  <ItemDefinitionGroup Condition="'$(AppRouteLifetimeObservation)'=='true' And '$(AppRouteDirectKeepExperiment)'!='true'">
+    <ClCompile><PreprocessorDefinitions>AR_ENABLE_LIFETIME_OBSERVATION=1;AR_ENABLE_AUTH_RESULT_TRACE=1;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+  </ItemDefinitionGroup>
+  <PropertyGroup Condition="'$(AppRouteLifetimeObservation)'=='true' And '$(AppRouteDirectKeepExperiment)'!='true'">
+    <OutDir>$(ProjectDir)out\lifetime-observation\$(Platform)\$(Configuration)\</OutDir>
+    <IntDir>$(ProjectDir)obj\lifetime-observation\$(Platform)\$(Configuration)\</IntDir>
+  </PropertyGroup>
+  <ItemGroup><ClInclude Include="LifetimeObservation.h"/></ItemGroup>
+  <ItemGroup><ClInclude Include="FixedFixtureScope.h"/></ItemGroup>
+  <ItemGroup><ClInclude Include="DirectKeepDiagnostics.h"/></ItemGroup>
+  <ItemGroup><ClInclude Include="DirectKeepProcesses.h"/></ItemGroup>
+  <ItemDefinitionGroup Condition="'$(AppRouteOwnerObservation)'=='true'">
+    <ClCompile><PreprocessorDefinitions>AR_ENABLE_OWNER_OBSERVATION=1;AR_ENABLE_AUTH_RESULT_TRACE=1;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+  </ItemDefinitionGroup>
+  <PropertyGroup Condition="'$(AppRouteOwnerObservation)'=='true'">
+    <OutDir>$(ProjectDir)out\owner-observation\$(Platform)\$(Configuration)\</OutDir>
+    <IntDir>$(ProjectDir)obj\owner-observation\$(Platform)\$(Configuration)\</IntDir>
+  </PropertyGroup>
+  <Target Name="ValidateOwnerObservationVariant" BeforeTargets="PrepareForBuild" Condition="'$(AppRouteOwnerObservation)'=='true'">
+    <Error Condition="'$(AppRouteDirectKeepExperiment)'=='true' Or '$(AppRouteLifetimeObservation)'=='true' Or '$(AppRouteAuthResultTrace)'=='true'" Text="Owner observation is a separate variant; do not combine fixed diagnostics/keeper switches." />
+  </Target>
+  <ItemGroup><ClInclude Include="OwnerObservation.h"/><ClInclude Include="OwnerObservationMatch.h"/></ItemGroup>
+  <ItemDefinitionGroup Condition="'$(AppRouteOwnerDirectCandidate)'=='true'">
+    <ClCompile><PreprocessorDefinitions>AR_ENABLE_OWNER_DIRECT_CANDIDATE=1;AR_ENABLE_OWNER_OBSERVATION=1;AR_ENABLE_AUTH_RESULT_TRACE=1;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+  </ItemDefinitionGroup>
+  <PropertyGroup Condition="'$(AppRouteOwnerDirectCandidate)'=='true'">
+    <OutDir>$(ProjectDir)out\owner-direct-candidate\$(Platform)\$(Configuration)\</OutDir>
+    <IntDir>$(ProjectDir)obj\owner-direct-candidate\$(Platform)\$(Configuration)\</IntDir>
+  </PropertyGroup>
+  <Target Name="ValidateOwnerDirectCandidateVariant" BeforeTargets="PrepareForBuild" Condition="'$(AppRouteOwnerDirectCandidate)'=='true'">
+    <Error Condition="'$(AppRouteOwnerObservation)'=='true' Or '$(AppRouteDirectKeepExperiment)'=='true' Or '$(AppRouteLifetimeObservation)'=='true' Or '$(AppRouteAuthResultTrace)'=='true'" Text="Owner Direct candidate is an isolated incomplete 0x7 variant; no production capability." />
+  </Target>
+  <ItemGroup><ClInclude Include="OwnerDirectCandidate.h"/><ClInclude Include="OwnerDirectAdmission.h"/><ClInclude Include="OwnerFlowLifetime.h"/><ClInclude Include="OwnerDirectPolicy.h"/></ItemGroup>
+  <ItemDefinitionGroup Condition="'$(AppRouteDailyApplyCandidate)'=='true'">
+    <ClCompile><PreprocessorDefinitions>AR_ENABLE_DAILY_APPLY_CANDIDATE=1;AR_ENABLE_OWNER_DIRECT_CANDIDATE=1;AR_ENABLE_OWNER_OBSERVATION=1;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+  </ItemDefinitionGroup>
+  <PropertyGroup Condition="'$(AppRouteDailyApplyCandidate)'=='true'">
+    <OutDir>$(ProjectDir)out\daily-apply-candidate\$(Platform)\$(Configuration)\</OutDir>
+    <IntDir>$(ProjectDir)obj\daily-apply-candidate\$(Platform)\$(Configuration)\</IntDir>
+  </PropertyGroup>
+  <Target Name="ValidateDailyApplyCandidateVariant" BeforeTargets="PrepareForBuild" Condition="'$(AppRouteDailyApplyCandidate)'=='true'">
+    <Error Condition="'$(AppRouteOwnerDirectCandidate)'=='true' Or '$(AppRouteOwnerObservation)'=='true' Or '$(AppRouteDirectKeepExperiment)'=='true' Or '$(AppRouteLifetimeObservation)'=='true' Or '$(AppRouteAuthResultTrace)'=='true'" Text="Daily Apply 0xF is isolated: no fixed experiments, trace or observation switches." />
+  </Target>
+  <ItemGroup><ClInclude Include="DriverCapabilities.h"/><ClInclude Include="OwnerDirectCoverage.h"/></ItemGroup>
+  <ItemGroup><Inf Include="AppRoute.inf"/></ItemGroup>
+  <ItemGroup><FilesToPackage Include="$(TargetPath)"/></ItemGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+</Project>

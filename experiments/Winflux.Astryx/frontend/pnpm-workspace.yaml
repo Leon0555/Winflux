@@ -1,0 +1,12 @@
+packages:
+  - '.'
+storeDir: ../.cache/store
+cacheDir: ../.cache/pnpm
+allowBuilds:
+  '@astryxdesign/cli': false
+  '@astryxdesign/core': false
+  esbuild: false
+minimumReleaseAgeExclude:
+  - '@astryxdesign/cli@0.7.25'
+  - '@astryxdesign/core@0.7.25'
+  - '@astryxdesign/theme-neutral@0.7.25'

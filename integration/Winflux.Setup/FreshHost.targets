@@ -1,0 +1,8 @@
+<Project>
+  <!-- SDK's incremental apphost target does not track changes to AppHostDotNetSearch. -->
+  <Target Name="WinfluxFreshHost" BeforeTargets="_CreateAppHostForPublish" DependsOnTargets="_GetAppHostPaths">
+    <PropertyGroup>
+      <AppHostForPublishIntermediatePath>$(WinfluxHostFile)</AppHostForPublishIntermediatePath>
+    </PropertyGroup>
+  </Target>
+</Project>

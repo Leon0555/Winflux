@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net10.0-windows</TargetFramework></PropertyGroup>
+  <ItemGroup><ProjectReference Include="../../src/AppRoute.Service/AppRoute.Service.csproj" /></ItemGroup>
+  <PropertyGroup Condition="'$(WinfluxAttributed)' == 'true'">
+    <DefineConstants>$(DefineConstants);WINFLUX_ATTRIBUTED</DefineConstants>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(AstryxChecks)' == 'true'">
+    <DefineConstants>$(DefineConstants);ASTRYX_CHECKS</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(AstryxChecks)' == 'true'">
+    <Compile Include="../../experiments/Winflux.Astryx/host/AppProcesses.cs" />
+    <Compile Include="../../experiments/Winflux.Astryx/host/ReleaseCheck.cs" />
+    <EmbeddedResource Include="../../integration/Winflux.Setup/Release.txt" LogicalName="Winflux.Release"/>
+    <Compile Include="../../experiments/Winflux.Astryx/host/AppPathUpdates.cs" />
+    <Compile Include="../../experiments/Winflux.Astryx/benchmarks/PathUpdateChecks.cs" />
+    <Compile Include="../../experiments/Winflux.Astryx/host/ServiceControl.cs" />
+    <Compile Include="../../src/AppRoute.Desktop/DailyClient.cs;../../src/AppRoute.Desktop/ExperimentalClient.cs;../../experiments/Winflux.Astryx/host/ServiceEditor.cs;../../experiments/Winflux.Astryx/benchmarks/EditorChecks.cs" />
+  </ItemGroup>
+</Project>
