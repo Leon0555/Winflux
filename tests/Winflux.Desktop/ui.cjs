@@ -18,7 +18,10 @@ const path=require('node:path'),fs=require('node:fs'),assert=require('node:asser
  })
  await p.goto('https://winflux.test/index.html?test=1')
  const snapshot=async()=>console.log((await p.locator('body').ariaSnapshot()).slice(-1450))
- const shot=async name=>{await p.waitForTimeout(230);await p.screenshot({path:path.join(results,name+'.png')})}
+ const shot=async name=>{
+   await p.evaluate(()=>document.fonts.ready)
+   await p.screenshot({path:path.join(results,name+'.png'),animations:'disabled',caret:'hide'})
+ }
  try{
  const role=(role,name)=>p.getByRole(role,{name,exact:true})
  const click=async label=>role('button',label).last().click()

@@ -87,8 +87,8 @@ const path=require('node:path'),fs=require('node:fs'),assert=require('node:asser
  if(process.env.WINFLUX_PREVIEW)await p.screenshot({path:process.env.WINFLUX_PREVIEW})
  if(process.argv.includes('--installed')){
    await click('设置')
-   const version=fs.readFileSync('../../integration/Winflux.Setup/Version.txt','utf8').trim()
-   const release=fs.readFileSync('../../integration/Winflux.Setup/Release.txt','utf8').trim()
+   const version=fs.readFileSync(path.resolve(__dirname,'../../integration/Winflux.Setup/Version.txt'),'utf8').trim()
+   const release=fs.readFileSync(path.resolve(__dirname,'../../integration/Winflux.Setup/Release.txt'),'utf8').trim()
    await has('Winflux '+release)
    await has('构建号 '+version)
    assert.equal((await calls('release.read')).length,1)
