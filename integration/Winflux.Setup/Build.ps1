@@ -22,6 +22,8 @@ $desk="$build/desktop"
 $svc="$build/service"
 # The FN fixture used app-relative runtime lookup. Both product hosts must use machine .NET.
 $common=@('-c','Release','--no-restore','-m:1','-p:NuGetAudit=false','--nologo',
+    # Keep the pinned apphost resources identical in a Git checkout and in a source archive.
+    '-p:IncludeSourceRevisionInInformationalVersion=false',
     '-p:DebugSymbols=false','-p:DebugType=None',"-p:PathMap=$root=/_/Winflux")
 Push-Location $front
 try{

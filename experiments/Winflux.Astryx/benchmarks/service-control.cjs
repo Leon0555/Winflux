@@ -38,7 +38,8 @@ const path=require('node:path'),fs=require('node:fs'),assert=require('node:asser
        const send=(status,view=s)=>emit({op:'daily.result',status,view,requestId:msg.requestId,revision:s.revision})
        if(msg.op==='daily.read'){
          const data=msg.ruleId?{...s,historyRuleId:msg.ruleId,history:window.targetRows??[]}:s
-         emit({op:'daily.snapshot',data:window.offline?null:data})
+         emit({op:'daily.snapshot',data:window.offline?null:data,pathNotice:window.unreadPathNotice})
+         window.unreadPathNotice=undefined
        }
        if(msg.op==='daily.clear'){s.history=[];send('cleared')}
        if(msg.op==='daily.start'){
@@ -223,8 +224,9 @@ const path=require('node:path'),fs=require('node:fs'),assert=require('node:asser
  assert.deepEqual(saved[2],{id:'desk',app:'C:\\Apps\\app-1.10\\Desk.exe',route:'direct',enabled:false})
  assert.equal(saved[0].app,'C:\\Store\\1\\Studio.exe')
  await p.evaluate(()=>Object.assign(window.state,{state:'Running',runId:'two',activeRevision:window.state.revision,publication:'active'}))
- await has('发现新版，2 条程序路径待更新')
- assert.equal(await p.getByText('新版路径待应用',{exact:true}).count(),2)
+ await has('正在更新路径')
+ assert.equal(await p.getByText('正在更新路径',{exact:true}).count(),2)
+ assert.equal(await p.getByRole('button',{name:/应用 \d+ 项更改/}).count(),0)
  assert.equal((await calls('daily.apply')).length,0)
  assert.equal(await p.evaluate(()=>window.winfluxPending),false)
  await p.locator('.routeChoice [role=combobox]').first().click()
@@ -237,7 +239,7 @@ const path=require('node:path'),fs=require('node:fs'),assert=require('node:asser
  assert.deepEqual(changes[0].config.rules,[{...saved[0],app:'C:\\Store\\2\\Studio.exe',route:'direct'},
    {...saved[1],app:'C:\\Store\\2\\lib\\worker.exe'},saved[2]])
  assert.equal((await saves()).length,1)
- console.log('PASS stopped package preview, explicit desktop review and cancellation, no implicit apply, combined route and multi-path update')
+ console.log('PASS automatic package preview without Apply, explicit desktop review, combined route and multi-path update')
  await p.evaluate(()=>{
    const s=window.state
    const row={ruleId:'main',app:s.config.rules[0].app,via:'Original',run:1,ok:true,previous:true,time:'10:11:12'}
@@ -265,6 +267,52 @@ const path=require('node:path'),fs=require('node:fs'),assert=require('node:asser
  assert.equal((await calls('daily.read')).at(-1).ruleId,undefined)
  assert.equal(await p.locator('.record:not(.th)').count(),100)
  console.log('PASS targeted history, path isolation, historical label, and return to global list')
+ await click('规则')
+ await p.evaluate(()=>{
+   const s=window.state
+   s.config.rules.push({id:'new',app:'C:\\Store\\2\\net.exe',route:'a',enabled:true,follow:'main'})
+   s.activeRevision=s.revision=String(+s.revision+1)
+   s.publication='pub3'
+   window.emitRelease({op:'daily.auto',status:'applied',pathNotice:'Studio.exe · 新增 1 个助手。'})
+ })
+ await has('Studio.exe · 新增 1 个助手。')
+ await has('跟随 Studio.exe')
+ await idle()
+ assert.equal((await calls('daily.apply')).length,1)
+ assert.equal(await p.locator('.decision').count(),0)
+ const selectRoute=async (i,label)=>{
+   await p.locator('.routeChoice [role=combobox]').nth(i).click()
+   await p.getByRole('option',{name:label,exact:true}).click()
+ }
+ await selectRoute(0,'直连');await has('应用 2 项更改')
+ assert.equal(await p.evaluate(()=>window.winfluxPending),true)
+ assert.equal((await calls('daily.apply')).length,1)
+ assert.equal(await p.getByText('待应用',{exact:true}).count(),2)
+ await click('撤销');await idle()
+ await p.locator('.removeRule').first().click();await has('同时删除 1 个跟随助手的规则')
+ await click('确认删除');await has('应用 2 项更改')
+ await click('撤销');await idle()
+ await selectRoute(3,'阻止');await has('应用 1 项更改')
+ await selectRoute(0,'直连');await has('应用 2 项更改')
+ await p.evaluate(()=>window.state.different=true)
+ await click('应用 2 项更改');await idle()
+ const manual=(await calls('daily.apply')).at(-1).config.rules
+ assert.equal(manual[0].route,'direct')
+ assert.equal(manual[1].route,'block')
+ assert.equal(manual[3].route,'block')
+ assert.equal(manual[3].follow,undefined)
+ console.log('PASS auto notice and refresh, explicit preferences, one manual draft for linked rules and deletion')
+ await p.evaluate(()=>{
+   window.unreadPathNotice='Studio.exe · 已更新 2 个程序路径，新增 1 个助手。'
+   document.dispatchEvent(new Event('visibilitychange'))
+ })
+ await has('Studio.exe · 已更新 2 个程序路径，新增 1 个助手。')
+ await p.locator('.toast').waitFor({state:'detached'})
+ await click('概览')
+ await p.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')))
+ await p.waitForTimeout(250)
+ assert.equal(await p.locator('.toast').count(),0)
+ console.log('PASS one unread tray summary on restore, no repeat on refresh')
  assert.deepEqual(errors,[])
  console.log('PASS bounded clear, startup self-check, invalid path at Start and Apply, retries and retained draft, stop unverified, opt-in start once')
  }finally{await browser.close()}

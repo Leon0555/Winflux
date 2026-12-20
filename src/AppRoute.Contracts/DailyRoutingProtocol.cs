@@ -53,12 +53,19 @@ public sealed record DailyRule
     public required bool Enabled { get; init; }
     public required ExperimentalAction Action { get; init; }
     public required Guid? UpstreamId { get; init; }
+    // A managed assistant has a real exact-path rule. Existing user rules omit
+    // this property so their serialized configuration and receipts are unchanged.
+    [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
+    public Guid? FollowRuleId { get; init; }
 }
+public sealed record DailyHelperExclusion(Guid ParentId,string RelativePath);
 public sealed record DailyConfiguration
 {
     public required int SchemaVersion { get; init; }
     public required IReadOnlyList<DailyUpstream> Upstreams { get; init; }
     public required IReadOnlyList<DailyRule> Rules { get; init; }
+    [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<DailyHelperExclusion>? ExcludedHelpers { get; init; }
     public required ExperimentalAcknowledgments Acknowledge { get; init; }
 }
 // One user Apply saves this exact draft and requests its publication in the same operation.
@@ -222,7 +229,13 @@ public static class DailyRoutingValidation
             if (r is null) { Bad("rules"); continue; }
             if (r.Id == Guid.Empty || !rules.Add(r.Id) || string.IsNullOrWhiteSpace(r.Executable) || r.Executable.Length > 1024 || r.Executable.Any(char.IsControl) || !Enum.IsDefined(r.Action)) Bad("rules");
             if (r.Action == ExperimentalAction.Proxy ? r.UpstreamId is null || !ids.Contains(r.UpstreamId.Value) : r.UpstreamId is not null) Bad("rules.upstreamId");
+            if (r.FollowRuleId is Guid parent && !c.Rules.Any(p=>p is not null&&p.Id==parent&&p.FollowRuleId==null&&
+                p.Enabled==r.Enabled&&p.Action==r.Action&&p.UpstreamId==r.UpstreamId&&
+                !string.Equals(p.Executable,r.Executable,StringComparison.OrdinalIgnoreCase))) Bad("rules.followRuleId");
         }
+        if (c.ExcludedHelpers is {} exclusions && (exclusions.Count>128||exclusions.Any(x=>x is null||
+            !rules.Contains(x.ParentId)||string.IsNullOrEmpty(x.RelativePath)||x.RelativePath.Length>1024||
+            x.RelativePath.Any(char.IsControl)||x.RelativePath.Contains(':')))) Bad("excludedHelpers");
         if (c.Acknowledge is not { UnmatchedDirect: true, LoopbackExempt: true, MatchedNonTcpBlocked: true, ProxyIpv6Blocked: true, PrivateBypassNotImplemented: true }) Bad("acknowledge");
         return errors;
     }

@@ -12,6 +12,7 @@
     <Compile Include="../../experiments/Winflux.Astryx/host/ReleaseCheck.cs" />
     <EmbeddedResource Include="../../integration/Winflux.Setup/Release.txt" LogicalName="Winflux.Release"/>
     <Compile Include="../../experiments/Winflux.Astryx/host/AppPathUpdates.cs" />
+    <Compile Include="../../experiments/Winflux.Astryx/host/DesktopProduct.cs" />
     <Compile Include="../../experiments/Winflux.Astryx/benchmarks/PathUpdateChecks.cs" />
     <Compile Include="../../experiments/Winflux.Astryx/host/ServiceControl.cs" />
     <Compile Include="../../src/AppRoute.Desktop/DailyClient.cs;../../src/AppRoute.Desktop/ExperimentalClient.cs;../../experiments/Winflux.Astryx/host/ServiceEditor.cs;../../experiments/Winflux.Astryx/benchmarks/EditorChecks.cs" />

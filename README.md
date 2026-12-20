@@ -7,11 +7,12 @@
 
 <p align="center">
   <strong>让不同应用同时使用不同代理</strong><br>
-  Windows 11 x64 &nbsp;·&nbsp; 1.0.0-rc.1 &nbsp;·&nbsp; <a href="LICENSE">MPL 2.0</a>
+  Windows 11 x64 &nbsp;·&nbsp; 1.0.0-rc.2 &nbsp;·&nbsp; <a href="LICENSE">MPL 2.0</a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/Leon0555/Winflux/releases/download/v1.0.0-rc.1/Winflux-1.0.0-rc.1-win11-x64-setup.exe"><strong>下载安装包</strong></a> &nbsp;·&nbsp;
+  <a href="https://github.com/Leon0555/Winflux/releases/download/v1.0.0-rc.2/Winflux-1.0.0-rc.2-win11-x64-setup.exe"><strong>下载安装包</strong></a> &nbsp;·&nbsp;
+  <a href="CHANGELOG.md">更新日志</a> &nbsp;·&nbsp;
   <a href="#快速开始">快速开始</a> &nbsp;·&nbsp;
   <a href="docs/screenshots.md">界面预览</a> &nbsp;·&nbsp;
   <a href="#代理范围">代理范围</a> &nbsp;·&nbsp;
@@ -29,14 +30,18 @@
 
 只给需要的应用添加规则，其他应用照常联网。Winflux 不改系统代理，不使用 TUN，也不解密 HTTPS。
 
-**[下载 Windows 11 x64 轻量安装包](https://github.com/Leon0555/Winflux/releases/download/v1.0.0-rc.1/Winflux-1.0.0-rc.1-win11-x64-setup.exe)** · [版本说明与 SHA-256](https://github.com/Leon0555/Winflux/releases/tag/v1.0.0-rc.1) · [安装与升级](docs/guide.md#安装与覆盖升级)
+**[下载 Windows 11 x64 轻量安装包](https://github.com/Leon0555/Winflux/releases/download/v1.0.0-rc.2/Winflux-1.0.0-rc.2-win11-x64-setup.exe)** · [版本说明与 SHA-256](https://github.com/Leon0555/Winflux/releases/tag/v1.0.0-rc.2) · [安装与升级](docs/guide.md#安装与覆盖升级)
 
-RC1 是预发布版，安装器尚未签名。请自备代理服务。缺少 [.NET 10 桌面运行时（x64）](https://dotnet.microsoft.com/zh-cn/download/dotnet/10.0) 时，安装器会引导你前往微软官网下载。
+RC2 是预发布版，安装器尚未签名。请自备代理服务。缺少 [.NET 10 桌面运行时（x64）](https://dotnet.microsoft.com/zh-cn/download/dotnet/10.0) 时，安装器会引导你前往微软官网下载。
 
 1. **添加代理**　填写 HTTP、HTTPS 或 SOCKS5 代理信息。首次添加时确认代理范围，保存后点「测试」。
 2. **选择线路**　在「规则 → 添加应用」中搜索应用或拖入 `.exe`、`.lnk` 文件，为应用选择线路。
 3. **启动代理**　在「概览」点击电源按钮。显示「代理已启动」后，再打开目标应用。
 4. **核对连接**　在「连接」核对线路。握手成功只表示代理已接受连接，请回到应用验证登录或访问。
+
+### 应用升级后，规则自动跟随
+
+Windows 打包应用升级换了路径，或应用启动了新的后台助手，只要能确认归属，Winflux 就会自动沿用原线路。规则生效后，同一批变化只提醒一次。你也可以在「规则」里给助手单独选线。[了解自动跟随的范围](docs/guide.md#应用和路径)
 
 ### 运行中换线
 
@@ -70,7 +75,7 @@ RC1 是预发布版，安装器尚未签名。请自备代理服务。缺少 [.N
 
 感谢 [basil00](https://github.com/basil00) 和所有为 [WinDivert](https://github.com/basil00/WinDivert) 作出贡献的开发者。Winflux 借助 WinDivert 捕获并重定向 Windows 网络数据包，让不同应用可以同时使用各自的代理。
 
-Winflux RC1 使用未经修改的 [WinDivert 2.2.2](https://github.com/basil00/WinDivert/tree/v2.2.2)，按 [LGPL 3.0](https://github.com/basil00/WinDivert/blob/v2.2.2/LICENSE) 分发。
+Winflux 使用未经修改的 [WinDivert 2.2.2](https://github.com/basil00/WinDivert/tree/v2.2.2)，按 [LGPL 3.0](https://github.com/basil00/WinDivert/blob/v2.2.2/LICENSE) 分发。
 
 ## 开发与许可
 

@@ -26,6 +26,13 @@ namespace Winflux.Setup
         const string Dec18R3Package="C4F47E898635023B68BE5EE1594FA535F69375242AA414EF38E1EB70FD37B13D";
         const string Dec18R4Manifest="DE8EAA5464D71AA795C14E9EA365E2E0C1424684D1F8CE5679557DBEE06D81D1";
         const string Dec18R4Package="A72B7946A42D8F39822C4427ED7055AD28A5364CB3B3680AA2310523188EF70F";
+        // The two RC1 distributions share a build number but have distinct payloads.
+        const string Rc1Manifest="57C3FE3E7D28AECCDA9ADFB3640F780FC28912616BA431B38ED897675BBEC0A5";
+        const string Rc1Package="DB2095EEF30BE3BDBFBF92F95A84F2A15924BE329E3927AB496E25E47E556065";
+        const string Rc1LocalManifest="0FA1BFDADF45FA156F0AB7AA579EC7D4651DCA59E8128E6799C63479CDF616D0";
+        const string Rc1LocalPackage="658B2E656DAD6A20BC1A93DB5EA53C2FCE37AFE5A3D0CFAA790122F91D14EA06";
+        const string Rc2PreviewManifest="1DBB43411926341EC6D2B12633BD5269503901CC4410C5A3B48C621B0F84FF52";
+        const string Rc2PreviewPackage="6B209E32553A6D73BC12FEDFDE9D18999186F0CF458B8F13E58706ECA087D370";
 
         // Bind each supported predecessor to both its complete payload and its cached installer.
         // A saved configuration receipt alone is not authority to overwrite an installation.
@@ -36,7 +43,10 @@ namespace Winflux.Setup
                 (manifest==Dec18R1Manifest && cache==Dec18R1Package) ||
                 (manifest==Dec18R2Manifest && cache==Dec18R2Package) ||
                 (manifest==Dec18R3Manifest && cache==Dec18R3Package) ||
-                (manifest==Dec18R4Manifest && cache==Dec18R4Package);
+                (manifest==Dec18R4Manifest && cache==Dec18R4Package) ||
+                (manifest==Rc1Manifest && cache==Rc1Package) ||
+                (manifest==Rc1LocalManifest && cache==Rc1LocalPackage) ||
+                (manifest==Rc2PreviewManifest && cache==Rc2PreviewPackage);
         }
         static void CheckUpgradePolicy()
         {
@@ -46,6 +56,11 @@ namespace Winflux.Setup
                 CanUpgrade(Dec18R2Manifest,Dec18R2Package) &&
                 CanUpgrade(Dec18R3Manifest,Dec18R3Package) &&
                 CanUpgrade(Dec18R4Manifest,Dec18R4Package) &&
+                CanUpgrade(Rc1Manifest,Rc1Package) && CanUpgrade(Rc1LocalManifest,Rc1LocalPackage) &&
+                CanUpgrade(Rc2PreviewManifest,Rc2PreviewPackage) &&
+                !CanUpgrade(Rc2PreviewManifest,Rc1Package) && !CanUpgrade(Rc1LocalManifest,Rc2PreviewPackage) &&
+                !CanUpgrade(Rc1Manifest,Rc1LocalPackage) && !CanUpgrade(Rc1LocalManifest,Rc1Package) &&
+                !CanUpgrade(Rc1Manifest,Dec18R4Package) && !CanUpgrade(Dec18R4Manifest,Rc1Package) &&
                 !CanUpgrade(Dec18R4Manifest,Dec18R3Package) && !CanUpgrade(Dec18R3Manifest,Dec18R4Package) &&
                 !CanUpgrade(Dec18R4Manifest,new string('0',64)) &&
                 !CanUpgrade(Dec18R3Manifest,Dec18R2Package) && !CanUpgrade(Dec18R2Manifest,Dec18R3Package) &&

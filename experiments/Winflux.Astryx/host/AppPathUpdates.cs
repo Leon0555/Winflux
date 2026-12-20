@@ -1,6 +1,8 @@
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Xml;
+using System.Xml.Linq;
 using AppRoute.Contracts;
 using AppRoute.Service;
 
@@ -16,8 +18,10 @@ internal sealed record AppPathPlan(AppPathChange[] updates,AppPathChange[] sugge
 // Only a registration belonging to this desktop user can authorize an automatic move.
 // Resolve paths locally, never run a candidate, a shortcut, or a package-provided command.
 internal sealed class AppPathUpdates(Func<string,IReadOnlyList<string>>? registrations=null,
-    Func<string,bool>? usable=null,Func<string,bool>? exists=null)
+    Func<string,bool>? usable=null,Func<string,bool>? exists=null,Func<AppProcesses.Application[]>? running=null,
+    Func<string,IReadOnlyList<string>>? entries=null)
 {
+    readonly Func<string,IReadOnlyList<string>> applications=entries??ApplicationEntries;
     static readonly StringComparer Equal=StringComparer.OrdinalIgnoreCase;
     const StringComparison Ignore=StringComparison.OrdinalIgnoreCase;
     static readonly string Store=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),"WindowsApps");
@@ -57,6 +61,60 @@ internal sealed class AppPathUpdates(Func<string,IReadOnlyList<string>>? registr
             _=WindowsDriverApplicationIds.Resolve(path);
             return true;
         }catch(Exception){return false;}
+    }
+
+    // Used for comparison only, never as input to a filesystem operation.
+    internal static DailyHelperExclusion Exclusion(DailyRule parent,string path)=>
+        new(parent.Id,Path.GetRelativePath(Path.GetDirectoryName(parent.Executable)!,path).ToUpperInvariant());
+
+    // Two separate applications can be installed by the same package. Its
+    // launchable entries must not become helpers, even during a headless launch.
+    static IReadOnlyList<string> ApplicationEntries(string root){
+        using var reader=XmlReader.Create(Path.Combine(root,"AppxManifest.xml"),new XmlReaderSettings{
+            XmlResolver=null,DtdProcessing=DtdProcessing.Prohibit,MaxCharactersInDocument=4*1024*1024
+        });
+        var document=XDocument.Load(reader);
+        return document.Descendants().Where(e=>e.Name.LocalName=="Application"&&e.Parent?.Name.LocalName=="Applications")
+            .Select(e=>e.Attribute("Executable")?.Value?.Replace('/','\\')??"").Where(p=>p.Length>0).ToArray();
+    }
+
+    // The process tree suggests candidates only. Require independent installation
+    // evidence before adding an exact path to the existing routing table.
+    internal DailyConfiguration WithHelpers(DailyConfiguration config,DailyConfiguration? proposed=null){
+        if(config.Rules.Count>=DailyRoutingProtocol.MaxRules)return config;
+        var parents=config.Rules.Where(r=>r.Enabled).GroupBy(r=>r.Executable,Equal)
+            .Where(g=>g.Count()==1&&g.First().Action!=ExperimentalAction.Direct)
+            .ToDictionary(g=>g.Key,g=>g.First(),Equal);
+        if(parents.Count==0)return config;
+        var reserved=config.Rules.Select(r=>r.Executable).ToHashSet(Equal);
+        var rules=config.Rules.ToList();
+        AppProcesses.Application[] apps;
+        try{apps=running?.Invoke()??AppProcesses.ForRules(parents.Keys);}catch(Exception){return config;}
+        foreach(var app in apps.OrderBy(a=>a.Path,Equal)){
+            if(!app.Background||app.Independent||app.Parents.Length!=1||!parents.TryGetValue(app.Parents[0],out var parent)||
+                !reserved.Add(app.Path))continue;
+            try{
+                if(!Local(parent.Executable)||!Local(app.Path))continue;
+                var main=parent.FollowRuleId is Guid owner?config.Rules.Single(r=>r.Id==owner):parent;
+                if(config.ExcludedHelpers?.Contains(Exclusion(main,app.Path))==true)continue;
+                var package=Identify(parent.Executable);
+                if(package==null){
+                    if(!DesktopProduct.Owns(main.Executable,app.Path))continue;
+                }else{
+                    if(Identify(app.Path) is not {} child||!Equal.Equals(package.Family,child.Family)||
+                        child.Version!=package.Version||child.Arch!=package.Arch)continue;
+                    var roots=lookup(package.Family);
+                    if(roots.Count!=1||!Equal.Equals(Path.Combine(roots[0],child.Relative),app.Path)||
+                        !Equal.Equals(Path.Combine(roots[0],package.Relative),parent.Executable)||!Usable(app.Path))continue;
+                    var launches=applications(roots[0]);
+                    if(launches.Count==0||launches.Any(p=>Equal.Equals(Path.GetFullPath(p,roots[0]),app.Path)))continue;
+                }
+                var id=proposed?.Rules.FirstOrDefault(r=>Equal.Equals(r.Executable,app.Path))?.Id??Guid.NewGuid();
+                rules.Add(parent with{Id=id,Executable=app.Path,FollowRuleId=main.Id});
+                if(rules.Count==DailyRoutingProtocol.MaxRules)break;
+            }catch(Exception){ /* A disappearing process is never an instruction to add a rule. */ }
+        }
+        return rules.Count==config.Rules.Count?config:config with {Rules=rules.ToArray()};
     }
 
     internal AppPathPlan Scan(DailyConfiguration? config,bool preview=true){

@@ -80,7 +80,8 @@ function Lab(){
  const [page,go]=useState(seed.page),[selected,pick]=useState(seed.selected)
  const [route,select]=useState(seed.route), [filter,search]=useState(seed.filter)
  const historyRuleId=controls&&page==='连接'&&typeof filter==='object'?filter.ruleId:undefined
- const service=useService(historyRuleId)
+ const [notice,tell]=useState('')
+ const service=useService(historyRuleId,tell)
  const [palette,setPalette]=useState(prefs('palette')==='blue'?'blue':'ember')
  const paper=palette==='blue'?'mist':'neutral'
  const [theme,setTheme]=useState(prefs('theme')||'light')
@@ -110,7 +111,7 @@ function Lab(){
  const [simRunning,run]=useState(seed.running), [ack,confirm]=useState(seed.ack)
  const [scenario,setScenario]=useState(seed.scenario)
  const [simHistory,log]=useState(seed.history), [session,startSession]=useState(seed.session)
- const [tests,test]=useState(seed.tests), [notice,tell]=useState(''), [issue,warn]=useState(seed.issue)
+ const [tests,test]=useState(seed.tests), [issue,warn]=useState(seed.issue)
  const updates=useRelease(tell)
  const [simUnknown,wait]=useState(seed.unknown), [simFailure,fail]=useState(seed.failure), [busy,work]=useState(false)
  const [removeApp,setRemoveApp]=useState(seed.removeApp)
@@ -129,6 +130,8 @@ function Lab(){
  const config=connected?service.data?.config??empty:simConfig
  const draft=connected?editor.draft??config:simDraft
  const running=connected?service.running:simRunning
+ const needsReview=!!editor.draft||!!service.data?.autoIssue||(service.data?.applied??0)>=20
+ const moveLabel=!running?'启动时更新路径':needsReview?'新版路径待应用':'正在更新路径'
  const changingHistory=!!service.data&&(service.data.historyRuleId??undefined)!==historyRuleId
  const history=connected?changingHistory?[]:service.data?.history??[]:simHistory
  const unknown=connected?service.unknown:simUnknown
@@ -178,7 +181,13 @@ function Lab(){
    if(!running)save(next)
  }
  function update(i:number,patch:Partial<Config['rules'][number]>){
-   change({...draft,rules:rules.map((r,k)=>k===i?{...r,...patch}:r)})
+   const owner=rules[i].id
+   change({...draft,rules:rules.flatMap((r,k)=>{
+     if(k===i)return [{...r,...patch,follow:undefined}]
+     if(!owner||r.follow!==owner)return [r]
+     if(patch.app&&patch.app!==rules[i].app)return []
+     return [{...r,...patch}]
+   })})
  }
  function chooseScenario(s:string){
    if(busy)return
@@ -266,11 +275,12 @@ function Lab(){
  const originalProxy=draft.proxies.find(p=>p.id===proxy.id)
  const assigned=rules.filter(r=>r.route===proxy.id)
  const deleteProxy=modal==='deleteProxy'
+ const linked=deleteProxy?0:rules.filter(r=>r.follow&&r.follow===removeApp).length
  const deleteTarget=deleteProxy?draft.proxies.find(p=>p.id===proxy.id)?.name:labelFor(rules.find(r=>r.id===removeApp)?.app??removeApp)
  function confirmDelete(){
    if(busy||unknown||(deleteProxy&&assigned.length))return
    change(deleteProxy?{...draft,proxies:draft.proxies.filter(p=>p.id!==proxy.id)}
-    :{...draft,rules:rules.filter(r=>(r.id??r.app)!==removeApp)})
+    :{...draft,rules:rules.filter(r=>(r.id??r.app)!==removeApp&&r.follow!==removeApp)})
    close()
  }
  const addRule=connected&&!canEdit?null:<Button label="添加应用" variant={dirty||unknown?'secondary':'primary'} icon={<Plus size={16}/>} isDisabled={locked||busy||unknown} onClick={openRule}/>
@@ -315,7 +325,7 @@ function Lab(){
      const lastMatch=proxy&&last?.via===via&&last.ok
      const move=editor.moves.find(m=>m.id===r.id)
      const missing=!move&&pathMissing(r)&&!unknown
-     const detail=move?(running?'新版路径待应用':'启动时更新路径'):missing?'程序路径需核对':connected&&!service.data?.recordsAvailable&&running&&r.enabled&&proxy?'连接记录不可用':connected&&running&&r.enabled&&proxy&&last?.via===via&&!last.ok?'握手失败 · '+last.time:unknown?'请核查当前状态':!r.enabled?'规则未启用':!running?'启动代理后生效':r.route==='direct'?'无需代理握手':r.route==='block'?'阻止新连接':lastMatch?'握手成功 · '+last.time:pendingHandshake(r)?'等待新连接':'暂无本线路握手'
+     const detail=move?(moveLabel):missing?'程序路径需核对':connected&&!service.data?.recordsAvailable&&running&&r.enabled&&proxy?'连接记录不可用':connected&&running&&r.enabled&&proxy&&last?.via===via&&!last.ok?'握手失败 · '+last.time:unknown?'请核查当前状态':!r.enabled?'规则未启用':!running?'启动代理后生效':r.route==='direct'?'无需代理握手':r.route==='block'?'阻止新连接':lastMatch?'握手成功 · '+last.time:pendingHandshake(r)?'等待新连接':'暂无本线路握手'
      return <button key={r.id??r.app} className="tile" onClick={()=>go('规则')}><div><AppIcon name={r.app} icon={image(r.app)}/><strong title={r.app}>{labelFor(r.app)}</strong><ArrowUpRight size={15}/></div>
        <b title={via}>{!unknown&&r.enabled&&(proxy?<Server size={15}/>:r.route==='direct'?<CornerUpRight size={15}/>:<ShieldBan size={15}/>)}<span>{unknown?'线路待确认':r.enabled?via:'已停用'}</span></b>
        <small className={missing?'danger':undefined}>{!move&&!missing&&running&&!unknown&&r.enabled&&lastMatch&&<i/>}{detail}</small></button>})}</div>:<div className="empty">{connected&&!service.data?'配置尚未读取':'尚未配置规则'}　{addRule}</div>}
@@ -333,15 +343,17 @@ function Lab(){
       const move=editor.moves.find(m=>m.id===r.id)
       const candidate=suggestion(r)
       const actual=current?.enabled?routeName(config,current.route):'已停用'
+      const owner=r.follow?rules.find(x=>x.id===r.follow):undefined
       const last=lastHandshake(r)
       return <div className="rule" key={r.id??r.app}>
        <button className="app" onClick={()=>focusLog(r)} title={r.app+' · 查看连接'}><AppIcon name={r.app} icon={image(r.app)}/><strong title={r.app}>{labelFor(r.app)}</strong></button>
        <div className="routeChoice" title={routeName(draft,r.route)}><Selector label={labelFor(r.app)+' 线路'} isLabelHidden options={routeOptions(draft)} value={r.route} isDisabled={locked||busy||unknown} onChange={v=>update(i,{route:v})}/></div>
        <div className="ruleStatus">{unknown?<span className="pending">待确认</span>:move?
-         <><span className="pending" title={move.from+' → '+move.to}>{running?'新版路径待应用':'启动时更新路径'}</span>{pending&&<small>当前 · {actual}</small>}</>:pending?
+         <><span className="pending" title={move.from+' → '+move.to}>{moveLabel}</span>{pending&&<small>当前 · {actual}</small>}</>:pending?
          <><span className="pending">{running?'待应用':'待保存'}</span><small>{current?(running?'当前 · ':'已保存 · ')+actual:'尚未添加'}</small></>:
          pathMissing(r)?<><span className="danger" title={r.app}>{candidate?'找到候选路径':'程序路径需核对'}</span>{canEdit&&<button className="link choosePath" title={candidate?.to} disabled={locked||busy} onClick={()=>replaceApp(r)} aria-label={(candidate?'核对路径 ':'重新选择程序 ')+labelFor(r.app)}>{candidate?'核对路径':'重新选择'}</button>}</>:
-         !r.enabled?'已停用':!running?'启动代理后生效':!activeProxy?actual==='直连'?'直连规则':'阻止新连接':connected&&!service.data?.recordsAvailable?'记录不可用':last&&!last.ok?<span className="result danger">握手失败</span>:last?<span className="result ok"><span>握手成功</span><time className="time">{last.time}</time></span>:<span className="muted">{pendingHandshake(r)?'等待新连接':'暂无握手'}</span>}</div>
+         !r.enabled?'已停用':!running?'启动代理后生效':!activeProxy?actual==='直连'?'直连规则':'阻止新连接':connected&&!service.data?.recordsAvailable?'记录不可用':last&&!last.ok?<span className="result danger">握手失败</span>:last?<span className="result ok"><span>握手成功</span><time className="time">{last.time}</time></span>:<span className="muted">{pendingHandshake(r)?'等待新连接':'暂无握手'}</span>}
+         {owner&&!unknown&&!move&&!pending&&!pathMissing(r)&&<small title="单独编辑助手后，它将使用自己的规则">跟随 {labelFor(owner.app)}</small>}</div>
        <div className="ruleActions"><Switch label={labelFor(r.app)+' 启用'} isLabelHidden value={r.enabled} isDisabled={locked||busy||unknown} onChange={v=>update(i,{enabled:v})}/>
         <button className="removeRule" title="删除规则" aria-label={'删除规则 '+labelFor(r.app)} disabled={locked||busy||unknown} onClick={()=>{setRemoveApp(r.id??r.app);show('deleteRule')}}><Trash2 size={15}/></button>
        </div>
@@ -421,7 +433,7 @@ function Lab(){
    <p className="deleteCopy">{assigned.map(appName).join('、')}</p>
    <footer><Button label="返回编辑" onClick={()=>show('proxy')}/></footer>
  </Modal>:(modal==='deleteRule'||deleteProxy)&&<Modal title={deleteProxy?'删除代理？':'删除规则？'} close={deleteProxy?()=>show('proxy'):close}>
-   <p className="deleteCopy">确认删除「{deleteTarget}」{deleteProxy?'':'的规则'}？{!deleteProxy?'删除后，此应用的新连接将按默认方式直连。':''}{running?'还需点击「应用」才会生效。':''}</p>
+   <p className="deleteCopy">确认删除「{deleteTarget}」{deleteProxy?'':'的规则'}？{linked?'将同时删除 '+linked+' 个跟随助手的规则。':''}{!deleteProxy?'删除后，此应用的新连接将按默认方式直连。':''}{running?'还需点击「应用」才会生效。':''}</p>
    <footer><Button label="取消" onClick={deleteProxy?()=>show('proxy'):close}/><Button label="确认删除" variant="destructive" onClick={confirmDelete}/></footer>
  </Modal>}
  {modal==='proxy'&&<Modal title={originalProxy?'编辑代理':'添加代理'} close={close}>

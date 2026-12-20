@@ -17,7 +17,8 @@ internal sealed partial class Program
     bool editing;
     int readGeneration;
     async Task<bool> PendingEditor(CoreWebView2 core){
-        try{return editing||await core.ExecuteScriptAsync("Boolean(window.winfluxPending)").WaitAsync(TimeSpan.FromSeconds(2))!="false";}
+        if(cleanSuspend&&InTray)return editing;
+        try{return editing||await core.ExecuteScriptAsync("window.winfluxPending !== false").WaitAsync(TimeSpan.FromSeconds(2))!="false";}
         catch(Exception){return true;}
     }
     bool TryEditMessage(CoreWebView2 core,string message){
@@ -46,8 +47,10 @@ internal sealed partial class Program
             finally{editing=false;readGeneration++;}
         }
         if(cmd.op!="daily.protect")WatchPaths(result.view?.state);
+        if(result.status is "started" or "applied" or "saved"){lastPathNotice=null;autoIssue=null;}
+        var pathNotice=PathNotice(result);
         if(web?.CoreWebView2==core&&core.Source==PageUrl)
-            core.PostWebMessageAsJson(JsonSerializer.Serialize(new{op="daily.result",cmd.requestId,result.status,result.revision,result.view,result.operation,result.auth}));
+            core.PostWebMessageAsJson(JsonSerializer.Serialize(new{op="daily.result",cmd.requestId,result.status,result.revision,result.view,result.operation,result.auth,pathNotice}));
     }
 
     async Task ReadService(CoreWebView2 core,Guid? ruleId=null){
@@ -64,9 +67,9 @@ internal sealed partial class Program
             var plan=controlService&&state.State is ExperimentalRunState.Running or ExperimentalRunState.Idle or ExperimentalRunState.Stopped
                 ?await Task.Run(()=>new AppPathUpdates().Scan(config)):null;
             if(ticket!=readGeneration||web?.CoreWebView2!=core || core.Source!=PageUrl)return;
-            var data=ServiceSnapshot.Project(state,records) with {paths=plan,historyRuleId=ruleId};
+            var data=ServiceSnapshot.Project(state,records) with {paths=plan,historyRuleId=ruleId,autoIssue=autoIssue};
             WatchPaths(data.state);
-            core.PostWebMessageAsJson(JsonSerializer.Serialize(new {op="daily.snapshot",data}));
+            core.PostWebMessageAsJson(JsonSerializer.Serialize(new {op="daily.snapshot",data,pathNotice=ReturningNotice(data)}));
 #if !WINFLUX_INSTALLED
             if(verifyService)readEvidence=$"{state.State} proxies={data.config.proxies.Length} rules={data.config.rules.Length} records={data.history.Length} available={data.recordsAvailable}";
 #endif

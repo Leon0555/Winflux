@@ -5,7 +5,7 @@ import {canEdit,controls,type PathChange,type Snapshot,type useService} from './
 import {native} from './Picker'
 import type {Config,ProxyEntry} from '../../mocks/fixtures'
 
-type Reply={op:string;requestId:string;status:string;revision?:string;view?:Snapshot|null;operation?:string|null;auth?:string}
+type Reply={op:string;requestId:string;status:string;revision?:string;view?:Snapshot|null;operation?:string|null;auth?:string;pathNotice?:string}
 type Login={id:string;protocol:string;address:string;port:string;username:string;password:string}
 type Job={revision:string;config:Config;confirmed:boolean}
 const reasons:Record<string,string>={
@@ -60,14 +60,14 @@ export function useEditor(service:ReturnType<typeof useService>,modal:string,tel
  const stale=!!online&&(!data||data.revision!==online.base.revision||
    (!stopped&&(data.runId!==online.base.runId||data.activeRevision!==online.base.activeRevision||data.publication!==online.base.publication)))
  const live=controls&&running&&stopAttempt!==data?.runId&&!applying&&!data?.stopPending&&!!data?.publication&&!!data?.activeRevision
- // A proposed package update is not a user draft. It must not hold the WebView open,
- // change a selected route, or post an apply message until the user clicks Apply.
+ // The native watcher owns automatic changes, including while this window is closed.
+ // A pending manual edit can include a verified path change in its single Apply.
  const draft=online?.config??data?.config
  const moves=controls&&!stale&&!data?.different&&(live||stopped)&&draft
    ?data?.paths?.updates.filter(m=>draft.rules.some(r=>r.id===m.id&&r.app===m.from)&&
        !draft.rules.some(r=>r.app.toLowerCase()===m.to.toLowerCase()))??[]:[]
  const updating=live&&!!moves.length&&!!data&&!!draft
- const decision=updating?{base:online?.base??data,config:{...draft,rules:draft.rules.map(r=>{
+ const decision=updating&&(online||data.autoIssue)?{base:online?.base??data,config:{...draft,rules:draft.rules.map(r=>{
    const move=moves.find(m=>m.id===r.id)
    return move?{...r,app:move.to}:r
  })}}:online
@@ -114,7 +114,7 @@ export function useEditor(service:ReturnType<typeof useService>,modal:string,tel
    if(!['ownerCheck','startPath','applyPath'].includes(reply.status))service.replace(view)
    if(kind==='stop')markStop(reply.status==='stopped'?null:data.runId)
    if(reply.status==='applied'){stage(null);setResults({});tell('已应用，新连接使用新规则')}
-   else if(reply.status==='started')tell('代理已启动')
+   else if(reply.status==='started')tell(reply.pathNotice?'代理已启动 · '+reply.pathNotice:'代理已启动')
    else if(reply.status==='stopped')tell('代理已停止')
    else{
      if(apply&&decision){
@@ -139,7 +139,7 @@ export function useEditor(service:ReturnType<typeof useService>,modal:string,tel
  const delta=updating?(online?dirty!.delta+'，含 ':'发现新版，')+moves.length+' 条程序路径待更新':dirty?.delta
  const capped=running&&(data?.applied??0)>=20
  const message=online&&(!data||applying)?'正在核查运行状态，草稿已保留。':stale?'后台状态已变化。请核对当前配置，草稿尚未覆盖后台。':
-   warning||(capped?'本次已应用 20 次，请停止并重新启动代理。':'')
+   warning||(capped?'本次已应用 20 次，请停止并重新启动代理。':!online&&running?data?.autoIssue:'')
  const hasRecheck=!!warning&&!(decision&&!stale&&live)&&!job&&!(online&&!stale&&stopped&&data)
  const changes=controls&&(decision||message)?<section className="decision" aria-label="更改操作">
    <div className="summary" role={message?'alert':'status'}>

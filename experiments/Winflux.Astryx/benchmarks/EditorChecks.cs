@@ -13,8 +13,14 @@ internal static class EditorChecks
     {
         public bool LoseSaveReply;
         public int Saves;
+        public bool FailNextApply;
+        public int Applies;
         public async Task<byte[]> Exchange(byte[] request){
             var op=DailyStore.Parse<ExperimentalRequest>(request).Operation;
+            if(op=="apply"){
+                Applies++;
+                if(FailNextApply){FailNextApply=false;throw new IOException();}
+            }
             if(op is not ("save" or "get_state" or "protect_login" or "test_upstream" or "start" or "stop" or "apply" or "clear_connections" or "get_connections"))throw new InvalidOperationException();
             var result=await broker.HandleAsync(request,Owner);
             if(op=="save"){

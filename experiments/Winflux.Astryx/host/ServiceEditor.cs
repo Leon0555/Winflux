@@ -7,12 +7,13 @@ internal static class ServiceSnapshot
 {
     internal record Proxy(string id,string name,string protocol,string address,string port,
         [property:System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]string? auth=null);
-    internal record Rule(string id,string app,string route,bool enabled);
+    internal record Rule(string id,string app,string route,bool enabled,
+        [property:System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]string? follow=null);
     internal record Config(Proxy[] proxies,Rule[] rules);
     internal record Row(string app,string via,string time,int run,bool ok,bool previous,bool oldPath,Guid ruleId);
     internal record View(string revision,string state,string phase,string? driverCode,bool different,Config config,Row[] history,bool recordsAvailable,bool recordsNotStarted,bool historyUnavailable,
         Guid? runId,string? activeRevision,Guid? publication,int applied,Guid? operation,bool stopPending,Guid? epoch,string? through,
-        AppPathPlan? paths=null,Guid? historyRuleId=null);
+        AppPathPlan? paths=null,Guid? historyRuleId=null,string? autoIssue=null);
 
     internal static async Task<DailyConnectionsResult> ReadHistory(DailyClient client,Guid? ruleId){
         var records=await client.Send<DailyConnectionsResult>(DailyRoutingProtocol.GetConnections,
@@ -31,7 +32,7 @@ internal static class ServiceSnapshot
             ExperimentalAction.Proxy=>r.UpstreamId!.Value.ToString(),
             ExperimentalAction.Direct=>"direct",ExperimentalAction.Block=>"block",
             _=>throw new InvalidDataException()
-        },r.Enabled)).ToArray()??[];
+        },r.Enabled,r.FollowRuleId?.ToString())).ToArray()??[];
         bool available=records?.Availability==DailyConnectionAvailability.Available;
         // The run ID survives a service restart, the in-memory handshakes do not.
         // A failed read is null and must keep its error even on a stopped machine.
@@ -98,7 +99,7 @@ internal sealed class ServiceEditor(DailyClient client,PendingLogins? pending=nu
     internal sealed record Command(string op,Guid requestId,string revision,ServiceSnapshot.Config? config=null,
         bool confirmed=false,Guid? proxyId=null,Guid? runId=null,string? activeRevision=null,Guid? publication=null,Guid? epoch=null,string? through=null,
         AppPathChange[]? pathUpdates=null,Guid? ruleId=null,Login? login=null);
-    internal sealed record Result(string status,string? revision=null,ServiceSnapshot.View? view=null,Guid? operation=null,string? auth=null);
+    internal sealed record Result(string status,string? revision=null,ServiceSnapshot.View? view=null,Guid? operation=null,string? auth=null,string? pathNotice=null);
 
     internal static DailyConfiguration ConvertDraft(ServiceSnapshot.Config draft,ExperimentalAcknowledgments? prior,bool confirmed,DailyRoutingState? state=null,PendingLogins? pending=null){
         var ack=prior??(confirmed?new ExperimentalAcknowledgments{
@@ -118,12 +119,38 @@ internal sealed class ServiceEditor(DailyClient client,PendingLogins? pending=nu
                 UpstreamId=r.route is "direct" or "block"?null:Guid.ParseExact(r.route,"D")
             }).ToArray()
         };
+        var previous=state?.State==ExperimentalRunState.Running?state.ActiveConfiguration:state?.SavedConfiguration;
+        if(previous!=null){
+            // A renderer can detach a helper but cannot manufacture a relationship.
+            // When a route is edited on the parent, publish its followers atomically.
+            var priorRules=previous.Rules.ToDictionary(r=>r.Id);
+            var requested=model.Rules.ToDictionary(r=>r.Id);
+            var adjusted=new List<DailyRule>();
+            for(int i=0;i<draft.rules.Length;i++){
+                var rule=model.Rules[i];
+                if(draft.rules[i].follow is {} link){
+                    if(!priorRules.TryGetValue(rule.Id,out var old)||old.FollowRuleId is not Guid parent||
+                       link!=parent.ToString())throw new InvalidDataException();
+                    if(!requested.TryGetValue(parent,out var main))continue;
+                    rule=rule with{FollowRuleId=parent,Enabled=main.Enabled,Action=main.Action,UpstreamId=main.UpstreamId};
+                }
+                adjusted.Add(rule);
+            }
+            var exclusions=(previous.ExcludedHelpers??[]).Where(x=>requested.ContainsKey(x.ParentId)).ToList();
+            foreach(var old in previous.Rules){
+                if(old.FollowRuleId is not Guid parent||!requested.ContainsKey(parent)||requested.ContainsKey(old.Id))continue;
+                var key=AppPathUpdates.Exclusion(priorRules[parent],old.Executable);
+                if(!exclusions.Contains(key))exclusions.Add(key);
+            }
+            model=model with{Rules=adjusted.ToArray(),ExcludedHelpers=exclusions.Count==0?null:exclusions.ToArray()};
+        }
         if(DailyRoutingValidation.Validate(model).Count!=0)throw new InvalidDataException();
         return model;
     }
     Task<DailyRoutingState> Read()=>client.Send<DailyRoutingState>(DailyRoutingProtocol.GetState,new DailyGetStatePayload());
     internal static bool Same(DailyConfiguration? a,DailyConfiguration b)=>a!=null&&a.Acknowledge==b.Acknowledge&&
-        a.SchemaVersion==b.SchemaVersion&&a.Upstreams.SequenceEqual(b.Upstreams)&&a.Rules.SequenceEqual(b.Rules);
+        a.SchemaVersion==b.SchemaVersion&&a.Upstreams.SequenceEqual(b.Upstreams)&&a.Rules.SequenceEqual(b.Rules)&&
+        (a.ExcludedHelpers??[]).SequenceEqual(b.ExcludedHelpers??[]);
     static bool Stopped(DailyRoutingState state)=>state.State is ExperimentalRunState.Idle or ExperimentalRunState.Stopped;
 
     internal async Task<Result> Execute(Command command){

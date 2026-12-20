@@ -6,7 +6,7 @@ using System.Runtime.InteropServices;
 using System.Security.Principal;
 using System.Text;
 
-// A picker hint only. Routes remain explicit full-path rules, never process-tree rules.
+// Process relationships nominate candidates. Installation identity is verified separately.
 internal static class AppProcesses
 {
     [StructLayout(LayoutKind.Sequential,CharSet=CharSet.Unicode)]
@@ -36,20 +36,25 @@ internal static class AppProcesses
     }
 
     internal record Item(int Pid,int Parent,long Started,string Path,bool Window);
-    internal record Application(string Path,bool Background,string[] Parents);
+    internal record Application(string Path,bool Background,string[] Parents,bool Independent=false);
     internal static Application[] Group(IEnumerable<Item> items)
     {
         var paths=StringComparer.OrdinalIgnoreCase;
         var byId=items.ToDictionary(p=>p.Pid);
-        // A reused parent PID, another instance of the same executable or an unreadable
-        // parent is not evidence that the two paths belong together.
-        string? Parent(Item child)=>byId.TryGetValue(child.Parent,out var p)&&
-            p.Started<child.Started&&!paths.Equals(p.Path,child.Path)?p.Path:null;
+        string? Parent(Item child){
+            while(byId.TryGetValue(child.Parent,out var p)&&p.Started<child.Started){
+                if(!paths.Equals(p.Path,child.Path))return p.Path;
+                child=p;
+            }
+            return null; // Unreadable or reused parent PID, or an independent launch.
+        }
         return byId.Values.GroupBy(p=>p.Path,paths).Select(g=>new Application(
-            g.Key,!g.Any(p=>p.Window),g.Select(Parent).OfType<string>().Distinct(paths).ToArray())).ToArray();
+            g.Key,!g.Any(p=>p.Window),g.Select(Parent).OfType<string>().Distinct(paths).ToArray(),
+            g.Any(p=>Parent(p)==null))).ToArray();
     }
 
-    internal static Application[] Current()
+    internal static Application[] Current()=>ForRules(null);
+    internal static Application[] ForRules(IEnumerable<string>? parents)
     {
         using var identity=WindowsIdentity.GetCurrent();
         using var current=Process.GetCurrentProcess();
@@ -58,13 +63,24 @@ internal static class AppProcesses
         var buffer=new StringBuilder(32768);
         long before=DateTime.UtcNow.ToFileTimeUtc();
         var tree=Snapshot().ToDictionary(p=>p.pid);
+        HashSet<string>? names=null;
+        if(parents!=null){
+            var roots=parents.Select(p=>Path.GetFileName(p)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            // A bundled worker can have the same basename as the desktop executable.
+            names=tree.Values.Where(p=>tree.TryGetValue(p.parent,out var parent)&&roots.Contains(parent.name)).Select(p=>p.name)
+                .ToHashSet(StringComparer.OrdinalIgnoreCase);
+            if(names.Count==0)return [];
+            // Include all instances of a candidate to spot shared executables.
+            names.UnionWith(roots);
+        }
         foreach(var process in Process.GetProcesses())
         {
             using(process)try
             {
                 int pid=process.Id;
-                if(pid<=0||pid==Environment.ProcessId||process.SessionId!=session||
-                    !tree.TryGetValue(pid,out var entry)||!entry.name.EndsWith(".exe",StringComparison.OrdinalIgnoreCase))continue;
+                if(pid<=0||pid==Environment.ProcessId||!tree.TryGetValue(pid,out var entry)||
+                    (names!=null&&!names.Contains(entry.name))||!entry.name.EndsWith(".exe",StringComparison.OrdinalIgnoreCase)||
+                    process.SessionId!=session)continue;
                 using var handle=OpenProcess(0x1000,false,pid); // PROCESS_QUERY_LIMITED_INFORMATION
                 if(handle.IsInvalid||!GetProcessTimes(handle,out long started,out long ended,out _,out _)||
                     started<=0||started>before||ended!=0||!OpenProcessToken(handle,8,out var token))continue;

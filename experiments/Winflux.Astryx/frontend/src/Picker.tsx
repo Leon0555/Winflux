@@ -116,7 +116,7 @@ export function Picker({rules,options,route,select,cancel,add,selected,pick,repl
    </label>)}
    {!visible.length&&<div className="empty">{loading?'正在读取本机应用…':tab==='已选'?'还没有选择应用':'没有匹配项，可浏览文件添加'}</div>}
   </div>
-  <span className={message?'danger':'muted'} role="status">{message||(replace?'只更换程序路径，保留原来的线路和启用状态。':count?'关联程序需单独勾选，规则对该路径下的所有进程生效。':'也可将 .exe 或 .lnk 文件拖到这里，支持多选。')}</span>
+  <span className={message?'danger':'muted'} role="status">{message||(replace?'只更换程序路径，保留原来的线路和启用状态。':count?'能确认归属的后台助手会自动跟随。也可以单独勾选，为它指定线路。':'也可将 .exe 或 .lnk 文件拖到这里，支持多选。')}</span>
   {replace?<span className="oldPath" title={replace.app}>原路径　{replace.app}</span>:<Selector label="使用线路" value={route} options={options} onChange={select}/>}
   <footer><Button label="取消" onClick={cancel}/><Button label={replace?'更换程序':selected.length>1?'添加 '+selected.length+' 条规则':'添加规则'} variant="primary" isDisabled={!selected.length} onClick={()=>add(selected.map(r=>({...r,route})))}/></footer>
  </div>

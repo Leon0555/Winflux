@@ -141,6 +141,7 @@ internal sealed partial class Program : IDisposable
     }
     void Restore(){
         if(window is null||web is null)return;
+        cleanSuspend=false;
         if(suspend&&web.CoreWebView2 is { } core){
             core.Resume();
             core.MemoryUsageTargetLevel=CoreWebView2MemoryUsageTargetLevel.Normal;
@@ -156,6 +157,10 @@ internal sealed partial class Program : IDisposable
         window.Hide();
         if(!suspend||web.CoreWebView2 is not {} core)return;
         try{
+            if(controlService){
+                if(!ready||await PendingEditor(core)||web?.CoreWebView2!=core||!InTray)return;
+                cleanSuspend=true;
+            }
             web.Visibility=Visibility.Hidden;
             core.MemoryUsageTargetLevel=CoreWebView2MemoryUsageTargetLevel.Low;
             suspended=await core.TrySuspendAsync();
@@ -230,6 +235,7 @@ internal sealed partial class Program : IDisposable
         target.StateChanged+=Minimize;
         target.Closing+=Closing;
         target.Closed+=(_,_)=>{
+            cleanSuspend=false;
             target.Content=null;
             view.Dispose();
             web=null;window=null;

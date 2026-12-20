@@ -1,5 +1,5 @@
 export type ProxyEntry = { id:string; name:string; protocol:string; address:string; port:string; auth?:string }
-export type Rule = { id?:string; app:string; name?:string; route:string; enabled:boolean }
+export type Rule = { id?:string; app:string; name?:string; route:string; enabled:boolean; follow?:string }
 export type Config = {proxies:ProxyEntry[]; rules:Rule[]}
 export const apps = ['Microsoft Edge','Firefox','Windows Terminal','Visual Studio Code','Teams','Slack','OneDrive','Notion']
 export const initial:Config = {

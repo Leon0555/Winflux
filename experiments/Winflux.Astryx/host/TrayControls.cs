@@ -3,48 +3,84 @@ using Forms=System.Windows.Forms;
 
 internal sealed partial class Program
 {
-    readonly System.Windows.Threading.DispatcherTimer pathTimer=new(){Interval=TimeSpan.FromSeconds(15)};
-    bool checkingPaths;
-    string? lastPathNotice;
+    readonly System.Windows.Threading.DispatcherTimer pathTimer=new(){Interval=TimeSpan.FromMilliseconds(2500)};
+    ServiceControl? follower;
+    bool checkingPaths,cleanSuspend;
+    string? lastPathNotice,autoIssue;
+    (Guid? run,string? revision,string message)? unread;
 
     void WatchPaths(string? state){
         if(!controlService)return;
-        if(state=="Running")pathTimer.Start();
-        if(state is "Idle" or "Stopped"){pathTimer.Stop();lastPathNotice=null;}
+        if(state=="Running"&&!pathTimer.IsEnabled)pathTimer.Start();
+        if(state is "Idle" or "Stopped"){
+            pathTimer.Stop();lastPathNotice=null;autoIssue=null;follower=null;unread=null;
+        }
     }
 
-    // Closing the window disposes WebView2. A tray-only check must not recreate it,
-    // publish a change, or make a failed check interfere with stopping the proxy.
     bool InTray=>window==null||!window.IsVisible||window.WindowState==System.Windows.WindowState.Minimized;
-    async void CheckTrayPaths(object? sender,EventArgs e){
-        if(exiting||editing||checkingPaths||!InTray)return;
+    async Task<bool> CanFollow(int ticket){
+        if(exiting||editing||ticket!=readGeneration||!pathTimer.IsEnabled)return false;
+        if(window==null&&web==null)return true;
+        if(!ready||web?.CoreWebView2 is not {} core||core.Source!=PageUrl)return false;
+        if(InTray&&cleanSuspend)return true;
+        if(await PendingEditor(core))return false;
+        return !exiting&&!editing&&ticket==readGeneration&&web?.CoreWebView2==core&&pathTimer.IsEnabled;
+    }
+
+    // The shell can silently suppress a notification. Retain just the latest
+    // unopened message in memory, scoped to the confirmed run and revision.
+    string? PathNotice(ServiceEditor.Result result){
+        if(exiting||result.pathNotice is not {} message)return null;
+        lastPathNotice=null;autoIssue=null;unread=null;
+        if(!InTray&&ready&&web?.CoreWebView2?.Source==PageUrl)return message;
+        unread=(result.view?.runId,result.view?.activeRevision,message);
+        tray.ShowBalloonTip(5000,result.status=="started"?"Winflux · 代理已启动":"Winflux · 规则已更新",
+            message,Forms.ToolTipIcon.Info);
+        return null;
+    }
+
+    string? ReturningNotice(ServiceSnapshot.View view){
+        if(unread is not {} item||InTray||editing||view.state!="Running"||view.stopPending)return null;
+        unread=null;
+        return item.run==view.runId&&item.revision==view.activeRevision?item.message:null;
+    }
+
+    async void CheckPaths(object? sender,EventArgs e){
+        if(exiting||editing||checkingPaths||!pathTimer.IsEnabled)return;
         checkingPaths=true;
         var ticket=readGeneration;
         try{
-            var state=await Task.Run(()=>new ServiceControl(daily).Read());
-            if(exiting||editing||ticket!=readGeneration||!InTray)return;
-            WatchPaths(state.State.ToString());
-            if(state.State!=ExperimentalRunState.Running||state.ActiveConfiguration is not {} config||
-               state.ActiveSavedRevision!=state.SavedRevision||state.ApplyPhase is DailyApplyPhase.Applying or DailyApplyPhase.Unknown)return;
-            var plan=await Task.Run(()=>new AppPathUpdates().Scan(config));
-            if(exiting||editing||ticket!=readGeneration||!InTray)return;
-            var enabled=config.Rules.Where(r=>r.Enabled).Select(r=>r.Id.ToString()).ToHashSet();
-            var targets=plan.updates.Where(m=>enabled.Contains(m.id)).Select(m=>m.to).ToArray();
-            var missing=plan.missing.Where(enabled.Contains).ToArray();
-            if(targets.Length+missing.Length==0)return;
-            var key=state.RunId+"|"+string.Join('|',targets)+"|"+string.Join('|',missing);
-            if(lastPathNotice==key)return;
-            lastPathNotice=key;
-            tray.ShowBalloonTip(5000,"Winflux",missing.Length>0
-                ?"有程序路径需要核对，请打开 Winflux 查看规则。"
-                :"应用已更新，请打开 Winflux 点击「应用」。更新前新版可能直接联网。",Forms.ToolTipIcon.Warning);
-        }catch(Exception){ /* The next check will use a new snapshot. */ }
+            var monitor=follower??=new ServiceControl(daily);
+            Task<bool> Ready()=>app.Dispatcher.InvokeAsync(()=>CanFollow(ticket)).Task.Unwrap();
+            var result=await Task.Run(()=>monitor.FollowApps(Ready));
+            if(exiting||result==null||editing||ticket!=readGeneration||monitor!=follower)return;
+            WatchPaths(result.view?.state);
+            if(result.status=="stopped")return;
+            string? pathNotice=null;
+            if(result.status=="applied"){
+                readGeneration++;
+                pathNotice=PathNotice(result);
+            }else{
+                var issue=result.status switch{
+                    "missing"=>"有程序路径需要核对，请在规则页重新选择程序。",
+                    "limit"=>"本次已应用 20 次，请停止并重新启动代理。",
+                    "rejected"=>"路径更新未生效，请核对规则。原线路仍在使用。",
+                    _=>"未能确认路径更新，请核对规则。新版程序可能直接联网。"
+                };
+                var key=result.view?.runId+"|"+result.view?.revision+"|"+issue;
+                if(lastPathNotice==key)return;
+                lastPathNotice=key;autoIssue=issue;
+                if(InTray)tray.ShowBalloonTip(5000,"Winflux",issue,Forms.ToolTipIcon.Warning);
+            }
+            if(!InTray&&web?.CoreWebView2 is {} core&&core.Source==PageUrl)
+                core.PostWebMessageAsJson(System.Text.Json.JsonSerializer.Serialize(new{op="daily.auto",result.status,pathNotice}));
+        }catch(Exception){ /* A failed observation must not interfere with Stop. */ }
         finally{checkingPaths=false;}
     }
 
     void AttachTrayControls(Forms.ContextMenuStrip menu){
-        pathTimer.Tick+=CheckTrayPaths;
-        tray.BalloonTipClicked+=(_,_)=>Activate();
+        pathTimer.Tick+=CheckPaths;
+        tray.BalloonTipClicked+=(_,_)=>{unread=null;Activate();};
         var item=new Forms.ToolStripMenuItem("读取后台中…"){Enabled=false};
         menu.Items.Add(item);
         ServiceEditor.Command? pending=null;
@@ -77,11 +113,12 @@ internal sealed partial class Program
             finally{editing=false;readGeneration++;}
             if(exiting)return;
             WatchPaths(result.view?.state);
+            var pathNotice=PathNotice(result);
             if(web?.CoreWebView2 is {} core&&core.Source==PageUrl)
-                core.PostWebMessageAsJson(System.Text.Json.JsonSerializer.Serialize(new{op="daily.tray",result.status,result.view}));
-            if(result.status is "started" or "stopped")
-                tray.ShowBalloonTip(2000,"Winflux",result.status=="started"?"代理已启动":"代理已停止",Forms.ToolTipIcon.Info);
-            else{
+                core.PostWebMessageAsJson(System.Text.Json.JsonSerializer.Serialize(new{op="daily.tray",result.status,result.view,pathNotice}));
+            if(result.status is "started" or "stopped"){
+                if(result.pathNotice==null)tray.ShowBalloonTip(2000,"Winflux",result.status=="started"?"代理已启动":"代理已停止",Forms.ToolTipIcon.Info);
+            }else{
                 string message=result.status=="startPath"
                     ?"代理未启动。请在规则页重新选择或停用无法读取的程序。"
                     :result.status=="ownerCheck"

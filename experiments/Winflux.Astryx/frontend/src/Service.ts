@@ -9,6 +9,7 @@ export const canEdit=connected&&(window as Window & {winfluxEditor?:boolean}).wi
 export const controls=canEdit&&(window as Window & {winfluxControl?:boolean}).winfluxControl===true
 export type PathChange={id:string;from:string;to:string}
 export type Snapshot={
+ autoIssue?:string|null
  paths?:{updates:PathChange[];suggestions:PathChange[];missing:string[]}|null
  runId:string|null;activeRevision:string|null;publication:string|null;applied:number;operation:string|null;stopPending:boolean;epoch:string|null;through:string|null
  revision:string;historyRuleId?:string|null
@@ -16,7 +17,7 @@ export type Snapshot={
  config:Config;history:RecordItem[];recordsAvailable:boolean;recordsNotStarted?:boolean;historyUnavailable?:boolean
 }
 
-export function useService(ruleId?:string){
+export function useService(ruleId?:string,notify?:(message:string)=>void){
  const [data,set]=useState<Snapshot|null>(null)
  const [loading,load]=useState(connected)
  const locked=useRef(false)
@@ -45,12 +46,19 @@ export function useService(ruleId?:string){
  useEffect(()=>{
    if(!connected)return
    const receive=({data:reply}:MessageEvent)=>{
+     if(controls&&reply?.op==='daily.auto'){
+       if(reply.status==='applied'&&reply.pathNotice)notify?.(reply.pathNotice)
+       clearTimeout(timer.current);timer.current=undefined
+       refresh(true);return
+     }
      if(controls&&reply?.op==='daily.tray'){
+       if(reply.status==='started'&&reply.pathNotice)notify?.(reply.pathNotice)
        if(!locked.current&&reply.status!=='ownerCheck'&&reply.status!=='startPath')replace(reply.view??null)
        refresh();return
      }
      if(reply?.op!=='daily.snapshot'||timer.current===undefined)return
      clearTimeout(timer.current);timer.current=undefined
+     if(controls&&reply.pathNotice&&reply.data?.state==='Running')notify?.(reply.pathNotice)
      // A selection can change while the desktop host is reading from the pipe.
      if(requested.current!==target.current){refresh(true);return}
      if(!locked.current)set(reply.data)
@@ -66,7 +74,7 @@ export function useService(ruleId?:string){
      document.removeEventListener('visibilitychange',visible)
      native?.removeEventListener('message',receive)
    }
- },[refresh,replace])
+ },[refresh,replace,notify])
  const running=data?.state==='Running'
  const stopped=data?.state==='Idle'||data?.state==='Stopped'
  const failure=!!data?.driverCode
