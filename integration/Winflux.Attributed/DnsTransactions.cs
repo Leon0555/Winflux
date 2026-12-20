@@ -19,15 +19,18 @@ internal sealed class DnsTransactions
     internal void Defer(Endpoint endpoint, RetryConditionHeaderValue? retry, DateTimeOffset now)
     {
         var duration = retry?.Delta ?? (retry?.Date is { } date ? date - now : TimeSpan.FromSeconds(5));
-        if (duration <= TimeSpan.Zero) duration = TimeSpan.FromSeconds(1);
+        if (duration <= TimeSpan.Zero)
+            duration = TimeSpan.FromSeconds(1);
         var until = duration >= DateTimeOffset.MaxValue - now ? DateTimeOffset.MaxValue : now + duration;
         blockedUntil.AddOrUpdate(endpoint, until, (_, old) => old > until ? old : until);
     }
 
     internal bool Deferred(Endpoint endpoint, DateTimeOffset now)
     {
-        if (!blockedUntil.TryGetValue(endpoint, out var until)) return false;
-        if (now < until) return true;
+        if (!blockedUntil.TryGetValue(endpoint, out var until))
+            return false;
+        if (now < until)
+            return true;
         blockedUntil.TryRemove(new(endpoint, until));
         return false;
     }
@@ -38,14 +41,20 @@ internal sealed class DnsTransactions
             Convert.ToHexString(SHA256.HashData(message.Wire.AsSpan(2))));
         var proposed = new Lazy<Task<byte[]>>(lookup, LazyThreadSafetyMode.ExecutionAndPublication);
         var current = running.GetOrAdd(key, proposed);
-        if (!ReferenceEquals(current, proposed)) Interlocked.Increment(ref grouped);
+        if (!ReferenceEquals(current, proposed))
+            Interlocked.Increment(ref grouped);
         byte[] shared;
-        try { shared = await current.Value; }
+        try
+        {
+            shared = await current.Value;
+        }
         finally { running.TryRemove(new(key, current)); }
-        if (ReferenceEquals(current, proposed)) return shared;
+        if (ReferenceEquals(current, proposed))
+            return shared;
         byte[] reply = shared.ToArray();
         message.Wire.AsSpan(0, 2).CopyTo(reply);
-        if (!message.Matches(reply)) throw new InvalidDataException("concurrent question mismatch");
+        if (!message.Matches(reply))
+            throw new InvalidDataException("concurrent question mismatch");
         return reply;
     }
 }

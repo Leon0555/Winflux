@@ -24,7 +24,8 @@ public sealed class WfpRedirectRecords
     private readonly byte[] bytes;
     internal WfpRedirectRecords(ReadOnlySpan<byte> value)
     {
-        if (value.Length is 0 or > MaximumBytes) throw new InvalidDataException("Missing or oversized WFP redirect records.");
+        if (value.Length is 0 or > MaximumBytes)
+            throw new InvalidDataException("Missing or oversized WFP redirect records.");
         bytes = value.ToArray();
     }
     internal byte[] Copy() => bytes.ToArray();
@@ -47,11 +48,13 @@ public sealed record WfpRedirectMetadata(RedirectedDestination Context, WfpRedir
             throw new InvalidDataException("Expected an accepted IPv4 TCP loopback socket.");
         byte[] context = new byte[ContextBytes];
         int count = io.Query(accepted, QueryContext, context);
-        if (count != ContextBytes) throw new InvalidDataException("Invalid WFP redirect context size.");
+        if (count != ContextBytes)
+            throw new InvalidDataException("Invalid WFP redirect context size.");
         var destination = ParseContext(context, currentRevision);
         byte[] records = new byte[WfpRedirectRecords.MaximumBytes];
         count = io.Query(accepted, QueryRecords, records);
-        if (count is <= 0 or > WfpRedirectRecords.MaximumBytes) throw new InvalidDataException("Invalid WFP redirect records size.");
+        if (count is <= 0 or > WfpRedirectRecords.MaximumBytes)
+            throw new InvalidDataException("Invalid WFP redirect records size.");
         return new(destination, new WfpRedirectRecords(records.AsSpan(0, count)));
     }
 

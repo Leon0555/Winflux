@@ -16,8 +16,11 @@ internal static class BrokerProcessTrust
             var handle = process.SafeHandle;
             return IsFixedSystemProcess(image, () => QuiescenceProcessProbe.Image(handle), () =>
             {
-                if (!OpenProcessToken(handle, 8, out var token)) throw new System.ComponentModel.Win32Exception(Marshal.GetLastPInvokeError());
-                using (token) using (var identity = new WindowsIdentity(token.DangerousGetHandle())) return identity.User?.Value;
+                if (!OpenProcessToken(handle, 8, out var token))
+                    throw new System.ComponentModel.Win32Exception(Marshal.GetLastPInvokeError());
+                using (token)
+                using (var identity = new WindowsIdentity(token.DangerousGetHandle()))
+                    return identity.User?.Value;
             }, () => QuiescenceProcessProbe.IsRunning(handle));
         }
         catch (Exception) { return false; }
@@ -32,6 +35,7 @@ internal static class BrokerProcessTrust
         }
         catch (Exception) { return false; }
     }
-    [DllImport("advapi32.dll", SetLastError = true)] [return: MarshalAs(UnmanagedType.Bool)]
+    [DllImport("advapi32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool OpenProcessToken(SafeProcessHandle process, uint access, out SafeAccessTokenHandle token);
 }

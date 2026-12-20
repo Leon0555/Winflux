@@ -58,7 +58,8 @@ internal sealed partial class ProtectedDns : IDisposable
             while (clients.Count > DailyRoutingProtocol.MaxUpstreams * 2)
             {
                 var inactive = clients.Where(x => x.Value.Users == 0).OrderBy(x => x.Value.LastUsed).FirstOrDefault();
-                if (inactive.Value == null) break;
+                if (inactive.Value == null)
+                    break;
                 clients.Remove(inactive.Key);
                 inactive.Value.Client.Dispose();
             }
@@ -70,8 +71,11 @@ internal sealed partial class ProtectedDns : IDisposable
         // Only this socket factory can create a connection. Leave server authentication intact.
         var handler = new SocketsHttpHandler
         {
-            AllowAutoRedirect = false, UseCookies = false, UseProxy = false,
-            MaxConnectionsPerServer = 4, MaxResponseHeadersLength = 16,
+            AllowAutoRedirect = false,
+            UseCookies = false,
+            UseProxy = false,
+            MaxConnectionsPerServer = 4,
+            MaxResponseHeadersLength = 16,
             PooledConnectionIdleTimeout = TimeSpan.FromSeconds(30),
             SslOptions = new SslClientAuthenticationOptions { CertificateRevocationCheckMode = X509RevocationMode.Online },
             ConnectCallback = async (request, ct) =>
@@ -87,13 +91,15 @@ internal sealed partial class ProtectedDns : IDisposable
         };
         return new HttpClient(handler)
         {
-            Timeout = Timeout.InfiniteTimeSpan, MaxResponseContentBufferSize = 4096
+            Timeout = Timeout.InfiniteTimeSpan,
+            MaxResponseContentBufferSize = 4096
         };
     }
 
     internal Task<byte[]> Lookup(Guid publication, DailyRoute path, IPAddress resolver, DnsMessage query, CancellationToken stop)
     {
-        if (!Hosts.TryGetValue(resolver, out var host)) throw new InvalidDataException("unknown resolver");
+        if (!Hosts.TryGetValue(resolver, out var host))
+            throw new InvalidDataException("unknown resolver");
         var upstream = path.Upstream;
         var endpoint = new DnsTransactions.Endpoint(upstream.Id, host, upstream.Ipv4, upstream.Port, upstream.Kind);
         return transactions.Run(publication, path.RuleId, endpoint, query,
@@ -112,7 +118,8 @@ internal sealed partial class ProtectedDns : IDisposable
         budget.CancelAfter(2700);
         using var request = new HttpRequestMessage(HttpMethod.Post, $"https://{host}/dns-query")
         {
-            Version = HttpVersion.Version20, VersionPolicy = HttpVersionPolicy.RequestVersionOrLower,
+            Version = HttpVersion.Version20,
+            VersionPolicy = HttpVersionPolicy.RequestVersionOrLower,
             Content = new ByteArrayContent(query.Wire)
         };
         request.Content.Headers.ContentType = new MediaTypeHeaderValue("application/dns-message");
@@ -141,7 +148,10 @@ internal sealed partial class ProtectedDns : IDisposable
         HttpRequestMessage request, CancellationToken cancellation)
     {
         var pool = Rent(publication, upstream, host);
-        try { return await pool.Client.SendAsync(request, cancellation); } // response is buffered before return
+        try
+        {
+            return await pool.Client.SendAsync(request, cancellation);
+        } // response is buffered before return
         finally { Release(pool); }
     }
 
@@ -150,7 +160,8 @@ internal sealed partial class ProtectedDns : IDisposable
         lock (clients)
         {
             closed = true;
-            foreach (var pool in clients.Values) pool.Client.Dispose();
+            foreach (var pool in clients.Values)
+                pool.Client.Dispose();
             clients.Clear();
         }
     }

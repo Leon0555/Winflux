@@ -12,25 +12,33 @@ internal readonly record struct ProtocolBlockClause(string NtPath, AddressFamily
 
 internal sealed class ProtocolBlockPlan
 {
-    internal byte[] OwnerSid { get; }
-    internal IReadOnlyList<ProtocolBlockClause> Clauses { get; }
+    internal byte[] OwnerSid
+    {
+        get;
+    }
+    internal IReadOnlyList<ProtocolBlockClause> Clauses
+    {
+        get;
+    }
 
     internal ProtocolBlockPlan(ExperimentalDriverPolicy policy)
     {
-        OwnerSid=policy.OwnerSid.ToArray();
-        var clauses=new List<ProtocolBlockClause>();
-        var seen=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach(var rule in policy.Rules)
+        OwnerSid = policy.OwnerSid.ToArray();
+        var clauses = new List<ProtocolBlockClause>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var rule in policy.Rules)
         {
             // DailyAttributedRuntime resolves the first enabled rule for an exact executable.
-            string path=rule.ApplicationId.NtPath;
-            if(!seen.Add(path)) continue;
-            if(rule.Action==DriverRuleAction.Direct) continue;
-            if(rule.Action is not (DriverRuleAction.Proxy or DriverRuleAction.Block))
+            string path = rule.ApplicationId.NtPath;
+            if (!seen.Add(path))
+                continue;
+            if (rule.Action == DriverRuleAction.Direct)
+                continue;
+            if (rule.Action is not (DriverRuleAction.Proxy or DriverRuleAction.Block))
                 throw new InvalidDataException("Unknown rule action.");
-            clauses.Add(new(path,AddressFamily.InterNetwork,rule.Action));
-            clauses.Add(new(path,AddressFamily.InterNetworkV6,rule.Action));
+            clauses.Add(new(path, AddressFamily.InterNetwork, rule.Action));
+            clauses.Add(new(path, AddressFamily.InterNetworkV6, rule.Action));
         }
-        Clauses=clauses.AsReadOnly();
+        Clauses = clauses.AsReadOnly();
     }
 }

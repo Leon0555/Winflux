@@ -6,7 +6,7 @@ using Microsoft.Win32.SafeHandles;
 namespace AppRoute.Service;
 
 // All native calls in this adapter are READ-ONLY. Tests never construct/invoke this adapter's probes.
-internal sealed class WindowsQuiescenceProbe(QuiescenceTrace? trace = null, uint expectedStartType = 3, bool retired = false,bool daily=false,bool? dailyRuntime=null) : IQuiescenceProbe
+internal sealed class WindowsQuiescenceProbe(QuiescenceTrace? trace = null, uint expectedStartType = 3, bool retired = false, bool daily = false, bool? dailyRuntime = null) : IQuiescenceProbe
 {
     public QuiescenceInstallation VerifyInstallationReadOnly()
     {
@@ -22,18 +22,19 @@ internal sealed class WindowsQuiescenceProbe(QuiescenceTrace? trace = null, uint
         }
         using var broker = QuiescenceTrace.Own(trace, QuiescencePhase.ScmBrokerOpen, QuiescencePhase.ScmBrokerDispose, () => BrokerWindowsServices.Open(BrokerInstallation.ServiceName, 1 | 4));
         using var driver = QuiescenceTrace.Own(trace, QuiescencePhase.ScmDriverOpen, QuiescencePhase.ScmDriverDispose, () => BrokerWindowsServices.Open("AppRoute", 1 | 4));
-        QuiescenceTrace.Call(trace, QuiescencePhase.ScmBrokerConfig, () => BrokerWindowsServices.VerifyConfig(broker.Value, 16, $"\"{install.Image}\" {(daily?DailyModes.Service:BrokerInstallation.ServiceMode)} \"{Path.Combine(install.InstallRoot, "owner-config.json")}\"", "LocalSystem", expectedStartType));
+        QuiescenceTrace.Call(trace, QuiescencePhase.ScmBrokerConfig, () => BrokerWindowsServices.VerifyConfig(broker.Value, 16, $"\"{install.Image}\" {(daily ? DailyModes.Service : BrokerInstallation.ServiceMode)} \"{Path.Combine(install.InstallRoot, "owner-config.json")}\"", "LocalSystem", expectedStartType));
         QuiescenceTrace.Call(trace, QuiescencePhase.ScmDriverConfig, () => BrokerWindowsServices.VerifyConfig(driver.Value, 1, install.DriverImage, expectedStartType: expectedStartType));
         var b = QuiescenceTrace.Call(trace, QuiescencePhase.ScmBrokerStatus, () => BrokerWindowsServices.Query(broker.Value));
         var d = QuiescenceTrace.Call(trace, QuiescencePhase.ScmDriverStatus, () => BrokerWindowsServices.Query(driver.Value));
         // SCM documents ProcessId as invalid in SERVICE_STOPPED. Do not interpret that field as
         // absence; the separate held-handle/generation process snapshot supplies that evidence.
-        if (b.State != 1 || d.State != 1) throw new InvalidDataException("SCM objects are not independently stopped.");
+        if (b.State != 1 || d.State != 1)
+            throw new InvalidDataException("SCM objects are not independently stopped.");
         return ObserveResiduals(install, b.State, d.State);
     }
     internal QuiescenceNativeEvidence ObserveResiduals(QuiescenceInstallation install, uint brokerState, uint driverState, int? brokerOpenError = null, int? driverOpenError = null)
     {
-        QuiescenceTrace.Call(trace, QuiescencePhase.ExactSelfProcess, () => QuiescenceProcessProbe.AssertNoOtherFixedImage(install.Image,trace));
+        QuiescenceTrace.Call(trace, QuiescencePhase.ExactSelfProcess, () => QuiescenceProcessProbe.AssertNoOtherFixedImage(install.Image, trace));
         AssertWorkerMutexAbsent(install.WorkerMutex, trace);
         return ObserveMappings(brokerState, driverState, brokerOpenError, driverOpenError);
     }
@@ -41,10 +42,15 @@ internal sealed class WindowsQuiescenceProbe(QuiescenceTrace? trace = null, uint
     {
         int mutexError = 0;
         using (var mutex = QuiescenceTrace.Own(trace, QuiescencePhase.MutexOpen, QuiescencePhase.MutexDispose, () =>
-        { var handle = OpenMutex(0x100000, false, name); mutexError = Marshal.GetLastPInvokeError(); return handle; }))
+        {
+            var handle = OpenMutex(0x100000, false, name);
+            mutexError = Marshal.GetLastPInvokeError();
+            return handle;
+        }))
         {
             trace?.NativeResult(QuiescencePhase.MutexOpen, unchecked((uint)mutexError));
-            if (!mutex.Value.IsInvalid || mutexError != 2) throw new InvalidDataException("Worker mutex is present or absence is ambiguous.");
+            if (!mutex.Value.IsInvalid || mutexError != 2)
+                throw new InvalidDataException("Worker mutex is present or absence is ambiguous.");
         }
     }
     private QuiescenceNativeEvidence ObserveMappings(uint brokerState, uint driverState, int? brokerOpenError, int? driverOpenError)
@@ -63,7 +69,7 @@ internal sealed class WindowsQuiescenceProbe(QuiescenceTrace? trace = null, uint
     }
     public QuiescenceRuntimeEvidence ObserveRuntimeReadOnly(QuiescenceInstallation install) =>
         QuiescenceRuntimeReader.Read(Path.Combine(install.InstallRoot, "runtime"), install.OwnerSid,
-            (path, directory) => BrokerInstallation.AssertProtected(path, directory, requireProtected: directory), trace,dailyRuntime??daily);
+            (path, directory) => BrokerInstallation.AssertProtected(path, directory, requireProtected: directory), trace, dailyRuntime ?? daily);
 
     [DllImport("kernel32.dll", EntryPoint = "OpenMutexW", CharSet = CharSet.Unicode, SetLastError = true)]
     private static extern SafeWaitHandle OpenMutex(uint access, [MarshalAs(UnmanagedType.Bool)] bool inherit, string name);
@@ -84,7 +90,9 @@ internal static class QuiescenceWfpProbe
         IntPtr engine = QuiescenceTrace.Call(trace, QuiescencePhase.WfpOpen, () =>
         {
             uint status = FwpmEngineOpen(null, 10, IntPtr.Zero, IntPtr.Zero, out IntPtr handle);
-            if (status != 0) throw new Win32Exception(unchecked((int)status)); return handle;
+            if (status != 0)
+                throw new Win32Exception(unchecked((int)status));
+            return handle;
         });
         try
         {
@@ -99,7 +107,12 @@ internal static class QuiescenceWfpProbe
         return QuiescenceTrace.Call(trace, phase, () =>
         {
             IntPtr memory = IntPtr.Zero;
-            try { uint code = getter(engine, in key, out memory); trace?.NativeResult(phase, code); return code; }
+            try
+            {
+                uint code = getter(engine, in key, out memory);
+                trace?.NativeResult(phase, code);
+                return code;
+            }
             finally { if (memory != IntPtr.Zero) QuiescenceTrace.Call(trace, QuiescencePhase.WfpFree, () => FwpmFreeMemory(ref memory)); }
         });
     }

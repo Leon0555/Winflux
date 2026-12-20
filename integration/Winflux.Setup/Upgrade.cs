@@ -11,100 +11,105 @@ namespace Winflux.Setup
 {
     internal static partial class Install
     {
-        const string CurrentVersion=PackagePins.Version;
-        const string WpfManifest="F9D51C4F87F71FD0BB696EC35A2C353404526C03A07F85E61FD88601B626FA9F";
-        const string WpfPackage="9180D411B3AC6E28F1ED340F4E01B353D03AE70D6C64DCC31D5BF96E55586A6A";
-        const string WpfFallback="93AE7D49511CDBD55091E82B0D83DCF64A74B64EA2A62915869811A056BFC7DD";
-        const string AstryxManifest="C77353D7E3B5A4D7D278ECCF6D096C3FBDEF3AF78CE53AB37A6DFB03E488D144";
-        const string AstryxPackage="D5184B2B7BF9A14F70F0EDBA94C1557D19DCCD0469B8BCD01E81F7102861F5AB";
-        const string AstryxR2Package="1CEC618EA5222C0C7B56DB244D35CF163CD4E4C7A8A4C67BEDA958529BD5C86F";
-        const string Dec18R1Manifest="4D5FE83A4E7B26809B12B292DA8F7F98C31CE467A5FB807FECBD9EE9E41EFDB0";
-        const string Dec18R1Package="C01A3E6321B0066D31F7EE3DD995B2D8066BBDF2305829AE6CA080BE79E2D196";
-        const string Dec18R2Manifest="DFCD9ACDA3DBF07BF3F9F047887FB10E2DD2BB0EC201193C55C355AF3FD9F864";
-        const string Dec18R2Package="D56DB2F773358E18D3CBA8B4B0C92D9E5CDFABD395D28A9D3FDC9E54A84E17B5";
-        const string Dec18R3Manifest="A632B80969FA7629BCF97D854C9FC4845D7D504A0E8671A149D2C93E78972493";
-        const string Dec18R3Package="C4F47E898635023B68BE5EE1594FA535F69375242AA414EF38E1EB70FD37B13D";
-        const string Dec18R4Manifest="DE8EAA5464D71AA795C14E9EA365E2E0C1424684D1F8CE5679557DBEE06D81D1";
-        const string Dec18R4Package="A72B7946A42D8F39822C4427ED7055AD28A5364CB3B3680AA2310523188EF70F";
+        const string CurrentVersion = PackagePins.Version;
+        const string WpfManifest = "F9D51C4F87F71FD0BB696EC35A2C353404526C03A07F85E61FD88601B626FA9F";
+        const string WpfPackage = "9180D411B3AC6E28F1ED340F4E01B353D03AE70D6C64DCC31D5BF96E55586A6A";
+        const string WpfFallback = "93AE7D49511CDBD55091E82B0D83DCF64A74B64EA2A62915869811A056BFC7DD";
+        const string AstryxManifest = "C77353D7E3B5A4D7D278ECCF6D096C3FBDEF3AF78CE53AB37A6DFB03E488D144";
+        const string AstryxPackage = "D5184B2B7BF9A14F70F0EDBA94C1557D19DCCD0469B8BCD01E81F7102861F5AB";
+        const string AstryxR2Package = "1CEC618EA5222C0C7B56DB244D35CF163CD4E4C7A8A4C67BEDA958529BD5C86F";
+        const string Dec18R1Manifest = "4D5FE83A4E7B26809B12B292DA8F7F98C31CE467A5FB807FECBD9EE9E41EFDB0";
+        const string Dec18R1Package = "C01A3E6321B0066D31F7EE3DD995B2D8066BBDF2305829AE6CA080BE79E2D196";
+        const string Dec18R2Manifest = "DFCD9ACDA3DBF07BF3F9F047887FB10E2DD2BB0EC201193C55C355AF3FD9F864";
+        const string Dec18R2Package = "D56DB2F773358E18D3CBA8B4B0C92D9E5CDFABD395D28A9D3FDC9E54A84E17B5";
+        const string Dec18R3Manifest = "A632B80969FA7629BCF97D854C9FC4845D7D504A0E8671A149D2C93E78972493";
+        const string Dec18R3Package = "C4F47E898635023B68BE5EE1594FA535F69375242AA414EF38E1EB70FD37B13D";
+        const string Dec18R4Manifest = "DE8EAA5464D71AA795C14E9EA365E2E0C1424684D1F8CE5679557DBEE06D81D1";
+        const string Dec18R4Package = "A72B7946A42D8F39822C4427ED7055AD28A5364CB3B3680AA2310523188EF70F";
         // The two RC1 distributions share a build number but have distinct payloads.
-        const string Rc1Manifest="57C3FE3E7D28AECCDA9ADFB3640F780FC28912616BA431B38ED897675BBEC0A5";
-        const string Rc1Package="DB2095EEF30BE3BDBFBF92F95A84F2A15924BE329E3927AB496E25E47E556065";
-        const string Rc1LocalManifest="0FA1BFDADF45FA156F0AB7AA579EC7D4651DCA59E8128E6799C63479CDF616D0";
-        const string Rc1LocalPackage="658B2E656DAD6A20BC1A93DB5EA53C2FCE37AFE5A3D0CFAA790122F91D14EA06";
-        const string Rc2PreviewManifest="1DBB43411926341EC6D2B12633BD5269503901CC4410C5A3B48C621B0F84FF52";
-        const string Rc2PreviewPackage="6B209E32553A6D73BC12FEDFDE9D18999186F0CF458B8F13E58706ECA087D370";
+        const string Rc1Manifest = "57C3FE3E7D28AECCDA9ADFB3640F780FC28912616BA431B38ED897675BBEC0A5";
+        const string Rc1Package = "DB2095EEF30BE3BDBFBF92F95A84F2A15924BE329E3927AB496E25E47E556065";
+        const string Rc1LocalManifest = "0FA1BFDADF45FA156F0AB7AA579EC7D4651DCA59E8128E6799C63479CDF616D0";
+        const string Rc1LocalPackage = "658B2E656DAD6A20BC1A93DB5EA53C2FCE37AFE5A3D0CFAA790122F91D14EA06";
+        const string Rc2PreviewManifest = "1DBB43411926341EC6D2B12633BD5269503901CC4410C5A3B48C621B0F84FF52";
+        const string Rc2PreviewPackage = "6B209E32553A6D73BC12FEDFDE9D18999186F0CF458B8F13E58706ECA087D370";
 
         // Bind each supported predecessor to both its complete payload and its cached installer.
         // A saved configuration receipt alone is not authority to overwrite an installation.
-        static bool CanUpgrade(string manifest,string cache)
+        static bool CanUpgrade(string manifest, string cache)
         {
-            return (manifest==WpfManifest && (cache==WpfPackage || cache==WpfFallback)) ||
-                (manifest==AstryxManifest && (cache==AstryxPackage || cache==AstryxR2Package)) ||
-                (manifest==Dec18R1Manifest && cache==Dec18R1Package) ||
-                (manifest==Dec18R2Manifest && cache==Dec18R2Package) ||
-                (manifest==Dec18R3Manifest && cache==Dec18R3Package) ||
-                (manifest==Dec18R4Manifest && cache==Dec18R4Package) ||
-                (manifest==Rc1Manifest && cache==Rc1Package) ||
-                (manifest==Rc1LocalManifest && cache==Rc1LocalPackage) ||
-                (manifest==Rc2PreviewManifest && cache==Rc2PreviewPackage);
+            return (manifest == WpfManifest && (cache == WpfPackage || cache == WpfFallback)) ||
+                (manifest == AstryxManifest && (cache == AstryxPackage || cache == AstryxR2Package)) ||
+                (manifest == Dec18R1Manifest && cache == Dec18R1Package) ||
+                (manifest == Dec18R2Manifest && cache == Dec18R2Package) ||
+                (manifest == Dec18R3Manifest && cache == Dec18R3Package) ||
+                (manifest == Dec18R4Manifest && cache == Dec18R4Package) ||
+                (manifest == Rc1Manifest && cache == Rc1Package) ||
+                (manifest == Rc1LocalManifest && cache == Rc1LocalPackage) ||
+                (manifest == Rc2PreviewManifest && cache == Rc2PreviewPackage);
         }
         static void CheckUpgradePolicy()
         {
-            Require(CanUpgrade(WpfManifest,WpfPackage) && CanUpgrade(AstryxManifest,AstryxPackage) &&
-                CanUpgrade(AstryxManifest,AstryxR2Package) && CanUpgrade(WpfManifest,WpfFallback) &&
-                CanUpgrade(Dec18R1Manifest,Dec18R1Package) &&
-                CanUpgrade(Dec18R2Manifest,Dec18R2Package) &&
-                CanUpgrade(Dec18R3Manifest,Dec18R3Package) &&
-                CanUpgrade(Dec18R4Manifest,Dec18R4Package) &&
-                CanUpgrade(Rc1Manifest,Rc1Package) && CanUpgrade(Rc1LocalManifest,Rc1LocalPackage) &&
-                CanUpgrade(Rc2PreviewManifest,Rc2PreviewPackage) &&
-                !CanUpgrade(Rc2PreviewManifest,Rc1Package) && !CanUpgrade(Rc1LocalManifest,Rc2PreviewPackage) &&
-                !CanUpgrade(Rc1Manifest,Rc1LocalPackage) && !CanUpgrade(Rc1LocalManifest,Rc1Package) &&
-                !CanUpgrade(Rc1Manifest,Dec18R4Package) && !CanUpgrade(Dec18R4Manifest,Rc1Package) &&
-                !CanUpgrade(Dec18R4Manifest,Dec18R3Package) && !CanUpgrade(Dec18R3Manifest,Dec18R4Package) &&
-                !CanUpgrade(Dec18R4Manifest,new string('0',64)) &&
-                !CanUpgrade(Dec18R3Manifest,Dec18R2Package) && !CanUpgrade(Dec18R2Manifest,Dec18R3Package) &&
-                !CanUpgrade(Dec18R3Manifest,new string('0',64)) &&
-                !CanUpgrade(Dec18R1Manifest,Dec18R2Package) && !CanUpgrade(Dec18R2Manifest,Dec18R1Package) &&
-                !CanUpgrade(Dec18R2Manifest,new string('0',64)) &&
-                !CanUpgrade(AstryxManifest,Dec18R1Package) && !CanUpgrade(Dec18R1Manifest,AstryxR2Package) &&
-                !CanUpgrade(Dec18R1Manifest,new string('0',64)) &&
-                !CanUpgrade(WpfManifest,AstryxPackage) && !CanUpgrade(WpfManifest,AstryxR2Package) &&
-                !CanUpgrade(AstryxManifest,WpfPackage) && !CanUpgrade(AstryxManifest,new string('0',64)));
-            var state=new Dictionary<string,object>{{"state","Stopped"},{"applyPhase","None"}};
+            Require(CanUpgrade(WpfManifest, WpfPackage) && CanUpgrade(AstryxManifest, AstryxPackage) &&
+                CanUpgrade(AstryxManifest, AstryxR2Package) && CanUpgrade(WpfManifest, WpfFallback) &&
+                CanUpgrade(Dec18R1Manifest, Dec18R1Package) &&
+                CanUpgrade(Dec18R2Manifest, Dec18R2Package) &&
+                CanUpgrade(Dec18R3Manifest, Dec18R3Package) &&
+                CanUpgrade(Dec18R4Manifest, Dec18R4Package) &&
+                CanUpgrade(Rc1Manifest, Rc1Package) && CanUpgrade(Rc1LocalManifest, Rc1LocalPackage) &&
+                CanUpgrade(Rc2PreviewManifest, Rc2PreviewPackage) &&
+                !CanUpgrade(Rc2PreviewManifest, Rc1Package) && !CanUpgrade(Rc1LocalManifest, Rc2PreviewPackage) &&
+                !CanUpgrade(Rc1Manifest, Rc1LocalPackage) && !CanUpgrade(Rc1LocalManifest, Rc1Package) &&
+                !CanUpgrade(Rc1Manifest, Dec18R4Package) && !CanUpgrade(Dec18R4Manifest, Rc1Package) &&
+                !CanUpgrade(Dec18R4Manifest, Dec18R3Package) && !CanUpgrade(Dec18R3Manifest, Dec18R4Package) &&
+                !CanUpgrade(Dec18R4Manifest, new string('0', 64)) &&
+                !CanUpgrade(Dec18R3Manifest, Dec18R2Package) && !CanUpgrade(Dec18R2Manifest, Dec18R3Package) &&
+                !CanUpgrade(Dec18R3Manifest, new string('0', 64)) &&
+                !CanUpgrade(Dec18R1Manifest, Dec18R2Package) && !CanUpgrade(Dec18R2Manifest, Dec18R1Package) &&
+                !CanUpgrade(Dec18R2Manifest, new string('0', 64)) &&
+                !CanUpgrade(AstryxManifest, Dec18R1Package) && !CanUpgrade(Dec18R1Manifest, AstryxR2Package) &&
+                !CanUpgrade(Dec18R1Manifest, new string('0', 64)) &&
+                !CanUpgrade(WpfManifest, AstryxPackage) && !CanUpgrade(WpfManifest, AstryxR2Package) &&
+                !CanUpgrade(AstryxManifest, WpfPackage) && !CanUpgrade(AstryxManifest, new string('0', 64)));
+            var state = new Dictionary<string, object> { { "state", "Stopped" }, { "applyPhase", "None" } };
             Require(Inactive(state));
-            state["applyOperationId"]="pending"; Require(!Inactive(state));
-            state["applyOperationId"]=null; state["state"]="Running"; Require(!Inactive(state));
+            state["applyOperationId"] = "pending";
+            Require(!Inactive(state));
+            state["applyOperationId"] = null;
+            state["state"] = "Running";
+            Require(!Inactive(state));
         }
         internal static bool DesktopOpen()
         {
-            var processes=Process.GetProcessesByName("AppRoute.Desktop");
-            foreach(var process in processes) process.Dispose();
-            return processes.Length!=0;
+            var processes = Process.GetProcessesByName("AppRoute.Desktop");
+            foreach (var process in processes)
+                process.Dispose();
+            return processes.Length != 0;
         }
         // A launcher hint only. The worker still validates the entire installation and its owner.
         internal static bool MayBeCurrent()
         {
             try
             {
-                using(var key=Registry.LocalMachine.OpenSubKey(Apps))
-                    return key!=null && (string)key.GetValue("Manifest")==PackagePins.Manifest &&
-                        (string)key.GetValue("CacheHash")==Digest(Setup);
+                using (var key = Registry.LocalMachine.OpenSubKey(Apps))
+                    return key != null && (string)key.GetValue("Manifest") == PackagePins.Manifest &&
+                        (string)key.GetValue("CacheHash") == Digest(Setup);
             }
             catch { return false; }
         }
         static FileStream LockRegistration()
         {
-            Inventory(Gate,new[]{"registration.lock"},true);
-            var guard=File.Open(Path.Combine(Gate,"registration.lock"),FileMode.Open,FileAccess.ReadWrite,FileShare.None);
-            if(guard.Length==0) return guard;
+            Inventory(Gate, new[] { "registration.lock" }, true);
+            var guard = File.Open(Path.Combine(Gate, "registration.lock"), FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+            if (guard.Length == 0)
+                return guard;
             guard.Dispose();
             throw new InvalidDataException();
         }
         static void CheckServices()
         {
-            using(var keys=Registry.LocalMachine.OpenSubKey(Services.TrimEnd('\\')))
-                Require(!keys.GetSubKeyNames().Any(n=>Conflict(n) && n!=Service && n!="WinDivert"));
+            using (var keys = Registry.LocalMachine.OpenSubKey(Services.TrimEnd('\\')))
+                Require(!keys.GetSubKeyNames().Any(n => Conflict(n) && n != Service && n != "WinDivert"));
             Require(BrokerPresent());
             DriverPresent(); // Absent or owned by this installation. Never unload or re-register it.
         }
@@ -113,39 +118,55 @@ namespace Winflux.Setup
         // installation identity, shortcut and original uninstall path in place.
         sealed class Change
         {
-            internal readonly string Path,Before,After,Backup,Staged;
-            internal Change(string path,string before,string after,string dir)
+            internal readonly string Path, Before, After, Backup, Staged;
+            internal Change(string path, string before, string after, string dir)
             {
-                Path=path; Before=before; After=after;
-                string name=System.IO.Path.GetFileName(path);
-                Backup=System.IO.Path.Combine(dir,"old-"+name);
-                Staged=System.IO.Path.Combine(dir,"new-"+name);
+                Path = path;
+                Before = before;
+                After = after;
+                string name = System.IO.Path.GetFileName(path);
+                Backup = System.IO.Path.Combine(dir, "old-" + name);
+                Staged = System.IO.Path.Combine(dir, "new-" + name);
             }
             internal void Stage(Stream input)
             {
-                if(Before!=null) using(var old=File.OpenRead(Path)) Write(Backup,old,Public,Before);
-                if(After!=null) Write(Staged,input,Public,After);
+                if (Before != null)
+                using (var old = File.OpenRead(Path))
+                    Write(Backup, old, Public, Before);
+                if (After != null)
+                    Write(Staged, input, Public, After);
             }
             internal void Apply(bool reverse)
             {
-                string source=reverse?Backup:Staged;
-                string expected=reverse?After:Before, desired=reverse?Before:After;
-                string current=null;
-                if(File.Exists(Path)) { Protected(Path,false,false); current=Digest(Path); }
-                else Require(!Directory.Exists(Path));
-                if(current==desired) return; // A failed switch may have changed just a prefix.
-                Require(current==expected || (reverse && current==null));
-                if(desired==null) { File.Delete(Path); return; }
-                Protected(source,false,false);
-                Require(Digest(source)==desired);
-                if(current==null) File.Move(source,Path);
+                string source = reverse ? Backup : Staged;
+                string expected = reverse ? After : Before, desired = reverse ? Before : After;
+                string current = null;
+                if (File.Exists(Path))
+                {
+                    Protected(Path, false, false);
+                    current = Digest(Path);
+                }
+                else
+                    Require(!Directory.Exists(Path));
+                if (current == desired)
+                    return; // A failed switch may have changed just a prefix.
+                Require(current == expected || (reverse && current == null));
+                if (desired == null)
+                {
+                    File.Delete(Path);
+                    return;
+                }
+                Protected(source, false, false);
+                Require(Digest(source) == desired);
+                if (current == null)
+                    File.Move(source, Path);
                 else
                 {
                     // A mapped image can leave a ~RF temporary copy beside the destination.
                     // Keep that file in our private work area on both install and rollback.
-                    string displaced=source+".displaced";
+                    string displaced = source + ".displaced";
                     Require(!File.Exists(displaced) && !Directory.Exists(displaced));
-                    File.Replace(source,Path,displaced);
+                    File.Replace(source, Path, displaced);
                 }
             }
         }
@@ -153,45 +174,50 @@ namespace Winflux.Setup
         sealed class UpgradeSession
         {
             readonly string owner;
-            readonly Dictionary<string,string> next;
-            readonly List<Change> changes=new List<Change>();
-            readonly string work=Path.Combine(PF,"WinfluxUpgrade-"+Guid.NewGuid().ToString("N"));
-            Dictionary<string,string> prior;
-            string cache,oldHash,newHash,oldVersion,dbHash,saved;
-            bool created,wasRunning,stopping,editing,registered,started;
-            internal UpgradeSession(string sid,Dictionary<string,string> files) { owner=sid; next=files; }
+            readonly Dictionary<string, string> next;
+            readonly List<Change> changes = new List<Change>();
+            readonly string work = Path.Combine(PF, "WinfluxUpgrade-" + Guid.NewGuid().ToString("N"));
+            Dictionary<string, string> prior;
+            string cache, oldHash, newHash, oldVersion, dbHash, saved;
+            bool created, wasRunning, stopping, editing, registered, started;
+            internal UpgradeSession(string sid, Dictionary<string, string> files)
+            {
+                owner = sid;
+                next = files;
+            }
 
             bool Identify()
             {
                 string manifest;
-                using(var key=Registry.LocalMachine.OpenSubKey(Apps))
+                using (var key = Registry.LocalMachine.OpenSubKey(Apps))
                 {
-                    Require(key!=null && (string)key.GetValue("InstallLocation")==Root &&
-                        (string)key.GetValue("DisplayName")=="Winflux" && (string)key.GetValue("DisplayIcon")==Desktop);
-                    manifest=(string)key.GetValue("Manifest");
-                    oldHash=(string)key.GetValue("CacheHash");
-                    oldVersion=(string)key.GetValue("DisplayVersion");
+                    Require(key != null && (string)key.GetValue("InstallLocation") == Root &&
+                        (string)key.GetValue("DisplayName") == "Winflux" && (string)key.GetValue("DisplayIcon") == Desktop);
+                    manifest = (string)key.GetValue("Manifest");
+                    oldHash = (string)key.GetValue("CacheHash");
+                    oldVersion = (string)key.GetValue("DisplayVersion");
                 }
-                newHash=Digest(Setup);
-                bool same=manifest==PackagePins.Manifest && oldHash==newHash;
-                Require(same || CanUpgrade(manifest,oldHash));
-                cache=Registered(owner,manifest);
-                Require(cache!=null && Digest(cache)==oldHash);
-                Protected(Root,true,false);
-                string path=Path.Combine(Root,"SHA256SUMS");
-                Protected(path,false,false);
-                using(var stream=File.OpenRead(path)) prior=Package.ReadManifest(stream,manifest);
-                prior.Add("SHA256SUMS",manifest);
-                Require(prior["WinDivert64.sys"]==next["WinDivert64.sys"] && prior["WinDivert.dll"]==next["WinDivert.dll"]);
-                ValidateTree(owner,prior);
+                newHash = Digest(Setup);
+                bool same = manifest == PackagePins.Manifest && oldHash == newHash;
+                Require(same || CanUpgrade(manifest, oldHash));
+                cache = Registered(owner, manifest);
+                Require(cache != null && Digest(cache) == oldHash);
+                Protected(Root, true, false);
+                string path = Path.Combine(Root, "SHA256SUMS");
+                Protected(path, false, false);
+                using (var stream = File.OpenRead(path))
+                    prior = Package.ReadManifest(stream, manifest);
+                prior.Add("SHA256SUMS", manifest);
+                Require(prior["WinDivert64.sys"] == next["WinDivert64.sys"] && prior["WinDivert.dll"] == next["WinDivert.dll"]);
+                ValidateTree(owner, prior);
                 return same;
             }
 
-            void Add(string path,string before,string after,Stream input)
+            void Add(string path, string before, string after, Stream input)
             {
-                using(input)
+                using (input)
                 {
-                    var change=new Change(path,before,after,work);
+                    var change = new Change(path, before, after, work);
                     changes.Add(change);
                     change.Stage(input);
                 }
@@ -199,169 +225,189 @@ namespace Winflux.Setup
             void Prepare()
             {
                 TrustedParents(work);
-                FreshDirectory(work,Private);
-                created=true;
-                foreach(string name in prior.Keys.Union(next.Keys,StringComparer.OrdinalIgnoreCase))
+                FreshDirectory(work, Private);
+                created = true;
+                foreach (string name in prior.Keys.Union(next.Keys, StringComparer.OrdinalIgnoreCase))
                 {
-                    string before,after;
-                    prior.TryGetValue(name,out before); next.TryGetValue(name,out after);
-                    if(before!=after) Add(Path.Combine(Root,name),before,after,after==null?null:Package.Open(name));
+                    string before, after;
+                    prior.TryGetValue(name, out before);
+                    next.TryGetValue(name, out after);
+                    if (before != after)
+                        Add(Path.Combine(Root, name), before, after, after == null ? null : Package.Open(name));
                 }
-                if(prior["SHA256SUMS"]!=PackagePins.Manifest)
+                if (prior["SHA256SUMS"] != PackagePins.Manifest)
                 {
-                    string path=Path.Combine(Root,"owner-config.json");
-                    var bytes=Encoding.UTF8.GetBytes(OwnerConfig(owner,PackagePins.Manifest));
-                    using(var stream=new MemoryStream(bytes))
-                        Add(path,Digest(path),Package.Hash(stream),new MemoryStream(bytes));
+                    string path = Path.Combine(Root, "owner-config.json");
+                    var bytes = Encoding.UTF8.GetBytes(OwnerConfig(owner, PackagePins.Manifest));
+                    using (var stream = new MemoryStream(bytes))
+                        Add(path, Digest(path), Package.Hash(stream), new MemoryStream(bytes));
                 }
-                Add(cache,oldHash,newHash,File.OpenRead(Setup));
+                Add(cache, oldHash, newHash, File.OpenRead(Setup));
             }
             void RegisterVersion(bool reverse)
             {
-                using(var key=Registry.LocalMachine.OpenSubKey(Apps,true))
+                using (var key = Registry.LocalMachine.OpenSubKey(Apps, true))
                 {
-                    Require(key!=null && (string)key.GetValue("OwnerSid")==owner &&
-                        CacheName((string)key.GetValue("CacheId"))==cache &&
-                        (string)key.GetValue("UninstallString")=="\""+cache+"\" --uninstall");
-                    Require((string)key.GetValue("Manifest")==prior["SHA256SUMS"] ||
-                        (reverse && (string)key.GetValue("Manifest")==PackagePins.Manifest));
-                    Require((string)key.GetValue("CacheHash")==oldHash ||
-                        (reverse && (string)key.GetValue("CacheHash")==newHash));
-                    registered=true;
-                    key.SetValue("Manifest",reverse?prior["SHA256SUMS"]:PackagePins.Manifest);
-                    key.SetValue("CacheHash",reverse?oldHash:newHash);
-                    if(reverse && oldVersion==null) key.DeleteValue("DisplayVersion",false);
-                    else key.SetValue("DisplayVersion",reverse?oldVersion:CurrentVersion);
+                    Require(key != null && (string)key.GetValue("OwnerSid") == owner &&
+                        CacheName((string)key.GetValue("CacheId")) == cache &&
+                        (string)key.GetValue("UninstallString") == "\"" + cache + "\" --uninstall");
+                    Require((string)key.GetValue("Manifest") == prior["SHA256SUMS"] ||
+                        (reverse && (string)key.GetValue("Manifest") == PackagePins.Manifest));
+                    Require((string)key.GetValue("CacheHash") == oldHash ||
+                        (reverse && (string)key.GetValue("CacheHash") == newHash));
+                    registered = true;
+                    key.SetValue("Manifest", reverse ? prior["SHA256SUMS"] : PackagePins.Manifest);
+                    key.SetValue("CacheHash", reverse ? oldHash : newHash);
+                    if (reverse && oldVersion == null)
+                        key.DeleteValue("DisplayVersion", false);
+                    else
+                        key.SetValue("DisplayVersion", reverse ? oldVersion : CurrentVersion);
                     key.Flush();
                 }
             }
             void Verify(bool reverse)
             {
-                var files=reverse?prior:next;
-                ValidateTree(owner,files);
+                var files = reverse ? prior : next;
+                ValidateTree(owner, files);
                 CheckServices();
-                Require(Registered(owner,files["SHA256SUMS"])==cache && Digest(cache)==(reverse?oldHash:newHash));
-                using(var key=Registry.LocalMachine.OpenSubKey(Apps))
-                    Require((string)key.GetValue("DisplayVersion")== (reverse?oldVersion:CurrentVersion));
-                Require(CheckStopped(owner)==saved);
-                if(dbHash!=null) Require(Digest(Db)==dbHash);
+                Require(Registered(owner, files["SHA256SUMS"]) == cache && Digest(cache) == (reverse ? oldHash : newHash));
+                using (var key = Registry.LocalMachine.OpenSubKey(Apps))
+                    Require((string)key.GetValue("DisplayVersion") == (reverse ? oldVersion : CurrentVersion));
+                Require(CheckStopped(owner) == saved);
+                if (dbHash != null)
+                    Require(Digest(Db) == dbHash);
             }
 
             static void ExpectBroker(bool running)
             {
-                using(var svc=new ServiceController(Service))
-                    Require(svc.Status==(running?ServiceControllerStatus.Running:ServiceControllerStatus.Stopped));
+                using (var svc = new ServiceController(Service))
+                    Require(svc.Status == (running ? ServiceControllerStatus.Running : ServiceControllerStatus.Stopped));
             }
             void StartBroker()
             {
                 // The broker takes registration.lock itself on startup. Never wait for it under that lock.
                 Require(BrokerPresent());
-                using(var svc=new ServiceController(Service))
+                using (var svc = new ServiceController(Service))
                 {
-                    if(svc.Status==ServiceControllerStatus.Stopped) svc.Start();
-                    svc.WaitForStatus(ServiceControllerStatus.Running,TimeSpan.FromSeconds(40));
-                    Require(svc.Status==ServiceControllerStatus.Running);
+                    if (svc.Status == ServiceControllerStatus.Stopped)
+                        svc.Start();
+                    svc.WaitForStatus(ServiceControllerStatus.Running, TimeSpan.FromSeconds(40));
+                    Require(svc.Status == ServiceControllerStatus.Running);
                 }
             }
             void StopBroker(ServiceController svc)
             {
-                if(svc.Status==ServiceControllerStatus.Running)
+                if (svc.Status == ServiceControllerStatus.Running)
                 {
-                    Require(svc.DependentServices.Length==0 && !DesktopOpen() && CheckStopped(owner)==saved);
+                    Require(svc.DependentServices.Length == 0 && !DesktopOpen() && CheckStopped(owner) == saved);
                     svc.Stop();
                 }
-                svc.WaitForStatus(ServiceControllerStatus.Stopped,TimeSpan.FromSeconds(25));
-                Require(svc.Status==ServiceControllerStatus.Stopped && CheckStopped(owner)==saved);
+                svc.WaitForStatus(ServiceControllerStatus.Stopped, TimeSpan.FromSeconds(25));
+                Require(svc.Status == ServiceControllerStatus.Stopped && CheckStopped(owner) == saved);
             }
             void Restore()
             {
-                using(var guard=LockRegistration())
+                using (var guard = LockRegistration())
                 {
-                    Require(BrokerPresent() && !DesktopOpen() && CheckStopped(owner)==saved);
-                    if(started)
+                    Require(BrokerPresent() && !DesktopOpen() && CheckStopped(owner) == saved);
+                    if (started)
                     {
-                        using(var svc=new ServiceController(Service)) StopBroker(svc);
+                        using (var svc = new ServiceController(Service))
+                            StopBroker(svc);
                         // Shutdown may record its reason again. The saved revision and config must match.
-                        dbHash=Digest(Db);
+                        dbHash = Digest(Db);
                     }
-                    if(editing)
+                    if (editing)
                     {
-                        if(stopping || !wasRunning) ExpectBroker(false);
-                        for(int i=changes.Count-1;i>=0;--i) changes[i].Apply(true);
-                        if(registered) RegisterVersion(true);
+                        if (stopping || !wasRunning)
+                            ExpectBroker(false);
+                        for (int i = changes.Count - 1; i >= 0; --i)
+                            changes[i].Apply(true);
+                        if (registered)
+                            RegisterVersion(true);
                     }
                     Verify(true);
                 }
-                if(stopping) StartBroker();
+                if (stopping)
+                    StartBroker();
                 Verify(true);
                 ExpectBroker(wasRunning);
             }
             void Clean()
             {
-                if(!created) return;
-                Protected(work,true,true);
-                foreach(var change in changes)
+                if (!created)
+                    return;
+                Protected(work, true, true);
+                foreach (var change in changes)
                 {
                     File.Delete(change.Staged);
                     File.Delete(change.Backup);
-                    File.Delete(change.Staged+".displaced");
-                    File.Delete(change.Backup+".displaced");
+                    File.Delete(change.Staged + ".displaced");
+                    File.Delete(change.Backup + ".displaced");
                 }
-                File.Delete(Path.Combine(work,"experiment.db"));
-                Directory.Delete(work,false);
+                File.Delete(Path.Combine(work, "experiment.db"));
+                Directory.Delete(work, false);
             }
             internal int Run()
             {
-                int code=46;
-                bool keep=false;
+                int code = 46;
+                bool keep = false;
                 try
                 {
-                    using(var guard=LockRegistration())
+                    using (var guard = LockRegistration())
                     {
                         CheckServices();
-                        if(Identify()) return 43;
-                        if(DesktopOpen()) return 40;
-                        code=47;
-                        saved=CheckStopped(owner);
-                        code=21;
-                        int runtime=PrepareRuntime();
-                        if(runtime!=0) return runtime;
-                        code=45;
+                        if (Identify())
+                            return 43;
+                        if (DesktopOpen())
+                            return 40;
+                        code = 47;
+                        saved = CheckStopped(owner);
+                        code = 21;
+                        int runtime = PrepareRuntime();
+                        if (runtime != 0)
+                            return runtime;
+                        code = 45;
                         // Detect a reader of the registered uninstaller before stopping a
                         // healthy service. This opens the existing file without changing it.
-                        using(File.Open(cache,FileMode.Open,FileAccess.ReadWrite,FileShare.None)) { }
+                        using (File.Open(cache, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+                        {
+                        }
                         Prepare();
                         // Recheck after staging. Keep the executable closed to new launches while
                         // confirming the original broker is inactive and stopping the Windows service.
-                        if(DesktopOpen()) return 40;
-                        using(File.Open(Desktop,FileMode.Open,FileAccess.Read,FileShare.None))
-                        using(var svc=new ServiceController(Service))
+                        if (DesktopOpen())
+                            return 40;
+                        using (File.Open(Desktop, FileMode.Open, FileAccess.Read, FileShare.None))
+                        using (var svc = new ServiceController(Service))
                         {
                             CheckServices();
-                            Require(svc.Status==ServiceControllerStatus.Running || svc.Status==ServiceControllerStatus.Stopped);
-                            code=47;
-                            Require(CheckStopped(owner)==saved);
-                            wasRunning=svc.Status==ServiceControllerStatus.Running;
-                            if(wasRunning && prior["SHA256SUMS"]!=PackagePins.Manifest)
+                            Require(svc.Status == ServiceControllerStatus.Running || svc.Status == ServiceControllerStatus.Stopped);
+                            code = 47;
+                            Require(CheckStopped(owner) == saved);
+                            wasRunning = svc.Status == ServiceControllerStatus.Running;
+                            if (wasRunning && prior["SHA256SUMS"] != PackagePins.Manifest)
                             {
-                                stopping=true;
+                                stopping = true;
                                 StopBroker(svc);
                             }
                         }
-                        code=45;
-                        Require(!DesktopOpen() && Registered(owner,prior["SHA256SUMS"])==cache);
-                        ValidateTree(owner,prior);
-                        Require(CheckStopped(owner)==saved);
-                        dbHash=Digest(Db);
-                        using(var src=File.OpenRead(Db)) Write(Path.Combine(work,"experiment.db"),src,Private,dbHash);
-                        editing=true;
-                        foreach(var change in changes) change.Apply(false);
+                        code = 45;
+                        Require(!DesktopOpen() && Registered(owner, prior["SHA256SUMS"]) == cache);
+                        ValidateTree(owner, prior);
+                        Require(CheckStopped(owner) == saved);
+                        dbHash = Digest(Db);
+                        using (var src = File.OpenRead(Db))
+                            Write(Path.Combine(work, "experiment.db"), src, Private, dbHash);
+                        editing = true;
+                        foreach (var change in changes)
+                            change.Apply(false);
                         RegisterVersion(false);
                         Verify(false);
                     }
-                    if(stopping || !wasRunning)
+                    if (stopping || !wasRunning)
                     {
-                        started=true;
+                        started = true;
                         StartBroker();
                     }
                     Verify(false);
@@ -369,20 +415,31 @@ namespace Winflux.Setup
                 }
                 catch
                 {
-                    if(!editing && !stopping) return code;
-                    try { Restore(); return 41; }
-                    catch { keep=true; return 42; }
+                    if (!editing && !stopping)
+                        return code;
+                    try
+                    {
+                        Restore();
+                        return 41;
+                    }
+                    catch { keep = true; return 42; }
                 }
                 finally
                 {
-                    if(!keep && created) try { Clean(); created=false; } catch { }
+                    if (!keep && created)
+                        try
+                        {
+                            Clean();
+                            created = false;
+                        }
+                        catch { }
                 }
-                return created?44:39;
+                return created ? 44 : 39;
             }
         }
-        static int Upgrade(string owner,Dictionary<string,string> files)
+        static int Upgrade(string owner, Dictionary<string, string> files)
         {
-            return new UpgradeSession(owner,files).Run();
+            return new UpgradeSession(owner, files).Run();
         }
     }
 }

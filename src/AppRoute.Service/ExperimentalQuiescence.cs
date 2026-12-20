@@ -31,13 +31,18 @@ internal static class ExperimentalQuiescence
     internal const string Mode = "--experimental-quiescence", Schema = "Winflux.Experimental.Quiescence.v1";
     internal const string DisabledMode = "--experimental-quiescence-disabled", DisabledSchema = "Winflux.Experimental.DisabledQuiescence.v1";
     internal const string RetiredMode = "--experimental-quiescence-retired", RetiredSchema = "Winflux.Experimental.RetiredQuiescence.v1";
-    internal const string DailyMode="--daily-quiescence",DailyDisabledMode="--daily-quiescence-disabled",DailyRetiredMode="--daily-quiescence-retired";
-    private enum ObservationMode { Demand, Disabled, Retired }
+    internal const string DailyMode = "--daily-quiescence", DailyDisabledMode = "--daily-quiescence-disabled", DailyRetiredMode = "--daily-quiescence-retired";
+    private enum ObservationMode
+    {
+        Demand, Disabled, Retired
+    }
     internal const uint ProviderNotFound = 0x80320005, SublayerNotFound = 0x80320007, CalloutNotFound = 0x80320001;
     internal static readonly JsonSerializerOptions Json = new()
     {
-        PropertyNameCaseInsensitive = false, RespectRequiredConstructorParameters = true,
-        UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow, MaxDepth = 16
+        PropertyNameCaseInsensitive = false,
+        RespectRequiredConstructorParameters = true,
+        UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
+        MaxDepth = 16
     };
     internal static bool TryParseArguments(string[] args, out Guid request)
     {
@@ -50,7 +55,8 @@ internal static class ExperimentalQuiescence
         => ObserveCore(request, probe, trace, true);
     private static ExperimentalQuiescenceReceipt ObserveCore(Guid request, IQuiescenceProbe probe, QuiescenceTrace? trace, bool retired)
     {
-        if (request == Guid.Empty) throw new InvalidDataException("Observation request ID required.");
+        if (request == Guid.Empty)
+            throw new InvalidDataException("Observation request ID required.");
         var began = DateTimeOffset.UtcNow;
         var install = QuiescenceTrace.Call(trace, QuiescencePhase.Installation, probe.VerifyInstallationReadOnly);
         if (string.IsNullOrWhiteSpace(install.OwnerSid) || !Hash(install.MarkerHash) || !Hash(install.ManifestHash) ||
@@ -66,9 +72,13 @@ internal static class ExperimentalQuiescence
         var receipt = new ExperimentalQuiescenceReceipt(retired ? RetiredSchema : Schema, request, began, DateTimeOffset.UtcNow,
             install.OwnerSid, install.InstallRoot, install.MarkerHash.ToUpperInvariant(), install.ManifestHash.ToUpperInvariant(),
             retired ? "Absent" : "Stopped", "Absent", retired ? "Absent" : "Stopped", true, true, runtime.PersistedState, true, runtime.Files, runtime.Directories);
-        if (receipt.IssuedUtc < began) throw new InvalidDataException("Observation clock moved backwards.");
+        if (receipt.IssuedUtc < began)
+            throw new InvalidDataException("Observation clock moved backwards.");
         QuiescenceTrace.Call(trace, QuiescencePhase.ReceiptSerialization, () =>
-        { if (JsonSerializer.SerializeToUtf8Bytes(receipt, Json).Length > 65536) throw new InvalidDataException("Receipt exceeded bound."); });
+        {
+            if (JsonSerializer.SerializeToUtf8Bytes(receipt, Json).Length > 65536)
+                throw new InvalidDataException("Receipt exceeded bound.");
+        });
         return receipt;
     }
     internal static void ValidateNative(QuiescenceNativeEvidence value)
@@ -104,7 +114,8 @@ internal static class ExperimentalQuiescence
         => ParseReceiptCore(bytes, true);
     private static ExperimentalQuiescenceReceipt ParseReceiptCore(byte[] bytes, bool retired)
     {
-        if (bytes.Length is 0 or > 65536) throw new JsonException("Receipt bound exceeded.");
+        if (bytes.Length is 0 or > 65536)
+            throw new JsonException("Receipt bound exceeded.");
         using var doc = JsonDocument.Parse(bytes, new JsonDocumentOptions { MaxDepth = 16 });
         WireProtocol.RejectDuplicates(doc.RootElement);
         var receipt = doc.RootElement.Deserialize<ExperimentalQuiescenceReceipt>(Json) ?? throw new JsonException();
@@ -118,7 +129,8 @@ internal static class ExperimentalQuiescence
 
     internal static ExperimentalDisabledQuiescenceReceipt ParseDisabledReceipt(byte[] bytes)
     {
-        if (bytes.Length is 0 or > 65536) throw new JsonException("Receipt bound exceeded.");
+        if (bytes.Length is 0 or > 65536)
+            throw new JsonException("Receipt bound exceeded.");
         using var doc = JsonDocument.Parse(bytes, new JsonDocumentOptions { MaxDepth = 16 });
         WireProtocol.RejectDuplicates(doc.RootElement);
         var receipt = doc.RootElement.Deserialize<ExperimentalDisabledQuiescenceReceipt>(Json) ?? throw new JsonException();
@@ -127,20 +139,28 @@ internal static class ExperimentalQuiescence
         ParseReceipt(System.Text.Encoding.UTF8.GetBytes(doc.RootElement.GetProperty("Quiescence").GetRawText()));
         return receipt;
     }
-    internal static ExperimentalQuiescenceReceipt ParseDailyReceipt(byte[] bytes,bool disabled=false,bool retired=false)
+    internal static ExperimentalQuiescenceReceipt ParseDailyReceipt(byte[] bytes, bool disabled = false, bool retired = false)
     {
-        if(bytes.Length is 0 or >65536||disabled&&retired)throw new JsonException();
-        using var doc=JsonDocument.Parse(bytes,new JsonDocumentOptions{MaxDepth=16});WireProtocol.RejectDuplicates(doc.RootElement);
+        if (bytes.Length is 0 or > 65536 || disabled && retired)
+            throw new JsonException();
+        using var doc = JsonDocument.Parse(bytes, new JsonDocumentOptions { MaxDepth = 16 });
+        WireProtocol.RejectDuplicates(doc.RootElement);
         ExperimentalQuiescenceReceipt receipt;
-        if(disabled)
+        if (disabled)
         {
-            var wrapper=doc.RootElement.Deserialize<ExperimentalDisabledQuiescenceReceipt>(Json)??throw new JsonException();
-            if(wrapper.Schema!="Winflux.Daily.DisabledQuiescence.v1"||wrapper.ExpectedStartType!=4||wrapper.Quiescence is null)throw new InvalidDataException();
-            receipt=wrapper.Quiescence;
+            var wrapper = doc.RootElement.Deserialize<ExperimentalDisabledQuiescenceReceipt>(Json) ?? throw new JsonException();
+            if (wrapper.Schema != "Winflux.Daily.DisabledQuiescence.v1" || wrapper.ExpectedStartType != 4 || wrapper.Quiescence is null)
+                throw new InvalidDataException();
+            receipt = wrapper.Quiescence;
         }
-        else receipt=doc.RootElement.Deserialize<ExperimentalQuiescenceReceipt>(Json)??throw new JsonException();
-        if(receipt.Schema!=(retired?"Winflux.Daily.RetiredQuiescence.v1":"Winflux.Daily.Quiescence.v1"))throw new InvalidDataException();
-        ParseReceiptCore(JsonSerializer.SerializeToUtf8Bytes(receipt with{Schema=retired?RetiredSchema:Schema},Json),retired);
+        else
+            receipt = doc.RootElement.Deserialize<ExperimentalQuiescenceReceipt>(Json) ?? throw new JsonException();
+        if (receipt.Schema != (retired ? "Winflux.Daily.RetiredQuiescence.v1" : "Winflux.Daily.Quiescence.v1"))
+            throw new InvalidDataException();
+        ParseReceiptCore(JsonSerializer.SerializeToUtf8Bytes(receipt with
+        {
+            Schema = retired ? RetiredSchema : Schema
+        }, Json), retired);
         return receipt;
     }
 
@@ -156,20 +176,23 @@ internal static class ExperimentalQuiescence
     internal static Task<int> RunRetiredAsync(string[] args, IQuiescenceProbe? probe, TextWriter output, TextWriter error,
         TimeSpan? observerDeadline = null, QuiescenceRunTestHooks? testHooks = null)
         => RunCoreAsync(args, ObservationMode.Retired, probe, output, error, observerDeadline, testHooks);
-    internal static Task<int> RunDailyAsync(string[] args,IQuiescenceProbe? probe=null,TextWriter? output=null,TextWriter? error=null)
-        =>RunCoreAsync(args,args.FirstOrDefault()==DailyRetiredMode?ObservationMode.Retired:args.FirstOrDefault()==DailyDisabledMode?ObservationMode.Disabled:ObservationMode.Demand,probe,output??Console.Out,error??Console.Error,null,null,true);
+    internal static Task<int> RunDailyAsync(string[] args, IQuiescenceProbe? probe = null, TextWriter? output = null, TextWriter? error = null)
+        => RunCoreAsync(args, args.FirstOrDefault() == DailyRetiredMode ? ObservationMode.Retired : args.FirstOrDefault() == DailyDisabledMode ? ObservationMode.Disabled : ObservationMode.Demand, probe, output ?? Console.Out, error ?? Console.Error, null, null, true);
     private static async Task<int> RunCoreAsync(string[] args, ObservationMode observationMode, IQuiescenceProbe? probe, TextWriter output, TextWriter error,
-        TimeSpan? observerDeadline, QuiescenceRunTestHooks? testHooks,bool daily=false)
+        TimeSpan? observerDeadline, QuiescenceRunTestHooks? testHooks, bool daily = false)
     {
         bool disabled = observationMode == ObservationMode.Disabled, retired = observationMode == ObservationMode.Retired;
-        string mode = daily?(retired?DailyRetiredMode:disabled?DailyDisabledMode:DailyMode):retired ? RetiredMode : disabled ? DisabledMode : Mode;
+        string mode = daily ? (retired ? DailyRetiredMode : disabled ? DailyDisabledMode : DailyMode) : retired ? RetiredMode : disabled ? DisabledMode : Mode;
         if (!(args is [var suppliedMode, var value] && suppliedMode == mode && Guid.TryParseExact(value, "D", out var request) && request != Guid.Empty))
-        { error.WriteLine($"Winflux usage: {mode} <nonempty GUID in D format>"); return 2; }
+        {
+            error.WriteLine($"Winflux usage: {mode} <nonempty GUID in D format>");
+            return 2;
+        }
         TimeSpan limit = observerDeadline ?? TimeSpan.FromSeconds(20);
         var elapsed = Stopwatch.StartNew();
         var trace = new QuiescenceTrace(request, testHooks?.Clock);
         testHooks?.TraceCreated?.Invoke(trace);
-        probe ??= new WindowsQuiescenceProbe(trace, disabled ? 4u : 3u, retired,daily);
+        probe ??= new WindowsQuiescenceProbe(trace, disabled ? 4u : 3u, retired, daily);
         trace.Queued();
         ExperimentalQuiescenceReceipt Work() => trace.Run(QuiescencePhase.Worker, () => ObserveCore(request, probe, trace, retired));
         Task<ExperimentalQuiescenceReceipt> observation = testHooks is null ? Task.Run(Work) : testHooks.Queue(Work);
@@ -177,25 +200,38 @@ internal static class ExperimentalQuiescence
         if (await Task.WhenAny(observation, deadline) != observation || (testHooks?.Elapsed() ?? elapsed.Elapsed) > limit)
         {
             trace.WriteSnapshot(error, QuiescenceSnapshotPoint.Timeout);
-            try { await observation; } catch (Exception) { }
+            try
+            {
+                await observation;
+            }
+            catch (Exception) { }
             trace.WriteSnapshot(error, QuiescenceSnapshotPoint.OriginalReturned);
             return 1; // Never turn a late completion into a success receipt.
         }
         try
         {
             var receipt = await observation;
-            if(daily)receipt=receipt with{Schema=retired?"Winflux.Daily.RetiredQuiescence.v1":"Winflux.Daily.Quiescence.v1"};
+            if (daily)
+                receipt = receipt with
+                {
+                    Schema = retired ? "Winflux.Daily.RetiredQuiescence.v1" : "Winflux.Daily.Quiescence.v1"
+                };
             QuiescenceTrace.Call(trace, QuiescencePhase.ReceiptOutput, () =>
             {
-                string json = disabled ? JsonSerializer.Serialize(new ExperimentalDisabledQuiescenceReceipt(daily?"Winflux.Daily.DisabledQuiescence.v1":DisabledSchema, 4, receipt), Json) : JsonSerializer.Serialize(receipt, Json);
-                if (System.Text.Encoding.UTF8.GetByteCount(json) > 65536) throw new InvalidDataException("Receipt exceeded bound.");
+                string json = disabled ? JsonSerializer.Serialize(new ExperimentalDisabledQuiescenceReceipt(daily ? "Winflux.Daily.DisabledQuiescence.v1" : DisabledSchema, 4, receipt), Json) : JsonSerializer.Serialize(receipt, Json);
+                if (System.Text.Encoding.UTF8.GetByteCount(json) > 65536)
+                    throw new InvalidDataException("Receipt exceeded bound.");
                 output.WriteLine(json);
             });
             return 0;
         }
         catch (Exception)
         {
-            try { error.WriteLine("Winflux quiescence is unknown/not stopped; no successful receipt emitted."); } catch (Exception) { }
+            try
+            {
+                error.WriteLine("Winflux quiescence is unknown/not stopped; no successful receipt emitted.");
+            }
+            catch (Exception) { }
             return 1;
         }
     }

@@ -18,19 +18,24 @@ internal sealed partial class AttributedBridge
     internal static UdpBinding? MatchUdp(ReadOnlySpan<byte> data, uint local, ushort port)
     {
         const int header = 8, width = 160;
-        if (data.Length < header || port == 0 || local == 0) return null;
+        if (data.Length < header || port == 0 || local == 0)
+            return null;
         int count = BinaryPrimitives.ReadInt32LittleEndian(data);
-        if (count < 1 || count > (data.Length - header) / width) return null;
+        if (count < 1 || count > (data.Length - header) / width)
+            return null;
         UdpBinding? result = null;
         for (int i = 0; i < count; i++)
         {
             var row = data.Slice(header + i * width, width);
-            if (BinaryPrimitives.ReadUInt16BigEndian(row[4..]) != port) continue;
+            if (BinaryPrimitives.ReadUInt16BigEndian(row[4..]) != port)
+                continue;
             uint address = BinaryPrimitives.ReadUInt32BigEndian(row);
-            if (address != 0 && address != local) continue;
+            if (address != 0 && address != local)
+                continue;
             int pid = BinaryPrimitives.ReadInt32LittleEndian(row[8..]);
             long bound = BinaryPrimitives.ReadInt64LittleEndian(row[16..]);
-            if (result != null || pid <= 4 || bound <= 0) return null;
+            if (result != null || pid <= 4 || bound <= 0)
+                return null;
             result = new UdpBinding(address, pid, bound);
         }
         return result;
@@ -50,7 +55,8 @@ internal sealed partial class AttributedBridge
                     uint error = GetExtendedUdpTable(buffer, ref size, false, 2, 2, 0);
                     if (error == 0 && size >= 8 && size <= buffer.Length)
                         return MatchUdp(buffer.AsSpan(0, size), key.Local, key.Source);
-                    if (error != 122 || size <= buffer.Length || size > 8 * 1024 * 1024) return null;
+                    if (error != 122 || size <= buffer.Length || size > 8 * 1024 * 1024)
+                        return null;
                     buffer = new byte[size];
                 }
                 return null;

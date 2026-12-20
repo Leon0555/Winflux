@@ -8,7 +8,8 @@ internal static class BrokerRecovery
 {
     internal static void ValidateBroker(uint state, uint brokerPid, uint selfPid, bool trusted)
     {
-        if (state != 4 || brokerPid != selfPid || selfPid == 0 || !trusted) throw new BrokerRecoveryException("recovery_broker_identity_mismatch");
+        if (state != 4 || brokerPid != selfPid || selfPid == 0 || !trusted)
+            throw new BrokerRecoveryException("recovery_broker_identity_mismatch");
     }
     internal static void ValidateOriginalBrokerIntent(PrivateWorkerRun? intent, bool owned, ExperimentalHostProcessIdentity self)
     {
@@ -17,16 +18,19 @@ internal static class BrokerRecovery
     }
     internal static void ValidateIntent(PrivateWorkerRun? intent, Guid? run, bool owned, uint driverState)
     {
-        if (driverState is not (1 or 4)) throw new BrokerRecoveryException("recovery_driver_transitioning");
+        if (driverState is not (1 or 4))
+            throw new BrokerRecoveryException("recovery_driver_transitioning");
         if (run == Guid.Empty || intent is not null && (run is null || intent.RunId != run || intent.Schema != "Winflux.Experimental.PrivateRun.v1" ||
             intent.BrokerProcessId == 0 || intent.BrokerCreationFileTime == 0 || !ExperimentalProtocol.IsValidDurationSeconds(intent.DurationSeconds) || ExperimentalValidation.ValidateConfiguration(intent.Configuration).Count != 0))
             throw new BrokerRecoveryException("recovery_intent_mismatch");
-        if (driverState == 4 && !owned && intent is null) throw new BrokerRecoveryException("recovery_driver_ownership_unproven");
+        if (driverState == 4 && !owned && intent is null)
+            throw new BrokerRecoveryException("recovery_driver_ownership_unproven");
     }
     // One stop only. A late original stop remains awaited; no second worker or unload retry.
     internal static async Task CompleteAsync(bool running, Func<Task> stop, Action verify, Action archive)
     {
-        if (running) await stop();
+        if (running)
+            await stop();
         verify();
         archive();
         verify();
@@ -57,12 +61,19 @@ internal sealed partial class WindowsBrokerRuntime
             }
             void VerifyNoWorker()
             {
-                try { QuiescenceProcessProbe.AssertNoOtherFixedImage(current.Image); }
+                try
+                {
+                    QuiescenceProcessProbe.AssertNoOtherFixedImage(current.Image);
+                }
                 catch (Exception) { throw new BrokerRecoveryException("recovery_worker_or_process_unconfirmed"); }
-                try { WindowsQuiescenceProbe.AssertWorkerMutexAbsent(current.WorkerMutex); }
+                try
+                {
+                    WindowsQuiescenceProbe.AssertWorkerMutexAbsent(current.WorkerMutex);
+                }
                 catch (Exception) { throw new BrokerRecoveryException("recovery_worker_mutex_unconfirmed"); }
             }
-            VerifyBroker(); VerifyNoWorker();
+            VerifyBroker();
+            VerifyNoWorker();
             string? intentPath = target.RunId is { } run ? Path.Combine(current.DataDirectory, $"run-{run:D}.json") : null;
             checking = "recovery_runtime_or_database_unconfirmed";
             byte[]? intentBytes = ReadRecoveryRuntime(current, target, intentPath);
@@ -75,25 +86,34 @@ internal sealed partial class WindowsBrokerRuntime
             var install = new QuiescenceInstallation(current.OwnerSid, current.Root, current.Image, current.DriverImage, current.WorkerMutex, current.InstallMarkerSha256, current.ManifestSha256);
             void VerifyStopped()
             {
-                VerifyBroker(); VerifyNoWorker();
+                VerifyBroker();
+                VerifyNoWorker();
                 checking = "recovery_stop_unconfirmed";
                 uint state = BrokerWindowsServices.Query(driver).State;
-                if (state != 1) throw new BrokerRecoveryException("recovery_driver_not_stopped");
-                try { ExperimentalQuiescence.ValidateResiduals(new WindowsQuiescenceProbe().ObserveResiduals(install, 4, state)); }
+                if (state != 1)
+                    throw new BrokerRecoveryException("recovery_driver_not_stopped");
+                try
+                {
+                    ExperimentalQuiescence.ValidateResiduals(new WindowsQuiescenceProbe().ObserveResiduals(install, 4, state));
+                }
                 catch (Exception) { throw new BrokerRecoveryException("recovery_native_residue_unconfirmed"); }
             }
             await BrokerRecovery.CompleteAsync(initial == 4, async () =>
             {
                 // Recheck independently immediately before the single owned/intent-proven unload.
-                VerifyBroker(); VerifyNoWorker();
+                VerifyBroker();
+                VerifyNoWorker();
                 checking = "recovery_stop_unconfirmed";
-                if (BrokerWindowsServices.Query(driver).State != 4) throw new BrokerRecoveryException("recovery_driver_transitioning");
+                if (BrokerWindowsServices.Query(driver).State != 4)
+                    throw new BrokerRecoveryException("recovery_driver_transitioning");
                 BrokerWindowsServices.Stop(driver);
                 while (true)
                 {
                     uint state = BrokerWindowsServices.Query(driver).State;
-                    if (state == 1) break;
-                    if (state is not (3 or 4)) throw new BrokerRecoveryException("recovery_driver_transitioning");
+                    if (state == 1)
+                        break;
+                    if (state is not (3 or 4))
+                        throw new BrokerRecoveryException("recovery_driver_transitioning");
                     await Task.Delay(100); // Retain original operation; no repeat ControlService.
                 }
             }, VerifyStopped, () =>
@@ -105,12 +125,14 @@ internal sealed partial class WindowsBrokerRuntime
                     var store = OpenRecoveryStore(current, target);
                     store.ArchiveRecoveryIntent(target.RunId!.Value, intentBytes);
                     BrokerInstallation.AssertProtected(intentPath!, false, false);
-                    if (!BrokerInstallation.ReadBounded(intentPath!).SequenceEqual(intentBytes)) throw new BrokerRecoveryException("recovery_intent_changed");
+                    if (!BrokerInstallation.ReadBounded(intentPath!).SequenceEqual(intentBytes))
+                        throw new BrokerRecoveryException("recovery_intent_changed");
                     checking = "recovery_intent_removal_unconfirmed";
                     File.Delete(intentPath!);
                 }
                 checking = "recovery_runtime_or_database_unconfirmed";
-                if (ReadRecoveryRuntime(current, target, null) is not null) throw new BrokerRecoveryException("recovery_runtime_unconfirmed");
+                if (ReadRecoveryRuntime(current, target, null) is not null)
+                    throw new BrokerRecoveryException("recovery_runtime_unconfirmed");
             });
             owned = false;
         }
@@ -120,9 +142,11 @@ internal sealed partial class WindowsBrokerRuntime
     private static ExperimentalBrokerStore OpenRecoveryStore(BrokerInstallation install, ExperimentalState target)
     {
         string path = Path.Combine(install.DataDirectory, "experiment.db");
-        if (!File.Exists(path)) throw new BrokerRecoveryException("recovery_database_missing");
+        if (!File.Exists(path))
+            throw new BrokerRecoveryException("recovery_database_missing");
         BrokerInstallation.AssertProtected(path, false, false);
-        var store = new ExperimentalBrokerStore(path); store.BindOwner(install.OwnerSid);
+        var store = new ExperimentalBrokerStore(path);
+        store.BindOwner(install.OwnerSid);
         var state = store.Read();
         if (state.RunId != target.RunId || state.SavedRevision != target.SavedRevision ||
             JsonSerializer.Serialize(state.SavedConfiguration, ExperimentalBrokerStore.Json) != JsonSerializer.Serialize(target.SavedConfiguration, ExperimentalBrokerStore.Json))
@@ -132,13 +156,17 @@ internal sealed partial class WindowsBrokerRuntime
     private static byte[]? ReadRecoveryRuntime(BrokerInstallation install, ExperimentalState target, string? permittedIntent)
     {
         BrokerInstallation.AssertProtected(install.DataDirectory, true);
-        if (Directory.EnumerateDirectories(install.DataDirectory).Any()) throw new BrokerRecoveryException("recovery_runtime_layout_unconfirmed");
+        if (Directory.EnumerateDirectories(install.DataDirectory).Any())
+            throw new BrokerRecoveryException("recovery_runtime_layout_unconfirmed");
         byte[]? bytes = null;
         foreach (string path in Directory.EnumerateFiles(install.DataDirectory))
         {
-            if (string.Equals(path, Path.Combine(install.DataDirectory, "experiment.db"), StringComparison.OrdinalIgnoreCase)) continue;
-            if (permittedIntent is null || !string.Equals(path, permittedIntent, StringComparison.OrdinalIgnoreCase)) throw new BrokerRecoveryException("recovery_runtime_layout_unconfirmed");
-            BrokerInstallation.AssertProtected(path, false, false); bytes = BrokerInstallation.ReadBounded(path);
+            if (string.Equals(path, Path.Combine(install.DataDirectory, "experiment.db"), StringComparison.OrdinalIgnoreCase))
+                continue;
+            if (permittedIntent is null || !string.Equals(path, permittedIntent, StringComparison.OrdinalIgnoreCase))
+                throw new BrokerRecoveryException("recovery_runtime_layout_unconfirmed");
+            BrokerInstallation.AssertProtected(path, false, false);
+            bytes = BrokerInstallation.ReadBounded(path);
         }
         OpenRecoveryStore(install, target);
         return bytes;

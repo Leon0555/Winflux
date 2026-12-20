@@ -55,7 +55,8 @@ internal sealed partial class AttributedBridge
         public void Complete(int port, DailyRedirectContext context) => tcp.Complete(port, context);
         public void ReplaceProtocolBlocks(ExperimentalDriverPolicy policy)
         {
-            if (!Healthy) throw new IOException("DNS observer not ready");
+            if (!Healthy)
+                throw new IOException("DNS observer not ready");
             tcp.ReplaceProtocolBlocks(policy);
             installed = policy;
         }
@@ -81,17 +82,29 @@ internal sealed partial class AttributedBridge
         private void Start(int layer, string filter)
         {
             var handle = Open(filter, layer, 16UL | (layer == 0 ? 0UL : 5UL));
-            if (layer == 0) udp = handle;
+            if (layer == 0)
+                udp = handle;
             var reader = new Thread(() =>
             {
                 try
                 {
-                    if (layer == 0) ReadPackets(); else ReadOwners(handle, layer);
+                    if (layer == 0)
+                        ReadPackets();
+                    else
+                        ReadOwners(handle, layer);
                 }
                 catch (Exception) { /* An unexpected receive failure invalidates this run. */ }
-                if (Volatile.Read(ref closing) == 0) tcp.failed.TrySetResult();
-            }) { IsBackground = true, Name = "Winflux DNS layer " + layer };
-            try { reader.Start(); }
+                if (Volatile.Read(ref closing) == 0)
+                    tcp.failed.TrySetResult();
+            })
+            {
+                IsBackground = true,
+                Name = "Winflux DNS layer " + layer
+            };
+            try
+            {
+                reader.Start();
+            }
             catch { WinDivertClose(handle); throw; }
             observers.Add((handle, reader));
         }
@@ -106,7 +119,8 @@ internal sealed partial class AttributedBridge
                 long stamp = BitConverter.ToInt64(addr, 0);
                 int pid = BitConverter.ToInt32(addr, 32);
                 ulong endpoint = BitConverter.ToUInt64(addr, 16);
-                if (key.Source == 0 || pid <= 0 || endpoint == 0 || (addr[10] & 16) != 0) continue;
+                if (key.Source == 0 || pid <= 0 || endpoint == 0 || (addr[10] & 16) != 0)
+                    continue;
                 if (layer == 2 && addr[9] == 2)
                 {
                     if (flows.TryGetValue(key, out var live) && live.Endpoint == endpoint && live.At <= stamp)
@@ -118,9 +132,11 @@ internal sealed partial class AttributedBridge
                     }
                     continue;
                 }
-                if (layer == 2 ? addr[9] != 1 : addr[9] != 4) continue;
+                if (layer == 2 ? addr[9] != 1 : addr[9] != 4)
+                    continue;
                 // Reinjection of an already released direct packet can report PID 4.
-                if (pid <= 4) continue;
+                if (pid <= 4)
+                    continue;
                 if (table.Count >= MaxOwners)
                 {
                     // A stale socket event must not end a long running session. An evicted
@@ -130,8 +146,10 @@ internal sealed partial class AttributedBridge
                 }
                 if (table.TryGetValue(key, out var prior))
                 {
-                    if (prior.At >= stamp) continue;
-                    if (prior.Pid != pid) Record("replaced", 0);
+                    if (prior.At >= stamp)
+                        continue;
+                    if (prior.Pid != pid)
+                        Record("replaced", 0);
                 }
                 table[key] = new(stamp, endpoint, pid);
             }
@@ -142,7 +160,8 @@ internal sealed partial class AttributedBridge
         private async Task<Source?> Owner(Tuple4 key, long at)
         {
             long start = Stopwatch.GetTimestamp();
-            if (bindings.Read(key) is not { } row || row.Bound > PacketTime(at)) return null;
+            if (bindings.Read(key) is not { } row || row.Bound > PacketTime(at))
+                return null;
             do
             {
                 flows.TryGetValue(key, out var flow);
@@ -162,7 +181,8 @@ internal sealed partial class AttributedBridge
 
         private bool Current(Tuple4 key, Source source)
         {
-            if (stop.IsCancellationRequested || bindings.Read(key) != source.Binding) return false;
+            if (stop.IsCancellationRequested || bindings.Read(key) != source.Binding)
+                return false;
             flows.TryGetValue(key, out var flow);
             connects.TryGetValue(key, out var socket);
             return ReferenceEquals(flow, source.Flow) && ReferenceEquals(socket, source.Socket) &&
@@ -175,12 +195,19 @@ internal sealed partial class AttributedBridge
             while (WinDivertRecv(udp, data, (uint)data.Length, out var size, address))
             {
                 int seq = Interlocked.Increment(ref seen);
-                if (tasks.Count >= MaxPending) { Record("blocked", 0); continue; }
+                if (tasks.Count >= MaxPending)
+                {
+                    Record("blocked", 0);
+                    continue;
+                }
                 var payload = data[..(int)size];
                 var meta = address.ToArray();
                 var work = Task.Run(async () =>
                 {
-                    try { await ProcessQuery(payload, meta); }
+                    try
+                    {
+                        await ProcessQuery(payload, meta);
+                    }
                     catch (OperationCanceledException) when (stop.IsCancellationRequested) { }
                     catch (Exception) { if (Volatile.Read(ref closing) == 0) tcp.failed.TrySetResult(); }
                 });
@@ -195,25 +222,42 @@ internal sealed partial class AttributedBridge
             if (off < 20 || data.Length < off + 8 || data[0] >> 4 != 4 || data[9] != 17 ||
                 (meta[10] & 0x1f) != 2 || (DnsMessage.Word(data, 6) & 0xbfff) != 0 ||
                 DnsMessage.Word(data, 2) != data.Length || DnsMessage.Word(data, off + 4) != data.Length - off)
-            { Record("invalid", 0); return; }
+            {
+                Record("invalid", 0);
+                return;
+            }
             var key = Tuple4.FromPacket(data, off);
             long started = Stopwatch.GetTimestamp();
             long at = BitConverter.ToInt64(meta, 0);
             if (await Owner(key, at) is not { } live || !Current(key, live))
-            { Record("unknown", 0); return; }
+            {
+                Record("unknown", 0);
+                return;
+            }
             var choice = tcp.Decide(new Connection(at, 0, live.Binding.Pid), key, live.Binding.Bound);
             if (choice.Action == ExperimentalAction.Direct)
             {
-                if (!Current(key, live)) { Record("late", 0); return; }
+                if (!Current(key, live))
+                {
+                    Record("late", 0);
+                    return;
+                }
                 Send(data, meta);
                 Record("direct", 0);
                 return;
             }
             if (choice.Action != ExperimentalAction.Proxy || choice.Context == null)
-            { Record("blocked", 0); return; }
+            {
+                Record("blocked", 0);
+                return;
+            }
             Record("proxy", 0);
             var query = DnsMessage.Parse(data.AsSpan(off + 8));
-            if (query == null) { Record("invalid", 0); return; }
+            if (query == null)
+            {
+                Record("invalid", 0);
+                return;
+            }
             Record("type", query.Type);
             byte[] answer;
             try
@@ -229,11 +273,16 @@ internal sealed partial class AttributedBridge
                 Record("failure", 0);
                 answer = query.Failed();
             }
-            if (stop.IsCancellationRequested || !Current(key, live)) { Record("late", 0); return; }
+            if (stop.IsCancellationRequested || !Current(key, live))
+            {
+                Record("late", 0);
+                return;
+            }
             var frame = new byte[28 + answer.Length];
             frame[0] = 0x45;
             BinaryPrimitives.WriteUInt16BigEndian(frame.AsSpan(2), (ushort)frame.Length);
-            frame[8] = 64; frame[9] = 17;
+            frame[8] = 64;
+            frame[9] = 17;
             BinaryPrimitives.WriteUInt32BigEndian(frame.AsSpan(12), key.Remote);
             BinaryPrimitives.WriteUInt32BigEndian(frame.AsSpan(16), key.Local);
             BinaryPrimitives.WriteUInt16BigEndian(frame.AsSpan(20), key.Destination);
@@ -256,32 +305,44 @@ internal sealed partial class AttributedBridge
 
         public void Dispose()
         {
-            if (Interlocked.Exchange(ref closing, 1) != 0) return;
+            if (Interlocked.Exchange(ref closing, 1) != 0)
+                return;
             tcp.blocks.CapturingDns = false;
             bool clean = true;
             try
             {
                 // Restore the original non-TCP blocks before the last DNS receiver goes away.
-                if (installed != null) tcp.ReplaceProtocolBlocks(installed);
+                if (installed != null)
+                    tcp.ReplaceProtocolBlocks(installed);
             }
             finally
             {
                 stop.Cancel();
-                foreach (var o in observers) clean &= WinDivertShutdown(o.Handle, 1);
-                foreach (var o in observers) clean &= o.Reader.Join(2500);
-                try { clean &= Task.WaitAll(tasks.Values.ToArray(), 3500); }
+                foreach (var o in observers)
+                    clean &= WinDivertShutdown(o.Handle, 1);
+                foreach (var o in observers)
+                    clean &= o.Reader.Join(2500);
+                try
+                {
+                    clean &= Task.WaitAll(tasks.Values.ToArray(), 3500);
+                }
                 finally
                 {
-                    try { resolver.Dispose(); }
+                    try
+                    {
+                        resolver.Dispose();
+                    }
                     finally
                     {
-                        foreach (var o in observers) clean &= WinDivertClose(o.Handle);
+                        foreach (var o in observers)
+                            clean &= WinDivertClose(o.Handle);
                         stop.Dispose();
                         tcp.Dispose();
                     }
                 }
             }
-            if (!clean) throw new IOException("incomplete DNS stop");
+            if (!clean)
+                throw new IOException("incomplete DNS stop");
         }
     }
 }

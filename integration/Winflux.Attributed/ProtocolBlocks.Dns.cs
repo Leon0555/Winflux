@@ -9,7 +9,10 @@ namespace AppRoute.Service;
 // While retiring the bridge we first return to the full non-TCP policy.
 internal sealed partial class ProtocolBlocks
 {
-    internal bool CapturingDns { get; set; }
+    internal bool CapturingDns
+    {
+        get; set;
+    }
     private static readonly Guid RemotePort = new("c35a604d-d22b-4e1a-91b4-68f674ee674b");
     private static readonly Guid RemoteAddress = new("b235ae9a-1d64-49b8-a44c-5ff3d9095045");
 
@@ -28,10 +31,13 @@ internal sealed partial class ProtocolBlocks
         const uint u8 = 1, u16 = 2, u32 = 3, rangeType = 0x102;
         static uint Address(IPAddress ip) => BinaryPrimitives.ReadUInt32BigEndian(ip.GetAddressBytes());
         var servers = ProtectedDns.Hosts.Keys.Select(Address).Order().ToArray();
-        if (servers.Length == 0) throw new InvalidDataException("No protected DNS destination.");
+        if (servers.Length == 0)
+            throw new InvalidDataException("No protected DNS destination.");
         Condition Between(Guid key, uint type, uint lo, uint hi) => new()
         {
-            Key = key, Match = range, Type = rangeType,
+            Key = key,
+            Match = range,
+            Type = rangeType,
             Value = pins.Pin(new Range { LowType = type, HighType = type, Low = lo, High = hi })
         };
         var deny = new List<Condition> {
@@ -51,7 +57,8 @@ internal sealed partial class ProtocolBlocks
     private bool TryAddGuardedDns(ProtocolBlockClause clause, Condition[] basis, Pins pins, List<ulong> next)
     {
         if (clause.Family != AddressFamily.InterNetwork || clause.RuleAction != DriverRuleAction.Proxy ||
-            !CapturingDns) return false;
+            !CapturingDns)
+            return false;
         if (basis.Length != 4 || basis[0].Key != AppId || basis[1].Key != UserId ||
             basis[2].Key != IpProtocol || basis[3].Key != Flags)
             throw new InvalidDataException("unexpected rule");

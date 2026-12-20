@@ -11,9 +11,11 @@ internal sealed class ExperimentalBrokerPipe(ExperimentalBroker broker, string o
         while (!stop.IsCancellationRequested)
         {
             using var pipe = LocalPipeHost.CreateRestrictedPipe(PipeName, owner);
-            listening?.Invoke(); listening = null;
+            listening?.Invoke();
+            listening = null;
             await pipe.WaitForConnectionAsync(stop);
-            using var deadline = CancellationTokenSource.CreateLinkedTokenSource(stop); deadline.CancelAfter(TimeSpan.FromSeconds(10));
+            using var deadline = CancellationTokenSource.CreateLinkedTokenSource(stop);
+            deadline.CancelAfter(TimeSpan.FromSeconds(10));
             try
             {
                 byte[] frame = await WireProtocol.ReadFrameAsync(pipe, deadline.Token);

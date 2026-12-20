@@ -3,9 +3,18 @@ namespace AppRoute.Contracts;
 /// <summary>Saved user configuration and effective network policy are separate revisions.</summary>
 public sealed record WorkspaceState
 {
-    public Profile? SavedProfile { get; init; }
-    public required long SavedRevision { get; init; }
-    public required EngineStatus Engine { get; init; }
+    public Profile? SavedProfile
+    {
+        get; init;
+    }
+    public required long SavedRevision
+    {
+        get; init;
+    }
+    public required EngineStatus Engine
+    {
+        get; init;
+    }
 }
 
 public sealed record SaveProfilePayload(Profile Profile);

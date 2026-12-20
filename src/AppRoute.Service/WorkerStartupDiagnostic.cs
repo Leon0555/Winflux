@@ -4,7 +4,10 @@ using System.Text.Json;
 
 namespace AppRoute.Service;
 
-internal enum WorkerStartupPhase { Preparation, ApplicationIdentity, DeviceOpen, InitialQuery, Stage, Activate, ActivationReadback, ProcessIdentity }
+internal enum WorkerStartupPhase
+{
+    Preparation, ApplicationIdentity, DeviceOpen, InitialQuery, Stage, Activate, ActivationReadback, ProcessIdentity
+}
 internal sealed record WorkerStartupFailure(string Schema, string Phase, string Error, int HResult, int? Win32Error, uint? OperationStatus);
 
 // Same fixed-label/numeric-only approach as QuiescenceTrace. One failure, no exception text/history.
@@ -16,16 +19,25 @@ internal sealed class WorkerStartupDiagnostic
     internal T Run<T>(WorkerStartupPhase phase, Func<T> action)
     {
         Volatile.Write(ref active, (int)phase);
-        try { return action(); }
+        try
+        {
+            return action();
+        }
         catch (Exception error) { Capture(error); throw; }
     }
     internal void Capture(Exception error)
     {
         string kind = error switch
         {
-            DriverOperationException => "DriverOperation", DriverOutcomeUnknownException => "DriverOutcomeUnknown",
-            Win32Exception => "Win32", UnauthorizedAccessException => "Access", InvalidDataException => "Data",
-            TimeoutException => "Timeout", OperationCanceledException => "Canceled", IOException => "Io", _ => "Other"
+            DriverOperationException => "DriverOperation",
+            DriverOutcomeUnknownException => "DriverOutcomeUnknown",
+            Win32Exception => "Win32",
+            UnauthorizedAccessException => "Access",
+            InvalidDataException => "Data",
+            TimeoutException => "Timeout",
+            OperationCanceledException => "Canceled",
+            IOException => "Io",
+            _ => "Other"
         };
         // Only inspect one known wrapper; never walk/serialize arbitrary exception chains.
         Exception numeric = error is DriverOutcomeUnknownException && error.InnerException is { } inner ? inner : error;
@@ -44,7 +56,8 @@ internal sealed class WorkerStartupDiagnostic
     internal static void Preserve(string runPath, Guid run, WorkerStartupFailure value)
     {
         string expected = Path.Combine(BrokerInstallation.ExpectedRoot, "runtime", $"run-{run:D}.json");
-        if (run == Guid.Empty || !string.Equals(runPath, expected, StringComparison.OrdinalIgnoreCase)) throw new InvalidDataException("Only original fixed run file may retain diagnostics.");
+        if (run == Guid.Empty || !string.Equals(runPath, expected, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException("Only original fixed run file may retain diagnostics.");
         BrokerInstallation.AssertProtected(Path.GetDirectoryName(expected)!, true);
         BrokerInstallation.AssertProtected(expected, false, false);
         using var file = new FileStream(expected, FileMode.Open, FileAccess.ReadWrite, FileShare.Read);
@@ -56,16 +69,28 @@ internal sealed class WorkerStartupDiagnostic
     internal static void Preserve(Stream file, Guid run, WorkerStartupFailure value)
     {
         Validate(value);
-        if (file.Length is <= 0 or > AppRoute.Contracts.ExperimentalProtocol.MaximumFrameBytes) throw new InvalidDataException();
-        file.Position = 0; byte[] original = new byte[(int)file.Length]; file.ReadExactly(original);
+        if (file.Length is <= 0 or > AppRoute.Contracts.ExperimentalProtocol.MaximumFrameBytes)
+            throw new InvalidDataException();
+        file.Position = 0;
+        byte[] original = new byte[(int)file.Length];
+        file.ReadExactly(original);
         var start = AppRoute.Contracts.ExperimentalProtocol.Parse<PrivateWorkerRun>(original);
-        if (start.Schema != "Winflux.Experimental.PrivateRun.v1" || start.RunId != run || run == Guid.Empty) throw new InvalidDataException();
+        if (start.Schema != "Winflux.Experimental.PrivateRun.v1" || start.RunId != run || run == Guid.Empty)
+            throw new InvalidDataException();
         using var doc = JsonDocument.Parse(original);
-        if (doc.RootElement.TryGetProperty("startupFailure", out _)) return; // first record wins, including prior null
+        if (doc.RootElement.TryGetProperty("startupFailure", out _))
+            return; // first record wins, including prior null
         byte[] suffix = Encoding.UTF8.GetBytes(",\"startupFailure\":" + JsonSerializer.Serialize(value, ExperimentalBrokerStore.Json) + "}");
-        if (suffix.Length > 512 || original.Length + suffix.Length > AppRoute.Contracts.ExperimentalProtocol.MaximumFrameBytes) throw new InvalidDataException();
-        int end = original.Length - 1; while (end >= 0 && char.IsWhiteSpace((char)original[end])) end--;
-        if (end < 0 || original[end] != (byte)'}') throw new InvalidDataException();
-        file.Position = end; file.Write(suffix); file.SetLength(end + suffix.Length); file.Flush();
+        if (suffix.Length > 512 || original.Length + suffix.Length > AppRoute.Contracts.ExperimentalProtocol.MaximumFrameBytes)
+            throw new InvalidDataException();
+        int end = original.Length - 1;
+        while (end >= 0 && char.IsWhiteSpace((char)original[end]))
+            end--;
+        if (end < 0 || original[end] != (byte)'}')
+            throw new InvalidDataException();
+        file.Position = end;
+        file.Write(suffix);
+        file.SetLength(end + suffix.Length);
+        file.Flush();
     }
 }

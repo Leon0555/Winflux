@@ -17,12 +17,18 @@ public static class DriverDeviceAuthorization
     // Pure gate for independent tests; the real adapter obtains these values from OS tokens itself.
     public static void Validate(bool explicitlyEnabled, string? processSid, bool threadIsImpersonating)
     {
-        if (!explicitlyEnabled) throw new InvalidOperationException("Experimental driver access is disabled.");
-        if (threadIsImpersonating || processSid != "S-1-5-18") throw new UnauthorizedAccessException("Requires the actual LocalSystem process identity without thread impersonation.");
+        if (!explicitlyEnabled)
+            throw new InvalidOperationException("Experimental driver access is disabled.");
+        if (threadIsImpersonating || processSid != "S-1-5-18")
+            throw new UnauthorizedAccessException("Requires the actual LocalSystem process identity without thread impersonation.");
     }
     internal static void AssertCurrent(bool enabled)
     {
-        if (!enabled) { Validate(false, null, false); return; }
+        if (!enabled)
+        {
+            Validate(false, null, false);
+            return;
+        }
         using var thread = WindowsIdentity.GetCurrent(true);
         using var process = WindowsIdentity.GetCurrent(false);
         Validate(true, process?.User?.Value, thread is not null);
@@ -38,7 +44,12 @@ public sealed class WindowsExperimentalDriverDevice : IExperimentalDriverTranspo
     private bool disposed;
     private readonly bool daily;
     private readonly SafeFileHandle? maintenance;
-    private WindowsExperimentalDriverDevice(SafeFileHandle value, bool daily = false,SafeFileHandle? maintenance=null) { handle = value; this.daily = daily;this.maintenance=maintenance; }
+    private WindowsExperimentalDriverDevice(SafeFileHandle value, bool daily = false, SafeFileHandle? maintenance = null)
+    {
+        handle = value;
+        this.daily = daily;
+        this.maintenance = maintenance;
+    }
 
     public static WindowsExperimentalDriverDevice OpenForIsolatedTesting(bool explicitlyEnabled = false)
         => Open(explicitlyEnabled, false);
@@ -46,13 +57,18 @@ public sealed class WindowsExperimentalDriverDevice : IExperimentalDriverTranspo
     private static WindowsExperimentalDriverDevice Open(bool explicitlyEnabled, bool daily)
     {
         DriverDeviceAuthorization.AssertCurrent(explicitlyEnabled);
-        SafeFileHandle? maintenance=null;
-        if(string.Equals(Path.GetFullPath(AppContext.BaseDirectory).TrimEnd('\\'),BrokerInstallation.ExpectedRoot,StringComparison.OrdinalIgnoreCase))
-            maintenance=InstallationMaintenanceLease.Enter(BrokerInstallation.LoadCurrent(readOnlyExistingRuntime:true));
+        SafeFileHandle? maintenance = null;
+        if (string.Equals(Path.GetFullPath(AppContext.BaseDirectory).TrimEnd('\\'), BrokerInstallation.ExpectedRoot, StringComparison.OrdinalIgnoreCase))
+            maintenance = InstallationMaintenanceLease.Enter(BrokerInstallation.LoadCurrent(readOnlyExistingRuntime: true));
         SafeFileHandle handle = CreateFile(@"\\.\AppRoute", 0xC0000000, 0, IntPtr.Zero, 3, 0, IntPtr.Zero);
         int error = Marshal.GetLastPInvokeError();
-        if (handle.IsInvalid) { handle.Dispose();maintenance?.Dispose(); throw new Win32Exception(error); }
-        return new(handle, daily,maintenance);
+        if (handle.IsInvalid)
+        {
+            handle.Dispose();
+            maintenance?.Dispose();
+            throw new Win32Exception(error);
+        }
+        return new(handle, daily, maintenance);
     }
 
     public DriverTransportResult Exchange(byte[] request)
@@ -72,15 +88,28 @@ public sealed class WindowsExperimentalDriverDevice : IExperimentalDriverTranspo
     }
     internal static int ValidatePairing(byte[] request, bool daily)
     {
-        if (request.Length < 48) throw new ArgumentException("Invalid IOCTL header.");
+        if (request.Length < 48)
+            throw new ArgumentException("Invalid IOCTL header.");
         uint command = BinaryPrimitives.ReadUInt32LittleEndian(request.AsSpan(12));
         int expected = command == (uint)DriverCommand.Stage ? (daily ? DailyDriverWire.StageBytes : ExperimentalDriverWire.StageBytes) : 48;
         if (!Enum.IsDefined((DriverCommand)command) || request.Length != expected || BinaryPrimitives.ReadUInt32LittleEndian(request) != 0x31525241 ||
             BinaryPrimitives.ReadUInt16LittleEndian(request.AsSpan(4)) != 1 || BinaryPrimitives.ReadUInt16LittleEndian(request.AsSpan(6)) != (daily ? 2 : 1) ||
-            BinaryPrimitives.ReadUInt32LittleEndian(request.AsSpan(8)) != expected) throw new ArgumentException("Exact selected native ABI pairing required.");
+            BinaryPrimitives.ReadUInt32LittleEndian(request.AsSpan(8)) != expected)
+            throw new ArgumentException("Exact selected native ABI pairing required.");
         return daily ? DailyDriverWire.ReplyBytes : ExperimentalDriverWire.ReplyBytes;
     }
-    public void Dispose() { lock (sync) { if (!disposed) { disposed = true; handle.Dispose();maintenance?.Dispose(); } } }
+    public void Dispose()
+    {
+        lock (sync)
+        {
+            if (!disposed)
+            {
+                disposed = true;
+                handle.Dispose();
+                maintenance?.Dispose();
+            }
+        }
+    }
 
     [DllImport("kernel32.dll", EntryPoint = "CreateFileW", CharSet = CharSet.Unicode, ExactSpelling = true, SetLastError = true)]
     private static extern SafeFileHandle CreateFile(string name, uint access, uint share, IntPtr security, uint creation, uint flags, IntPtr template);

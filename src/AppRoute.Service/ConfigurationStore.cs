@@ -22,14 +22,20 @@ public sealed class ConfigurationStore
             """;
         command.ExecuteNonQuery();
     }
-    private SqliteConnection Open() { var db = new SqliteConnection(connectionString); db.Open(); return db; }
+    private SqliteConnection Open()
+    {
+        var db = new SqliteConnection(connectionString);
+        db.Open();
+        return db;
+    }
     public WorkspaceState Read()
     {
         using var db = Open();
         using var command = db.CreateCommand();
         command.CommandText = "SELECT revision,profile FROM workspace WHERE id=1";
         using var row = command.ExecuteReader();
-        if (!row.Read()) throw new InvalidDataException();
+        if (!row.Read())
+            throw new InvalidDataException();
         return new WorkspaceState { SavedRevision = row.GetInt64(0), SavedProfile = row.IsDBNull(1) ? null : JsonSerializer.Deserialize<Profile>(row.GetString(1), WireProtocol.Json), Engine = ControlService.Unavailable };
     }
     public SaveProfileResult Save(string sid, ServiceRequest request, Profile profile)
@@ -46,13 +52,15 @@ public sealed class ConfigurationStore
         {
             if (reader.Read())
             {
-                if (reader.GetString(0) != hash) throw new ControlException("invalid_request", "Request ID was already used for a different request.");
+                if (reader.GetString(0) != hash)
+                    throw new ControlException("invalid_request", "Request ID was already used for a different request.");
                 return new SaveProfileResult(reader.GetInt64(1));
             }
         }
         command.CommandText = "SELECT revision FROM workspace WHERE id=1";
         long revision = (long)command.ExecuteScalar()!;
-        if (request.ExpectedRevision != revision) throw new ControlException("revision_conflict", "Saved revision has changed.");
+        if (request.ExpectedRevision != revision)
+            throw new ControlException("revision_conflict", "Saved revision has changed.");
         long next = checked(revision + 1);
         command.CommandText = "UPDATE workspace SET revision=$revision,profile=$profile WHERE id=1; INSERT INTO requests(sid,request_id,hash,revision) VALUES($sid,$id,$hash,$revision); DELETE FROM requests WHERE sequence NOT IN (SELECT sequence FROM requests ORDER BY sequence DESC LIMIT 1024);";
         command.Parameters.AddWithValue("$revision", next);
