@@ -16,7 +16,24 @@ $files=@(git -c core.quotepath=false ls-files --cached --others --exclude-standa
     $_ -match '(\.(cs|csproj|slnx|props|targets|cpp|vcxproj|h|inf|ts|tsx|cjs|css|mjs|html|svg|ico|xaml|ps1|md|png|gitignore|gitattributes|editorconfig)|(?:^|/)(Astryx-LICENSE\.txt|ThirdParty\.txt|Version\.txt|Release\.txt|Payload\.txt|pnpm-(lock|workspace)\.yaml|tsconfig\.json|packages\.lock\.json|package\.json|LICENSE|global\.json|NuGet\.Config))$'
 } | Sort-Object -Unique)
 if($LASTEXITCODE){throw 'Source inventory failed'}
-foreach($required in 'integration/Winflux.Setup/ThirdParty.txt','integration/Winflux.Setup/Version.txt','integration/Winflux.Setup/Release.txt','integration/Winflux.Setup/Payload.txt',"$a/frontend/src/main.tsx","$a/frontend/pnpm-lock.yaml","$a/host/packages.lock.json","$a/host/Winflux.Desktop.csproj","tests/Winflux.Network/CheckEntry.ps1","tests/Winflux.Network/CheckProtocolPlan.ps1",'src/AppRoute.Service/packages.lock.json'){
+$requiredInputs = @(
+    'integration/Winflux.Setup/ThirdParty.txt'
+    'integration/Winflux.Setup/Version.txt'
+    'integration/Winflux.Setup/Release.txt'
+    'integration/Winflux.Setup/Payload.txt'
+    'integration/Winflux.Attributed/WinDivertAddress.cs'
+    "$a/frontend/src/main.tsx"
+    "$a/frontend/src/InstalledData.ts"
+    "$a/frontend/pnpm-lock.yaml"
+    "$a/host/packages.lock.json"
+    "$a/host/Winflux.Desktop.csproj"
+    'tests/Check-Routing.ps1'
+    'tests/Winflux.Desktop/Preview/fixtures.ts'
+    'tests/Winflux.Network/CheckEntry.ps1'
+    'tests/Winflux.Network/CheckProtocolPlan.ps1'
+    'src/AppRoute.Service/packages.lock.json'
+)
+foreach ($required in $requiredInputs) {
     if($required -notin $files){throw "Missing $required"}
 }
 $out=New-Item -ItemType Directory -Path $Destination

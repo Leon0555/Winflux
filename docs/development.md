@@ -8,26 +8,59 @@ Winflux 的桌面窗口由 .NET 10 WPF 承载，界面使用 React、Astryx 和 
 
 | 目录 | 职责 |
 | --- | --- |
-| `experiments/Winflux.Astryx/frontend` | 当前桌面界面与组件 |
-| `experiments/Winflux.Astryx/host` | Windows 窗口、WebView2 与托盘 |
+| [`src/Winflux.Desktop/frontend`](../src/Winflux.Desktop/frontend) | React 页面、Astryx 组件与主题 |
+| [`src/Winflux.Desktop/host`](../src/Winflux.Desktop/host) | Windows 窗口、WebView2、托盘与应用路径跟随 |
+| [`src/Winflux.Desktop/Client`](../src/Winflux.Desktop/Client) | 桌面端复用的本机服务客户端 |
 | `src/AppRoute.Contracts` | 桌面端与后台共享的协议 |
-| `src/AppRoute.Service` | 后台服务与配置存储 |
-| `integration/Winflux.Attributed` | 连接归属识别与网络规则 |
+| [`src/AppRoute.Service/Routing`](../src/AppRoute.Service/Routing) | 请求处理、配置存储、线路切换和连接记录 |
+| [`src/AppRoute.Service/Compatibility/V2`](../src/AppRoute.Service/Compatibility/V2) | 旧版通信接口的兼容实现 |
+| [`integration/Winflux.Attributed`](../integration/Winflux.Attributed) | 连接归属识别、网络规则和 DNS 转发 |
 | `integration/Winflux.Setup` | 依赖还原、打包与覆盖升级 |
+| [`tests`](../tests) | 回归检查、预览数据与测试替身 |
+| [`legacy/AppRoute.Desktop`](../legacy/AppRoute.Desktop) | 原 WPF 界面，仅用于兼容回归 |
 
-源码中的 `AppRoute` 是工程标识。当前安装版的界面入口位于 `Winflux.Astryx`。
+### 从一次操作看代码
+
+以手动换线为例，页面通过 [ServiceEditor](../src/Winflux.Desktop/host/ServiceEditor.cs) 编辑草稿。用户点击「应用」后，[RoutingClient](../src/Winflux.Desktop/Client/RoutingClient.cs) 向 [RoutingBroker](../src/AppRoute.Service/Routing/RoutingBroker.cs) 提交变更。后台核实生效状态，新连接使用新线路，原有连接继续使用建立时的线路。
+
+`AppRoute` 是工程标识。已有安装使用的服务名、管道名、安装路径、命令行参数和配置格式保留原值。部分协议和字段因此仍含 `Experimental` 或 `Daily`。修改这些名称前需单独评估旧版读写和覆盖升级。
+
+WinDivert 地址结构由 [WinDivertAddress](../integration/Winflux.Attributed/WinDivertAddress.cs) 统一解释。更新原生依赖时，对照上游头文件和[独立样本](../tests/AppRoute.Service.Tests/WinDivertAddressChecks.cs)检查字段宽度、字节序和标志位。
 
 ## 预览界面
 
 在 Windows 11 x64 上准备 Node.js 和 pnpm。以下命令从源码根目录执行，使用 PowerShell 7。
 
 ```powershell
-Set-Location .\experiments\Winflux.Astryx\frontend
+Set-Location .\src\Winflux.Desktop\frontend
 pnpm.cmd install --frozen-lockfile --ignore-scripts
 pnpm.cmd run dev
 ```
 
 打开终端显示的本地地址。浏览器预览使用示例数据，适合检查页面和交互。Windows 窗口、托盘、后台服务和真实网络行为需要在相应环境中验证。
+
+## 回归检查
+
+在 Windows 11 x64 上准备好 .NET 10 SDK，使用 PowerShell 7 从仓库根目录运行。
+
+```powershell
+.\tests\Check-Routing.ps1
+```
+
+脚本构建测试项目，依次验证配置、认证、启停、在线应用、路径跟随、连接记录及 WinDivert 数据布局。它会使用临时数据库和本机回环连接，无需安装服务、加载驱动或提供代理账号。首次构建需要还原依赖。已为该测试项目还原依赖时可加 `-NoRestore`。
+
+[桌面检查](../tests/Winflux.Desktop)需要 Node.js 能加载 Playwright，并且已安装 Microsoft Edge。先按上面的步骤安装前端依赖，再从仓库根目录执行。
+
+```powershell
+pnpm.cmd --dir src/Winflux.Desktop/frontend run build
+pnpm.cmd --dir src/Winflux.Desktop/frontend run build:installed
+node tests/Winflux.Desktop/ui.cjs
+node tests/Winflux.Desktop/service-control.cjs --installed
+node tests/Winflux.Desktop/service-editor.cjs --installed
+node tests/Winflux.Desktop/service-view.cjs --installed
+```
+
+`ui.cjs` 使用预览数据。后三个脚本加载安装版网页资源，模拟后台响应，核对交互和状态显示。真实代理行为需要在隔离环境中另行验证。
 
 ## 构建安装包
 
