@@ -859,4 +859,3 @@ internal sealed partial class DailyPage : Grid, IRoutingPage, IRoutingTray
     internal void TestRulePath(Guid id, string value) => rules.Single(r => r.Id == id).Path.Text = value;
 
 }
-

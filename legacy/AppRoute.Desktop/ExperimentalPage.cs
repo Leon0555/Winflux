@@ -252,6 +252,3 @@ internal sealed class ExperimentalPage : StackPanel, IRoutingPage, IRoutingTray
     internal bool TestMutationsEnabled => saveButton.IsEnabled || startButton.IsEnabled || stopButton.IsEnabled;
 
 }
-
-
-

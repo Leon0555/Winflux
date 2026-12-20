@@ -328,4 +328,3 @@ internal sealed class WindowsBrokerInspector(int version = 2) : IBrokerInspector
     [DllImport("shell32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern IntPtr CommandLineToArgvW(string cmd, out int count);
     [DllImport("kernel32.dll")] static extern IntPtr LocalFree(IntPtr memory);
 }
-

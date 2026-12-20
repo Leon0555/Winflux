@@ -29,4 +29,3 @@ internal sealed class ExperimentalClient(IBrokerTransport transport)
         return result;
     }
 }
-

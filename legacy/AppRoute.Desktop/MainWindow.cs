@@ -242,4 +242,3 @@ internal sealed class Editor : Window
     public void Save(Func<string?> save) { var b = new Button { Content = "完成并保留为草稿", Background = Brushes.DodgerBlue, Foreground = Brushes.White, Padding = new Thickness(12), Margin = new Thickness(0, 18, 0, 0) }; b.Click += (_, _) => { try { string? error = save(); if (error is null) Close(); else MessageBox.Show(this, error, "请检查输入"); } catch (Exception ex) { MessageBox.Show(this, ex.Message, "请检查输入"); } }; panel.Children.Add(b); }
     void Label(string text) => panel.Children.Add(new TextBlock { Text = text, Margin = new Thickness(0, 0, 0, 5) });
 }
-

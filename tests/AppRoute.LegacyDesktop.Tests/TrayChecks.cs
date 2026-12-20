@@ -262,5 +262,3 @@ internal static class TrayChecks
         catch (Exception ex) { Console.Error.WriteLine(ex); return 1; }
     }
 }
-
-

@@ -117,5 +117,3 @@ internal sealed class TrayController : IDisposable
     }
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern uint RegisterWindowMessage(string name);
 }
-
-
