@@ -19,7 +19,7 @@ internal sealed record DailyPrivateRun(
 internal sealed record DailyWorkerEvidence(Guid InstanceId, Guid PublicationId, long SavedRevision, int ListenerPort,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] uint? NativeCapabilities = null);
 internal sealed record DailyRuntimeIdentity(Guid RunId, Guid InstanceId, Guid PublicationId, long SavedRevision, long NativeRevision, int ListenerPort);
-internal interface IDailyRunRuntime : IDailyRuntime
+internal interface IRunRuntime : IRoutingRuntime
 {
     Task<DailyRuntimeIdentity> StartAsync(Guid run, long saved, DailyConfiguration configuration, int? duration);
     Task<bool> Completion
@@ -32,14 +32,14 @@ internal interface IDailyRunRuntime : IDailyRuntime
     DailyStopTrace? StopDiagnostics => null;
 }
 // Trusted adapter proof for this exact original publication object; not a client-selectable mode.
-internal interface IDailyAttributedRuntime : IDailyRunRuntime
+internal interface IAppRoutingRuntime : IRunRuntime
 {
-    bool IsPublished(DailyPublication publication);
+    bool IsPublished(RoutePublication publication);
 }
 
 // Owns the original SCM load, fixed worker/process and unload tasks. No adoption or retry.
 // Test seams supply the same lifecycle boundaries without SCM, SYSTEM or a device.
-internal sealed class DailyManagedRuntime : IDailyRunRuntime
+internal sealed class WorkerRoutingRuntime : IRunRuntime
 {
     private readonly IBrokerRuntime lifecycle;
     private readonly Func<DailyPrivateRun, Action<BrokerWorkerObservation>, CancellationToken, Task<IBrokerWorker>> launch;
@@ -65,15 +65,15 @@ internal sealed class DailyManagedRuntime : IDailyRunRuntime
     private bool begun, failed, stop, preWorkerCleanup;
     private Task<bool> completion = Task.FromResult(false);
     private readonly DailyPublicationServices? publications;
-    private readonly DailyRecentConnections? recent;
+    private readonly RecentConnections? recent;
     private DailyRelayReceiver? capture;
-    private DailyPublication? prepared;
+    private RoutePublication? prepared;
     private IBrokerWorker? preparedWorker;
     private ExperimentalHostProcessIdentity? preparedOwner;
     private DailyExpectedPublication? expected;
     private readonly HashSet<Guid> used = new();
     private readonly HashSet<DailyRuntimeIdentity> retired = new();
-    internal DailyManagedRuntime(
+    internal WorkerRoutingRuntime(
         IBrokerRuntime lifecycle,
         Func<DailyPrivateRun, Action<BrokerWorkerObservation>, CancellationToken, Task<IBrokerWorker>> launch,
         Action<DailyRuntimeIdentity> verifyJournal,
@@ -82,7 +82,7 @@ internal sealed class DailyManagedRuntime : IDailyRunRuntime
         Action<DailyRuntimeIdentity, DailyRuntimeIdentity>? verifyTerminal = null,
         Func<Guid, DailyStopTrace>? diagnosticsFactory = null,
         DailyPublicationServices? publications = null,
-        DailyRecentConnections? recent = null)
+        RecentConnections? recent = null)
     {
         this.recent = recent;
         this.publications = publications;
@@ -94,10 +94,10 @@ internal sealed class DailyManagedRuntime : IDailyRunRuntime
         this.verifyTerminal = verifyTerminal ?? ((value, _) => verifyJournal(value));
         this.diagnosticsFactory = diagnosticsFactory ?? (id => new DailyStopTrace(id));
     }
-    internal static DailyManagedRuntime Windows(BrokerInstallation install, DailyStore store, DailyRecentConnections? recent = null)
+    internal static WorkerRoutingRuntime Windows(BrokerInstallation install, RoutingStore store, RecentConnections? recent = null)
     {
         var lifecycle = new WindowsBrokerRuntime(install);
-        DailyManagedRuntime? runtime = null;
+        WorkerRoutingRuntime? runtime = null;
         runtime = new(lifecycle, (start, observe, token) => ManagedBrokerWorker.LaunchDaily(install, start, observe, token, runtime?.StopDiagnostics), store.VerifyReady, () =>
         {
             QuiescenceTrace? trace = null;
@@ -424,7 +424,7 @@ internal sealed class DailyManagedRuntime : IDailyRunRuntime
             if (expected is { } operation)
             {
                 operation.Unknown = true;
-                operation.Completion.TrySetResult(DailyPublishOutcome.Unknown);
+                operation.Completion.TrySetResult(PublishOutcome.Unknown);
             }
             lastReady = default;
             original = worker;
@@ -470,14 +470,14 @@ internal sealed class DailyManagedRuntime : IDailyRunRuntime
         await DailyStopTrace.Await(StopDiagnostics, DailyStopPhase.WorkerDispose, () => original.DisposeAsync().AsTask());
         return true;
     }
-    public DailyPublication Prepare(DailyConfiguration c, DailyRoutingState s, long r)
+    public RoutePublication Prepare(DailyConfiguration c, DailyRoutingState s, long r)
     {
         lock (sync)
         {
             if (publications is null ||
                 !NativeGateVerified || identity is not { } original || worker is not IDailyPublicationWorker owner ||
                 prepared is not null || used.Count >= 256 ||
-                retired.Count >= DailyPublications.MaximumSuccessfulAppliesPerRun || s.RunId != original.RunId ||
+                retired.Count >= RoutePublications.MaximumSuccessfulAppliesPerRun || s.RunId != original.RunId ||
                 s.ActivePublicationId != original.PublicationId || s.NativeRevision != original.NativeRevision ||
                 s.ActiveSavedRevision != original.SavedRevision || r != checked(s.SavedRevision + 1))
                 throw new InvalidOperationException("Original publication unavailable.");
@@ -493,7 +493,7 @@ internal sealed class DailyManagedRuntime : IDailyRunRuntime
             {
                 token = Guid.NewGuid();
             } while (token == Guid.Empty || used.Contains(token));
-            var p = new DailyPublication(
+            var p = new RoutePublication(
                 run,
                 instance,
                 token,
@@ -510,7 +510,7 @@ internal sealed class DailyManagedRuntime : IDailyRunRuntime
             return p;
         }
     }
-    public void AbandonPrepared(DailyPublication p)
+    public void AbandonPrepared(RoutePublication p)
     {
         lock (sync)
             if (ReferenceEquals(prepared, p))
@@ -520,10 +520,10 @@ internal sealed class DailyManagedRuntime : IDailyRunRuntime
                 preparedOwner = null;
             }
     }
-    public async Task<DailyPublishOutcome> PublishAsync(DailyPublication p, DailyRoutingState before, Func<bool> stopRequested)
+    public async Task<PublishOutcome> PublishAsync(RoutePublication p, DailyRoutingState before, Func<bool> stopRequested)
     {
         if (stopRequested())
-            return DailyPublishOutcome.Unknown;
+            return PublishOutcome.Unknown;
         DailyExpectedPublication operation;
         IDailyPublicationWorker sender;
         lock (sync)
@@ -549,7 +549,7 @@ internal sealed class DailyManagedRuntime : IDailyRunRuntime
         }
         try
         {
-            var reply = await sender.SendPublicationAsync(DailyStore.Bytes(operation.Command), TimeSpan.FromSeconds(2));
+            var reply = await sender.SendPublicationAsync(RoutingStore.Bytes(operation.Command), TimeSpan.FromSeconds(2));
             DailyWorkerPublication.ValidateReply(reply, operation.Command);
             bool revoked = stopRequested();
             lock (sync)
@@ -579,21 +579,21 @@ internal sealed class DailyManagedRuntime : IDailyRunRuntime
             {
                 lock (sync)
                     UnknownExpected(operation);
-                return DailyPublishOutcome.Unknown;
+                return PublishOutcome.Unknown;
             }
         }
         catch
         {
             lock (sync)
                 UnknownExpected(operation);
-            return DailyPublishOutcome.Unknown;
+            return PublishOutcome.Unknown;
         }
     }
     private void UnknownExpected(DailyExpectedPublication operation)
     {
         operation.Unknown = true;
         lastReady = default;
-        operation.Completion.TrySetResult(DailyPublishOutcome.Unknown);
+        operation.Completion.TrySetResult(PublishOutcome.Unknown);
     }
     private void JoinExpected(DailyExpectedPublication operation)
     {
@@ -613,6 +613,6 @@ internal sealed class DailyManagedRuntime : IDailyRunRuntime
             operation.Joined = true;
         }
         lastReady = operation.ReadyAt;
-        operation.Completion.TrySetResult(operation.Rejected ? DailyPublishOutcome.Rejected : DailyPublishOutcome.Observed);
+        operation.Completion.TrySetResult(operation.Rejected ? PublishOutcome.Rejected : PublishOutcome.Observed);
     }
 }

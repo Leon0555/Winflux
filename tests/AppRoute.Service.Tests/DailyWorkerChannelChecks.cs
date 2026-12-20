@@ -23,12 +23,12 @@ internal static class DailyWorkerChannelChecks
                 using var a=new TcpListener(IPAddress.Loopback,0);using var b=new TcpListener(IPAddress.Loopback,0);a.Start();b.Start();
                 using var f=new Fixture(Path.Combine(root,"full-"+mode),Port(a),mask:mode==0?15u:7u);
                 var ready=await f.Router.ReadObservationAsync(f.Output).WaitAsync(TimeSpan.FromSeconds(5));
-                var initial=f.Host.DailyPublication!;int port=f.Host.ListenerEndpoint!.Port;
+                var initial=f.Host.RoutePublication!;int port=f.Host.ListenerEndpoint!.Port;
                 Check(ready.Kind=="ready"&&ready.Daily!.PublicationId==initial.Token&&ready.Daily.NativeCapabilities==(mode==0?15u:7u),"managed worker emits first original tuple");
                 using var deadline=new CancellationTokenSource(TimeSpan.FromSeconds(8));
                 var serverA=Echo(a,false,(byte)'A',deadline.Token);using var old=new TcpClient();await old.ConnectAsync(f.Host.ListenerEndpoint!,deadline.Token);
                 var oldStream=old.GetStream();byte[] one=new byte[1];await oldStream.ReadExactlyAsync(one,deadline.Token);Check(one[0]=='A',"original relay established on A before private command");
-                var command=f.Prepare(Port(b));byte[] body=DailyStore.Bytes(command);var reply=f.Router.Register(body,out bool fresh);Check(fresh,"broker ledger registers candidate before write");
+                var command=f.Prepare(Port(b));byte[] body=RoutingStore.Bytes(command);var reply=f.Router.Register(body,out bool fresh);Check(fresh,"broker ledger registers candidate before write");
                 if(mode==2)f.Native.StageGate=lateGate;
                 await BrokerPrivateFrames.WriteAsync(f.Input,command);
                 var observation=f.Router.ReadObservationAsync(f.Output);
@@ -55,7 +55,7 @@ internal static class DailyWorkerChannelChecks
             using(var gate=new ManualResetEventSlim())
             {
                 await f.Router.ReadObservationAsync(f.Output).WaitAsync(TimeSpan.FromSeconds(5));f.Native.StageGate=gate;
-                var command=f.Prepare(1081);var task=f.Router.Register(DailyStore.Bytes(command),out _);await BrokerPrivateFrames.WriteAsync(f.Input,command);
+                var command=f.Prepare(1081);var task=f.Router.Register(RoutingStore.Bytes(command),out _);await BrokerPrivateFrames.WriteAsync(f.Input,command);
                 var read=f.Router.ReadObservationAsync(f.Output);await f.Native.StageEntered.Task.WaitAsync(TimeSpan.FromSeconds(5));
                 await Task.Delay(2200);Check(!task.IsCompleted&&!read.IsCompleted&&!f.Native.Disposed&&!f.Host.Completion.IsCompleted,"Pending reply is demultiplexed without EOF/cancelling original blocked Stage");
                 await BrokerPrivateFrames.WriteAsync(f.Input,new WorkerCommand("stop",f.Run,null,null));
@@ -74,7 +74,7 @@ internal static class DailyWorkerChannelChecks
                 using var deadline=new CancellationTokenSource(TimeSpan.FromSeconds(8));var echo=Echo(upstream,false,(byte)'A',deadline.Token);
                 using var old=new TcpClient();await old.ConnectAsync(f.Host.ListenerEndpoint!,deadline.Token);byte[] one=new byte[1];await old.GetStream().ReadExactlyAsync(one,deadline.Token);
                 f.Native.LoseSecondActivate=true;
-                var command=f.Prepare(1081);var task=f.Router.Register(DailyStore.Bytes(command),out _);await BrokerPrivateFrames.WriteAsync(f.Input,command);
+                var command=f.Prepare(1081);var task=f.Router.Register(RoutingStore.Bytes(command),out _);await BrokerPrivateFrames.WriteAsync(f.Input,command);
                 var read=f.Router.ReadObservationAsync(f.Output);var value=await task.WaitAsync(TimeSpan.FromSeconds(5));
                 Check(value.Outcome=="Unknown"&&!f.Host.Completion.IsCompleted&&!f.Native.Disposed&&!f.Host.RelayGateOpen,"operation Unknown closes new admission but retains original worker/listener/session");
                 Check(!read.IsCompleted,"operation Unknown is not emitted as fatal observation or EOF");
@@ -85,7 +85,7 @@ internal static class DailyWorkerChannelChecks
             // Router strict correlation and retained late result, independent of process launch.
             using(var f=new Fixture(Path.Combine(root,"router"),1080))
             {
-                await f.Router.ReadObservationAsync(f.Output).WaitAsync(TimeSpan.FromSeconds(5));var command=f.Prepare(1081);var body=DailyStore.Bytes(command);
+                await f.Router.ReadObservationAsync(f.Output).WaitAsync(TimeSpan.FromSeconds(5));var command=f.Prepare(1081);var body=RoutingStore.Bytes(command);
                 var router=new DailyWorkerReplyRouter(f.Run);var retained=router.Register(body,out _);Check(ReferenceEquals(retained,router.Register(body,out bool fresh))&&!fresh,"broker duplicate request retains original task without resend");
                 using var stream=new MemoryStream();await BrokerPrivateFrames.WriteAsync(stream,DailyWorkerPublication.Reply(command,"Pending"));await BrokerPrivateFrames.WriteAsync(stream,DailyWorkerPublication.Reply(command,"NativeReadback"));await BrokerPrivateFrames.WriteAsync(stream,DailyWorkerPublication.Reply(command,"Pending"));await BrokerPrivateFrames.WriteAsync(stream,new BrokerWorkerObservation("ready",f.Run,2,true,false,false,false,null,new(f.Instance,command.Candidate.PublicationId,2,12345)));stream.Position=0;
                 var observation=await router.ReadObservationAsync(stream);Check(observation.Kind=="ready"&&(await retained).Outcome=="NativeReadback","pending then late result and stale progress are separated without downgrading final result");
@@ -96,8 +96,8 @@ internal static class DailyWorkerChannelChecks
                 var unresolved=new DailyWorkerReplyRouter(f.Run);var pending=unresolved.Register(body,out _);unresolved.Close();Check((await pending).Outcome=="Unknown","original output closure resolves unobserved publication to Unknown without replay");
                 // Queue close completes only undispatched work, never invents native completion.
                 var queue=new DailyHostPublicationQueue();var queued=queue.Submit(body);Check(ReferenceEquals(queued,queue.Submit(body)),"queued duplicate has one retained task");
-                bool conflict=false;try{_=queue.Submit(DailyStore.Bytes(command with{RequestId=Guid.NewGuid()}));}catch(InvalidOperationException){conflict=true;}Check(conflict&&!queued.IsCompleted,"bounded original queue refuses overlapping candidate without losing retained work");
-                bool changed=false;try{_=queue.Submit(DailyStore.Bytes(command with{Candidate=command.Candidate with{SavedRevision=3}}));}catch(InvalidDataException){changed=true;}Check(changed,"queued request ID cannot be reused with changed content");
+                bool conflict=false;try{_=queue.Submit(RoutingStore.Bytes(command with{RequestId=Guid.NewGuid()}));}catch(InvalidOperationException){conflict=true;}Check(conflict&&!queued.IsCompleted,"bounded original queue refuses overlapping candidate without losing retained work");
+                bool changed=false;try{_=queue.Submit(RoutingStore.Bytes(command with{Candidate=command.Candidate with{SavedRevision=3}}));}catch(InvalidDataException){changed=true;}Check(changed,"queued request ID cannot be reused with changed content");
                 queue.Close();Check((await queued).Outcome=="StopPending","Stop closes undispatched queue with no native dispatch");
                 int count=0,stops=0,unknowns=0;using var flood=new MemoryStream();
                 for(int i=0;i<65;i++)await BrokerPrivateFrames.WriteAsync(flood,command with{RequestId=Guid.NewGuid()});flood.Position=0;
@@ -128,22 +128,22 @@ internal static class DailyWorkerChannelChecks
     }
     internal sealed class Fixture:IDisposable
     {
-        internal Guid Run=Guid.NewGuid(),Instance=Guid.NewGuid();internal DailyStore Store;internal ExperimentalIpv4Host Host;internal Native Native=new();internal int Opens;internal Pipe Input=new(),Output=new();internal DailyWorkerReplyRouter Router;internal Task<int> RunTask;
+        internal Guid Run=Guid.NewGuid(),Instance=Guid.NewGuid();internal RoutingStore Store;internal ExperimentalIpv4Host Host;internal Native Native=new();internal int Opens;internal Pipe Input=new(),Output=new();internal DailyWorkerReplyRouter Router;internal Task<int> RunTask;
         private readonly CancellationTokenSource stop=new();private readonly byte[] sid;private readonly DriverApplicationId app=DriverApplicationId.FromNativeBlob(Encoding.Unicode.GetBytes(@"\device\harddiskvolume3\fixture.exe"+'\0'));
         internal Fixture(string folder,int port,Func<Stream,Stream>? wrapOutput=null,uint mask=7)
         {
             Native.Mask=mask;Directory.CreateDirectory(folder);const string owner="S-1-5-21-101-202-303-1001";var identity=new SecurityIdentifier(owner);sid=new byte[identity.BinaryLength];identity.GetBinaryForm(sid,0);
             var upstream=new DailyUpstream{Id=Guid.NewGuid(),Name="A",Kind=ExperimentalProxyKind.HttpConnect,Ipv4="127.0.0.1",Port=port};
             var config=new DailyConfiguration{SchemaVersion=3,Upstreams=[upstream],Rules=[new(){Id=Guid.NewGuid(),Executable=@"C:\Apps\a.exe",Enabled=true,Action=ExperimentalAction.Proxy,UpstreamId=upstream.Id}],Acknowledge=new(){UnmatchedDirect=true,LoopbackExempt=true,MatchedNonTcpBlocked=true,ProxyIpv6Blocked=true,PrivateBypassNotImplemented=true}};
-            Store=DailyStore.CreateOffline(Path.Combine(folder,"experiment.db"),owner);Store.WriteState(Store.Read() with{State=ExperimentalRunState.Starting,RunId=Run,SavedRevision=1,SavedConfiguration=config});
-            ExperimentalIpv4Host? host=null;host=new(new DailyHostStart(Run,Instance,1,config,owner,Store,_=>app),()=>{Opens++;return Native;},new Redirect(()=>host!.DailyPublication!),()=>new(77,88));Host=host;Router=new(Run);RunTask=ManagedExperimentalWorker.RunHostAsync(Host,Run,Input,wrapOutput?.Invoke(Output)??Output,stop,new WorkerStartupDiagnostic(),true);
+            Store=RoutingStore.CreateOffline(Path.Combine(folder,"experiment.db"),owner);Store.WriteState(Store.Read() with{State=ExperimentalRunState.Starting,RunId=Run,SavedRevision=1,SavedConfiguration=config});
+            ExperimentalIpv4Host? host=null;host=new(new DailyHostStart(Run,Instance,1,config,owner,Store,_=>app),()=>{Opens++;return Native;},new Redirect(()=>host!.RoutePublication!),()=>new(77,88));Host=host;Router=new(Run);RunTask=RoutingWorker.RunHostAsync(Host,Run,Input,wrapOutput?.Invoke(Output)??Output,stop,new WorkerStartupDiagnostic(),true);
         }
         internal DailyPublishCommand Prepare(int port)
         {
-            var old=Host.DailyPublication!;var config=old.Configuration with{Upstreams=old.Configuration.Upstreams.Select(p=>p with{Port=port,Kind=ExperimentalProxyKind.Socks5}).ToArray()};
+            var old=Host.RoutePublication!;var config=old.Configuration with{Upstreams=old.Configuration.Upstreams.Select(p=>p with{Port=port,Kind=ExperimentalProxyKind.Socks5}).ToArray()};
             var before=Store.Read() with{State=ExperimentalRunState.Running,ActiveConfiguration=old.Configuration,ActiveSavedRevision=1,ActivePublicationId=old.Token,NativeRevision=1};Store.WriteState(before);
-            var candidate=new DailyPublication(Run,Instance,Guid.NewGuid(),2,2,config,sid,new(77,88,(ushort)Host.ListenerEndpoint!.Port,0),_=>app);Guid operation=Guid.NewGuid(),id=Guid.NewGuid();
-            Store.Commit(id,"channel-fixture",new(){Version=new(3,0),RequestId=id,Success=true,Payload=JsonSerializer.SerializeToElement(new{},DailyStore.Json)},before with{State=ExperimentalRunState.Unknown,SavedRevision=2,SavedConfiguration=config,ActiveConfiguration=null,ActiveSavedRevision=null,ActivePublicationId=null,NativeRevision=null,ApplyPhase=DailyApplyPhase.Applying,ApplyOperationId=operation},candidate,before);
+            var candidate=new RoutePublication(Run,Instance,Guid.NewGuid(),2,2,config,sid,new(77,88,(ushort)Host.ListenerEndpoint!.Port,0),_=>app);Guid operation=Guid.NewGuid(),id=Guid.NewGuid();
+            Store.Commit(id,"channel-fixture",new(){Version=new(3,0),RequestId=id,Success=true,Payload=JsonSerializer.SerializeToElement(new{},RoutingStore.Json)},before with{State=ExperimentalRunState.Unknown,SavedRevision=2,SavedConfiguration=config,ActiveConfiguration=null,ActiveSavedRevision=null,ActivePublicationId=null,NativeRevision=null,ApplyPhase=DailyApplyPhase.Applying,ApplyOperationId=operation},candidate,before);
             return new(DailyPublishCommand.CurrentSchema,Guid.NewGuid(),DailyPrepareRequest.From(candidate,operation,old.Token));
         }
         public void Dispose(){Native.StageGate?.Set();Input.End();Host.RequestStop();try{RunTask.Wait(TimeSpan.FromSeconds(5));}catch{}stop.Dispose();}
@@ -164,7 +164,7 @@ internal static class DailyWorkerChannelChecks
         }
         public void Dispose()=>Disposed=true;
     }
-    internal sealed class Redirect(Func<DailyPublication> publication,Func<Socket,uint>? ordinal=null):IRedirectSocketIo
+    internal sealed class Redirect(Func<RoutePublication> publication,Func<Socket,uint>? ordinal=null):IRedirectSocketIo
     {
         public int Query(Socket socket,int code,byte[] output)
         {

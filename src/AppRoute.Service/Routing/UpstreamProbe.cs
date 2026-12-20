@@ -5,14 +5,14 @@ using AppRoute.Contracts;
 
 namespace AppRoute.Service;
 
-internal sealed class DailyUpstreamProbe
+internal sealed class UpstreamProbe
 {
     internal const string TargetHost = "example.com";
     internal const int TargetPort = 443;
     internal const int TimeoutSeconds = 3;
     private readonly Func<Stream, CancellationToken, Task> verify;
     private readonly TimeSpan timeout;
-    internal DailyUpstreamProbe(Func<Stream, CancellationToken, Task>? verify = null, TimeSpan? timeout = null)
+    internal UpstreamProbe(Func<Stream, CancellationToken, Task>? verify = null, TimeSpan? timeout = null)
     {
         this.verify = verify ?? VerifyHttpsAsync;
         this.timeout = timeout ?? TimeSpan.FromSeconds(TimeoutSeconds);

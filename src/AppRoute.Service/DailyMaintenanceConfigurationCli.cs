@@ -26,7 +26,7 @@ internal interface IDailyMaintenanceConfigurationEnvironment
 }
 internal sealed class WindowsDailyMaintenanceConfigurationEnvironment : IDailyMaintenanceConfigurationEnvironment
 {
-    private DailyStartupAdmission? admission;
+    private StartupAdmission? admission;
     private BrokerInstallation? install;
     internal BrokerInstallation Installation => install ?? throw new InvalidOperationException();
     public IDisposable EnterRegistration()
@@ -38,7 +38,7 @@ internal sealed class WindowsDailyMaintenanceConfigurationEnvironment : IDailyMa
             BrokerInstallation.ExpectedRoot,
             StringComparison.OrdinalIgnoreCase))
             throw new UnauthorizedAccessException();
-        return admission = DailyStartupAdmission.EnterMaintenance();
+        return admission = StartupAdmission.EnterMaintenance();
     }
     public DailyMigrationIdentity VerifyInstallation()
     {

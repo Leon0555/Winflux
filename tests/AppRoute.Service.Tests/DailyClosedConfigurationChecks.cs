@@ -13,7 +13,7 @@ internal static class DailyClosedConfigurationChecks
         try
         {
             const string owner="S-1-5-21-101-202-303-1001";Guid run=Guid.NewGuid(),upstream=Guid.NewGuid();
-            string path=Path.Combine(root,"experiment.db");var store=DailyStore.CreateOffline(path,owner);
+            string path=Path.Combine(root,"experiment.db");var store=RoutingStore.CreateOffline(path,owner);
             var configuration=new DailyConfiguration{SchemaVersion=3,Upstreams=[new(){Id=upstream,Name="已保存代理 A",Kind=ExperimentalProxyKind.HttpConnect,Ipv4="192.0.2.5",Port=1080}],Rules=[new(){Id=Guid.NewGuid(),Executable=@"C:\Apps\a.exe",Enabled=true,Action=ExperimentalAction.Proxy,UpstreamId=upstream}],Acknowledge=new(){UnmatchedDirect=true,LoopbackExempt=true,MatchedNonTcpBlocked=true,ProxyIpv6Blocked=true,PrivateBypassNotImplemented=true}};
             var stopped=store.Read() with{State=ExperimentalRunState.Stopped,RunId=run,SavedRevision=9,SavedConfiguration=configuration,ReasonCode="daily_stopped"};store.WriteState(stopped);
             byte[] before=File.ReadAllBytes(path);int directoryChecks=0;bool writerDenied=false;
@@ -22,7 +22,7 @@ internal static class DailyClosedConfigurationChecks
                 if(directory&&++directoryChecks==2)
                 {try{using var writer=new FileStream(path,FileMode.Open,FileAccess.Write,FileShare.ReadWrite);}catch(IOException){writerDenied=true;}}
             });
-            Check(result.RunId==run&&result.SavedRevision==9&&result.ConfigurationSha256==Convert.ToHexString(SHA256.HashData(DailyStore.Bytes(configuration))),"matching confirmed Stopped run returns exact saved revision and DailyStore canonical configuration digest");
+            Check(result.RunId==run&&result.SavedRevision==9&&result.ConfigurationSha256==Convert.ToHexString(SHA256.HashData(RoutingStore.Bytes(configuration))),"matching confirmed Stopped run returns exact saved revision and DailyStore canonical configuration digest");
             Check(result.DatabaseSha256==Convert.ToHexString(SHA256.HashData(before))&&File.ReadAllBytes(path).SequenceEqual(before)&&Directory.GetFiles(root).Length==1,"readback hashes unchanged closed database without sidecars, initialization or migration");
             Check(writerDenied&&directoryChecks==2,"original file guard excludes a concurrent writer through final protected-path revalidation");
             using(var released=new FileStream(path,FileMode.Open,FileAccess.ReadWrite,FileShare.None))Check(released.Length==before.Length,"all readonly SQLite and guard handles are released before caller restore/move work");
@@ -42,7 +42,7 @@ internal static class DailyClosedConfigurationChecks
             Reject(()=>QuiescenceRuntimeReader.ReadDailyConfiguration(root,owner,run,(_,_)=>{}),"retained sidecar rejects readback before opening SQLite");File.Delete(sidecar);
             var repeated=QuiescenceRuntimeReader.ReadDailyConfiguration(root,owner,run,(_,_)=>{});
             Check(repeated==QuiescenceRuntimeReader.ReadDailyConfiguration(root,owner,run,(_,_)=>{})&&repeated.ConfigurationSha256==result.ConfigurationSha256&&repeated.SavedRevision==result.SavedRevision&&repeated.DatabaseSha256==Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(path))),"repeated readback stays stable and hashes the current file after fixture state writes");
-            string legacy=Path.Combine(root,"legacy");Directory.CreateDirectory(legacy);string legacyPath=Path.Combine(legacy,"experiment.db");var old=new ExperimentalBrokerStore(legacyPath);old.BindOwner(owner);byte[] legacyBytes=File.ReadAllBytes(legacyPath);
+            string legacy=Path.Combine(root,"legacy");Directory.CreateDirectory(legacy);string legacyPath=Path.Combine(legacy,"experiment.db");var old=new BrokerStoreV2(legacyPath);old.BindOwner(owner);byte[] legacyBytes=File.ReadAllBytes(legacyPath);
             Reject(()=>QuiescenceRuntimeReader.ReadDailyConfiguration(legacy,owner,run,(_,_)=>{}),"schema2 database is refused without implicit migration");Check(File.ReadAllBytes(legacyPath).SequenceEqual(legacyBytes),"schema mismatch leaves original legacy database bytes unchanged");
         }
         finally{if(!Path.GetFullPath(root).StartsWith(scratch+Path.DirectorySeparatorChar,StringComparison.OrdinalIgnoreCase))throw new InvalidDataException();Directory.Delete(root,true);}

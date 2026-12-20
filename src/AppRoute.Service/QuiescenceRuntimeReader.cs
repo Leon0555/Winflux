@@ -23,7 +23,7 @@ internal static class QuiescenceRuntimeReader
         return new(
             confirmedStoppedRun,
             state.SavedRevision,
-            Convert.ToHexString(SHA256.HashData(DailyStore.Bytes(state.SavedConfiguration))),
+            Convert.ToHexString(SHA256.HashData(RoutingStore.Bytes(state.SavedConfiguration))),
             result.Evidence.Files.Single().Sha256);
     }
     // The callback is the filesystem trust seam. Native mode supplies protected-ACL/reparse checks;
@@ -66,7 +66,7 @@ internal static class QuiescenceRuntimeReader
                 throw new InvalidDataException("Only rollback-journal SQLite format accepted; WAL/recovery is refused.");
         });
         if (!daily)
-            QuiescenceTrace.Call(trace, QuiescencePhase.RuntimeFormat, () => ExperimentalBrokerStore.VerifyCurrentFormatReadOnly(path, trace));
+            QuiescenceTrace.Call(trace, QuiescencePhase.RuntimeFormat, () => BrokerStoreV2.VerifyCurrentFormatReadOnly(path, trace));
         string connection = new SqliteConnectionStringBuilder
         {
             DataSource = path,
@@ -97,8 +97,8 @@ internal static class QuiescenceRuntimeReader
                         throw new InvalidDataException("Exact v3 format required.");
                 }
                 cmd.CommandText = "SELECT body FROM daily_state WHERE id=1";
-                var current = DailyStore.Parse<DailyRoutingState>((byte[])cmd.ExecuteScalar()!);
-                DailyStore.ValidateState(current);
+                var current = RoutingStore.Parse<DailyRoutingState>((byte[])cmd.ExecuteScalar()!);
+                RoutingStore.ValidateState(current);
                 if (current.State is not (ExperimentalRunState.Idle or ExperimentalRunState.Stopped))
                     throw new InvalidDataException("Daily state is not stopped.");
                 if (confirmedStoppedRun is { } run &&

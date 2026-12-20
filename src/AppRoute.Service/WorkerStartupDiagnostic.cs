@@ -84,7 +84,7 @@ internal sealed class WorkerStartupDiagnostic
         using var doc = JsonDocument.Parse(original);
         if (doc.RootElement.TryGetProperty("startupFailure", out _))
             return; // first record wins, including prior null
-        byte[] suffix = Encoding.UTF8.GetBytes(",\"startupFailure\":" + JsonSerializer.Serialize(value, ExperimentalBrokerStore.Json) + "}");
+        byte[] suffix = Encoding.UTF8.GetBytes(",\"startupFailure\":" + JsonSerializer.Serialize(value, BrokerStoreV2.Json) + "}");
         if (suffix.Length > 512 || original.Length + suffix.Length > AppRoute.Contracts.ExperimentalProtocol.MaximumFrameBytes)
             throw new InvalidDataException();
         int end = original.Length - 1;

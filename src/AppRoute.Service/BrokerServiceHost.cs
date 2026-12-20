@@ -3,7 +3,7 @@ using System.Runtime.InteropServices;
 
 namespace AppRoute.Service;
 
-internal static class ExperimentalBrokerScm
+internal static class BrokerServiceHost
 {
     [UnmanagedFunctionPointer(CallingConvention.Winapi)] private delegate void ServiceMain(uint count, IntPtr arguments);
     [UnmanagedFunctionPointer(CallingConvention.Winapi)] private delegate uint Handler(uint control, uint eventType, IntPtr data, IntPtr context);
@@ -21,7 +21,7 @@ internal static class ExperimentalBrokerScm
     internal static void Run(
         string configPath,
         bool daily = false,
-        Func<BrokerInstallation, DailyStore, DailyRecentConnections, IDailyAttributedRuntime>? attributedFactory = null)
+        Func<BrokerInstallation, RoutingStore, RecentConnections, IAppRoutingRuntime>? attributedFactory = null)
     {
         if (attributedFactory is not null && !daily)
             throw new ArgumentException("Attributed runtime requires the daily service.", nameof(attributedFactory));
@@ -35,7 +35,7 @@ internal static class ExperimentalBrokerScm
     private static void ServiceBody(
         string configPath,
         bool daily,
-        Func<BrokerInstallation, DailyStore, DailyRecentConnections, IDailyAttributedRuntime>? attributedFactory)
+        Func<BrokerInstallation, RoutingStore, RecentConnections, IAppRoutingRuntime>? attributedFactory)
     {
         using var stop = new CancellationTokenSource();
         int stopping = 0, running = 0;
@@ -87,7 +87,7 @@ internal static class ExperimentalBrokerScm
         }, null, 1000, 1000);
         try
         {
-            using var admission = daily ? DailyStartupAdmission.Enter() : null;
+            using var admission = daily ? StartupAdmission.Enter() : null;
             var install = BrokerInstallation.LoadCurrent(configPath, attributed: attributedFactory is not null);
             using var maintenance = admission is null ? InstallationMaintenanceLease.Enter(install) : admission.AcquireRuntime(() => InstallationMaintenanceLease.Enter(install));
             using (var service = BrokerWindowsServices.Open(BrokerInstallation.ServiceName, 1 | 4))
@@ -101,23 +101,23 @@ internal static class ExperimentalBrokerScm
                 BrokerOwnerInspection.Enable(install.OwnerSid, selfAcl);
             if (daily)
             {
-                DailyStore store;
+                RoutingStore store;
                 if (attributedFactory is not null)
-                    store = DailyAttributedFirstInstall.Open(install);
+                    store = RoutingFirstInstall.Open(install);
                 else
                 {
                     string database = Path.Combine(install.DataDirectory, "experiment.db");
                     BrokerInstallation.AssertProtected(database, false, false);
-                    store = new DailyStore(database, install.OwnerSid);
+                    store = new RoutingStore(database, install.OwnerSid);
                 }
-                var recent = new DailyRecentConnections();
-                IDailyRunRuntime runtime = attributedFactory is null ? DailyManagedRuntime.Windows(install, store, recent) : attributedFactory(install, store, recent) ?? throw new InvalidOperationException("Attributed runtime factory returned no runtime.");
-                var dailyBroker = new DailyBroker(install.OwnerSid, store, runtime, recent: recent,
+                var recent = new RecentConnections();
+                IRunRuntime runtime = attributedFactory is null ? WorkerRoutingRuntime.Windows(install, store, recent) : attributedFactory(install, store, recent) ?? throw new InvalidOperationException("Attributed runtime factory returned no runtime.");
+                var dailyBroker = new RoutingBroker(install.OwnerSid, store, runtime, recent: recent,
                     verifyPreviousExit: attributedFactory is null ? null : () => QuiescenceProcessProbe.AssertNoOtherFixedImage(install.Image));
                 dailyBroker.InitializeAsync().GetAwaiter().GetResult();
                 try
                 {
-                    new DailyBrokerPipe(dailyBroker, install.OwnerSid).RunAsync(stop.Token, () =>
+                    new RoutingBrokerPipe(dailyBroker, install.OwnerSid).RunAsync(stop.Token, () =>
                     {
                         if (Volatile.Read(ref stopping) == 0)
                         {
@@ -135,14 +135,14 @@ internal static class ExperimentalBrokerScm
                 }
                 goto ServiceCompleted;
             }
-            var broker = new ExperimentalBroker(
+            var broker = new BrokerV2(
                 install.OwnerSid,
-                new ExperimentalBrokerStore(Path.Combine(install.DataDirectory, "experiment.db")),
+                new BrokerStoreV2(Path.Combine(install.DataDirectory, "experiment.db")),
                 new WindowsBrokerRuntime(install));
             broker.InitializeAsync().GetAwaiter().GetResult();
             try
             {
-                new ExperimentalBrokerPipe(broker, install.OwnerSid).RunAsync(stop.Token, () =>
+                new BrokerPipeV2(broker, install.OwnerSid).RunAsync(stop.Token, () =>
                 {
                     if (Volatile.Read(ref stopping) == 0)
                     {

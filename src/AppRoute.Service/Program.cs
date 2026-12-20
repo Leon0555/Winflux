@@ -43,16 +43,16 @@ if (args.Length != 0 && args[0] == ExperimentalQuiescence.RetiredMode)
 
 if (args is [BrokerInstallation.ServiceMode, var installConfig])
 {
-    ExperimentalBrokerScm.Run(installConfig);
+    BrokerServiceHost.Run(installConfig);
     return;
 }
 if (args is [DailyModes.Service, var dailyConfig])
 {
 #if WINFLUX_ATTRIBUTED
-    ExperimentalBrokerScm.Run(dailyConfig,true,(install,store,recent)=>
-        DailyAttributedRuntime.CreateAttributed(store,install.OwnerSid,recent));
+    BrokerServiceHost.Run(dailyConfig,true,(install,store,recent)=>
+        AppRoutingRuntime.CreateAttributed(store,install.OwnerSid,recent));
 #else
-    ExperimentalBrokerScm.Run(dailyConfig, true);
+    BrokerServiceHost.Run(dailyConfig, true);
 #endif
     return;
 }
@@ -60,7 +60,7 @@ if (args is [DailyModes.Worker, var dailyRun])
 {
     try
     {
-        Environment.ExitCode = await ManagedExperimentalWorker.RunDailyAsync(dailyRun);
+        Environment.ExitCode = await RoutingWorker.RunDailyAsync(dailyRun);
     }
     catch (Exception)
     {
@@ -72,7 +72,7 @@ if (args is [BrokerInstallation.WorkerMode, var privateRun])
 {
     try
     {
-        Environment.ExitCode = await ManagedExperimentalWorker.RunAsync(privateRun);
+        Environment.ExitCode = await RoutingWorker.RunAsync(privateRun);
     }
     catch (Exception)
     {

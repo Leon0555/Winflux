@@ -23,7 +23,7 @@ internal static class DailyAttributedRuntimeChecks
                 var before=f.Store.Read();
                 var start=f.Request("start",new ExperimentalStartPayload{ExpectedSavedRevision=before.SavedRevision,DurationSeconds=null});
                 Check(!f.Broker.Handle(start,Fixture.Owner).Success && f.AttemptedPort==0 && f.Created==0 &&
-                    DailyStore.Bytes(before).SequenceEqual(DailyStore.Bytes(f.Store.Read())),"owner probe rejects before run creation with saved state intact");
+                    RoutingStore.Bytes(before).SequenceEqual(RoutingStore.Bytes(f.Store.Read())),"owner probe rejects before run creation with saved state intact");
                 f.CanIdentify=true;
                 Check(!f.Broker.Handle(start,Fixture.Owner).Success && f.Created==0,"replaying a rejected start never activates the bridge");
                 await f.Start();
@@ -44,8 +44,8 @@ internal static class DailyAttributedRuntimeChecks
                 var request=f.Request("start",new ExperimentalStartPayload{ExpectedSavedRevision=before.SavedRevision,DurationSeconds=null});
                 var result=f.Broker.Handle(request,Fixture.Owner);
                 Check(result.Error?.Code=="application_path_unavailable"&&f.AttemptedPort==0&&f.Runtime.Fresh&&
-                    DailyStore.Bytes(before).SequenceEqual(DailyStore.Bytes(f.Store.Read())),"missing enabled file refuses Start before listener, bridge or run acceptance");
-                Check(Save(false).Success&&DailyStore.Bytes(result).SequenceEqual(DailyStore.Bytes(f.Broker.Handle(request,Fixture.Owner))),
+                    RoutingStore.Bytes(before).SequenceEqual(RoutingStore.Bytes(f.Store.Read())),"missing enabled file refuses Start before listener, bridge or run acceptance");
+                Check(Save(false).Success&&RoutingStore.Bytes(result).SequenceEqual(RoutingStore.Bytes(f.Broker.Handle(request,Fixture.Owner))),
                     "disable the stale path and save immediately, previous rejection replays exactly");
                 await f.Start();
                 var running=f.Store.Read();
@@ -53,7 +53,7 @@ internal static class DailyAttributedRuntimeChecks
                 Check(active.Policies.Count==1&&running.SavedConfiguration!.Rules[0].Enabled==false,"disabled missing executable does not prevent a fresh run");
                 var apply=f.Request("apply",new DailyApplyPayload{RunId=running.RunId!.Value,ExpectedSavedRevision=running.SavedRevision,ExpectedActiveSavedRevision=running.ActiveSavedRevision!.Value,ExpectedPublicationId=running.ActivePublicationId!.Value,Configuration=WithMoved(true)});
                 Check(f.Broker.Handle(apply,Fixture.Owner).Error?.Code=="application_path_unavailable"&&
-                    f.Runtime.NativeGateVerified&&active.Policies.Count==1&&DailyStore.Bytes(running).SequenceEqual(DailyStore.Bytes(f.Store.Read())),
+                    f.Runtime.NativeGateVerified&&active.Policies.Count==1&&RoutingStore.Bytes(running).SequenceEqual(RoutingStore.Bytes(f.Store.Read())),
                     "invalid online application leaves the previous configuration, publication and running state intact");
                 await f.Apply(current.SavedConfiguration!);
                 Check(f.Store.Read().NativeRevision==2&&active.Policies.Count==2,"corrected online change succeeds without spending an extra generation");
@@ -150,9 +150,9 @@ internal static class DailyAttributedRuntimeChecks
             {
                 await f.Start();var before=f.Store.Read();var bridge=f.Bridges.Single();
                 var candidate=f.Runtime.Prepare(before.SavedConfiguration!,before,before.SavedRevision+1);
-                Check(await f.Runtime.PublishAsync(candidate,before,()=>true)==DailyPublishOutcome.Unknown&&bridge.Policies.Count==1,"Stop already requested prevents any candidate protocol replacement");
+                Check(await f.Runtime.PublishAsync(candidate,before,()=>true)==PublishOutcome.Unknown&&bridge.Policies.Count==1,"Stop already requested prevents any candidate protocol replacement");
                 bridge.OnPolicy=()=>{_=f.Runtime.StopAsync();};
-                Check(await f.Runtime.PublishAsync(candidate,before,()=>false)==DailyPublishOutcome.Unknown&&!f.Runtime.IsPublished(candidate)&&bridge.Policies.Count==2,"Stop latched during replacement prevents publishing candidate");
+                Check(await f.Runtime.PublishAsync(candidate,before,()=>false)==PublishOutcome.Unknown&&!f.Runtime.IsPublished(candidate)&&bridge.Policies.Count==2,"Stop latched during replacement prevents publishing candidate");
                 Check(!await f.Runtime.Completion.WaitAsync(TimeSpan.FromSeconds(5))&&bridge.Disposed,"postreplacement Stop uncertainty retains conservative completion and disposes once");
             }
             int attempts=0;
@@ -184,15 +184,15 @@ internal static class DailyAttributedRuntimeChecks
                 Check(pending.ReasonCode=="daily_start_cleanup_pending_1450","failed first open persists a distinct bounded cleanup marker");
                 var closed=f.Store.Read();
                 await f.Broker.ShutdownAsync();
-                Check(DailyStore.Bytes(closed).SequenceEqual(DailyStore.Bytes(f.Store.Read())),"service shutdown preserves closed run and failure details");
+                Check(RoutingStore.Bytes(closed).SequenceEqual(RoutingStore.Bytes(f.Store.Read())),"service shutdown preserves closed run and failure details");
                 byte[] stop=f.Request("stop",new ExperimentalStopPayload{RunId=pending.RunId!.Value});
                 int checks=0;
                 bool absent=false;
-                DailyBroker Restart(DailyRoutingState prior)
+                RoutingBroker Restart(DailyRoutingState prior)
                 {
                     f.Store.WriteState(prior);
-                    var next=new DailyAttributedRuntime(f.Store,Fixture.Owner,new DailyRecentConnections(),()=>true,(_,_,_)=>throw new Exception("Unexpected dispatch"));
-                    return new DailyBroker(Fixture.Owner,f.Store,next,verifyPreviousExit:()=>{
+                    var next=new AppRoutingRuntime(f.Store,Fixture.Owner,new RecentConnections(),()=>true,(_,_,_)=>throw new Exception("Unexpected dispatch"));
+                    return new RoutingBroker(Fixture.Owner,f.Store,next,verifyPreviousExit:()=>{
                         checks++;
                         if(!absent)throw new IOException("Substitute cannot verify original exit");
                     });
@@ -206,13 +206,13 @@ internal static class DailyAttributedRuntimeChecks
                 absent=true;
                 var reopened=Restart(f.Store.Read());
                 await reopened.InitializeAsync();
-                Check(DailyStore.Bytes(closed).SequenceEqual(DailyStore.Bytes(f.Store.Read())),"fresh process proof recovers the exact run, driver error, configuration and revision");
+                Check(RoutingStore.Bytes(closed).SequenceEqual(RoutingStore.Bytes(f.Store.Read())),"fresh process proof recovers the exact run, driver error, configuration and revision");
                 Check(reopened.Handle(stop,Fixture.Owner).Error?.Code=="outcome_unknown","replayed refusal does not dispatch operations even after recovery");
                 absent=false;
                 var retry=Restart(pending);
                 absent=true;
                 var manual=f.Request("stop",new ExperimentalStopPayload{RunId=pending.RunId.Value});
-                Check(retry.Handle(manual,Fixture.Owner).Success&&DailyStore.Bytes(closed).SequenceEqual(DailyStore.Bytes(f.Store.Read())),"fresh manual stop rechecks the original exit before recovering");
+                Check(retry.Handle(manual,Fixture.Owner).Success&&RoutingStore.Bytes(closed).SequenceEqual(RoutingStore.Bytes(f.Store.Read())),"fresh manual stop rechecks the original exit before recovering");
                 var legacy=Restart(pending with{ReasonCode="daily_start_cleanup_pending"});
                 Check(f.Store.Read() is {State:ExperimentalRunState.Stopped,ReasonCode:"daily_driver_open_failed"},"legacy blocked receipt recovers without fabricating an error number");
                 var change=f.Request("save",new DailySavePayload(pending.SavedRevision,pending.SavedConfiguration!));
@@ -257,7 +257,7 @@ internal static class DailyAttributedRuntimeChecks
                 }
                 var prior=f.Store.Read();
                 var result=await f.Broker.HandleAsync(f.Request("test_upstream",new DailyTestUpstreamPayload(prior.SavedConfiguration!.Upstreams[0].Id,prior.SavedRevision)),Fixture.Owner);
-                Check(result.Success&&result.Payload!.Value.Deserialize<DailyTestUpstreamResult>(DailyStore.Json) is{Outcome:DailyTestOutcome.Failed,ReasonCode:"probe_connect_failed"}&&DailyStore.Bytes(prior).SequenceEqual(DailyStore.Bytes(f.Store.Read())),"TestUpstream remains callable after blocked starts with structured local refusal and unchanged engine state");
+                Check(result.Success&&result.Payload!.Value.Deserialize<DailyTestUpstreamResult>(RoutingStore.Json) is{Outcome:DailyTestOutcome.Failed,ReasonCode:"probe_connect_failed"}&&RoutingStore.Bytes(prior).SequenceEqual(RoutingStore.Bytes(f.Store.Read())),"TestUpstream remains callable after blocked starts with structured local refusal and unchanged engine state");
                 Check(!f.Transitions().Contains(ExperimentalRunState.Unknown),"known first-open cleanup never persists transient Unknown across two blocked attempts");
                 await f.Start();Check(f.Store.Read().ActiveSavedRevision==prior.SavedRevision&&f.Store.Read().ActiveConfiguration!.Upstreams[0].Name=="saved-after-block-1","successful third Start uses latest saved edits after two independent blocked runs");
                 Check(f.Store.Read().ReasonCode!="daily_driver_open_failed_1450","successful retry clears prior driver failure");
@@ -273,7 +273,7 @@ internal static class DailyAttributedRuntimeChecks
                 racing=f;f.TraceTransitions();await f.Start(confirm:false);await f.Broker.Pending.WaitAsync(TimeSpan.FromSeconds(5));await f.WaitStopped();
                 Check(stopReply?.Success==true&&f.Store.Read().ReasonCode=="daily_driver_open_failed_1450"&&await f.Runtime.VerifyStoppedAsync(),"Stop accepted during failed original Start settles the same run with exact blocked-open reason");
                 Check(!f.Transitions().Contains(ExperimentalRunState.Unknown),"concurrent blocked Start and Stop expose pending transitions rather than transient Unknown");
-                var snapshot=DailyStore.Bytes(f.Store.Read());Check(f.Broker.Handle(stopRequest!,Fixture.Owner).Success&&snapshot.SequenceEqual(DailyStore.Bytes(f.Store.Read())),"same Stop request replay causes no repeated cleanup or state change");
+                var snapshot=RoutingStore.Bytes(f.Store.Read());Check(f.Broker.Handle(stopRequest!,Fixture.Owner).Success&&snapshot.SequenceEqual(RoutingStore.Bytes(f.Store.Read())),"same Stop request replay causes no repeated cleanup or state change");
             }
         }
         finally{if(!Path.GetFullPath(root).StartsWith(scratch+Path.DirectorySeparatorChar,StringComparison.OrdinalIgnoreCase))throw new InvalidDataException();for(int attempt=0;;attempt++){try{Directory.Delete(root,true);break;}catch(IOException)when(attempt<39){await Task.Delay(25);}}}
@@ -436,11 +436,11 @@ internal static class DailyAttributedRuntimeChecks
         internal const string Owner="S-1-5-21-101-202-303-1001";
         internal bool CanIdentify=true;
         internal string? MovedPath;
-        internal readonly DailyStore Store;internal readonly DailyRecentConnections Recent=new();internal readonly DailyAttributedRuntime Runtime;internal readonly DailyBroker Broker;internal readonly List<Bridge> Bridges=[];internal int Created,AttemptedPort;private readonly string database;
+        internal readonly RoutingStore Store;internal readonly RecentConnections Recent=new();internal readonly AppRoutingRuntime Runtime;internal readonly RoutingBroker Broker;internal readonly List<Bridge> Bridges=[];internal int Created,AttemptedPort;private readonly string database;
         private readonly Socket unavailableProxy=new(AddressFamily.InterNetwork,SocketType.Stream,ProtocolType.Tcp){ExclusiveAddressUse=true};
         internal Fixture(string folder,Action<Bridge>? configure=null,Func<Exception?>? createFailure=null,bool realApplicationIds=false)
         {
-            Directory.CreateDirectory(folder);database=Path.Combine(folder,"experiment.db");Store=DailyStore.CreateOffline(database,Owner);unavailableProxy.Bind(new IPEndPoint(IPAddress.Loopback,0));
+            Directory.CreateDirectory(folder);database=Path.Combine(folder,"experiment.db");Store=RoutingStore.CreateOffline(database,Owner);unavailableProxy.Bind(new IPEndPoint(IPAddress.Loopback,0));
             DriverApplicationId Resolve(string path)=>realApplicationIds||path==MovedPath
                 ?WindowsDriverApplicationIds.Resolve(path)
                 :DriverApplicationId.FromNativeBlob(Encoding.Unicode.GetBytes(@"\device\harddiskvolume3\"+Path.GetFileName(path).ToLowerInvariant()+'\0'));
@@ -450,10 +450,10 @@ internal static class DailyAttributedRuntimeChecks
             var configuration=new DailyConfiguration{SchemaVersion=3,Upstreams=[a,b],Rules=[Rule(@"C:\Apps\a.exe",ExperimentalAction.Proxy,a.Id),Rule(@"D:\Apps\b.exe",ExperimentalAction.Proxy,b.Id),Rule(@"C:\Apps\direct.exe",ExperimentalAction.Direct,null),Rule(@"C:\Apps\block.exe",ExperimentalAction.Block,null),Rule(@"C:\Apps\a.exe",ExperimentalAction.Block,null),Rule(Environment.ProcessPath!,ExperimentalAction.Proxy,a.Id)],Acknowledge=new(){UnmatchedDirect=true,LoopbackExempt=true,MatchedNonTcpBlocked=true,ProxyIpv6Blocked=true,PrivateBypassNotImplemented=true}};
             if(!Broker.Handle(Request("save",new DailySavePayload(0,configuration)),Owner).Success)throw new Exception("Save refused");
         }
-        internal byte[] Request(string op,object payload)=>DailyStore.Bytes(new ExperimentalRequest{Version=new(3,0),RequestId=Guid.NewGuid(),Operation=op,Payload=JsonSerializer.SerializeToElement(payload,DailyStore.Json)});
+        internal byte[] Request(string op,object payload)=>RoutingStore.Bytes(new ExperimentalRequest{Version=new(3,0),RequestId=Guid.NewGuid(),Operation=op,Payload=JsonSerializer.SerializeToElement(payload,RoutingStore.Json)});
         internal void TraceTransitions(){using var db=new SqliteConnection($"Data Source={database};Pooling=False");db.Open();using var command=db.CreateCommand();command.CommandText="CREATE TABLE test_transitions(body BLOB);CREATE TRIGGER test_state_trace AFTER UPDATE ON daily_state BEGIN INSERT INTO test_transitions VALUES(NEW.body);END";command.ExecuteNonQuery();}
         internal ExperimentalRunState[] Transitions()=>Trace().Select(state=>state.State).ToArray();
-        internal DailyRoutingState[] Trace(){using var db=new SqliteConnection($"Data Source={database};Pooling=False");db.Open();using var command=db.CreateCommand();command.CommandText="SELECT body FROM test_transitions";using var rows=command.ExecuteReader();var states=new List<DailyRoutingState>();while(rows.Read())states.Add(DailyStore.Parse<DailyRoutingState>((byte[])rows[0]));return states.ToArray();}
+        internal DailyRoutingState[] Trace(){using var db=new SqliteConnection($"Data Source={database};Pooling=False");db.Open();using var command=db.CreateCommand();command.CommandText="SELECT body FROM test_transitions";using var rows=command.ExecuteReader();var states=new List<DailyRoutingState>();while(rows.Read())states.Add(RoutingStore.Parse<DailyRoutingState>((byte[])rows[0]));return states.ToArray();}
         internal async Task WaitStopped(){await Runtime.Completion.WaitAsync(TimeSpan.FromSeconds(5));var elapsed=System.Diagnostics.Stopwatch.StartNew();while(Store.Read().State!=ExperimentalRunState.Stopped&&elapsed.Elapsed<TimeSpan.FromSeconds(3))await Task.Delay(10);if(Store.Read().State!=ExperimentalRunState.Stopped)throw new Exception("Stop not confirmed");}
         internal async Task Start(int? duration=null,bool confirm=true){var state=Store.Read();if(!Broker.Handle(Request("start",new ExperimentalStartPayload{ExpectedSavedRevision=state.SavedRevision,DurationSeconds=duration}),Owner).Success)throw new Exception("Start refused");await Broker.Pending.WaitAsync(TimeSpan.FromSeconds(5));if(confirm&&Store.Read().State!=ExperimentalRunState.Running)throw new Exception("Start unconfirmed");}
         internal async Task Apply(DailyConfiguration configuration,bool confirm=true){var before=Store.Read();if(!Broker.Handle(Request("apply",new DailyApplyPayload{RunId=before.RunId!.Value,ExpectedSavedRevision=before.SavedRevision,ExpectedActiveSavedRevision=before.ActiveSavedRevision!.Value,ExpectedPublicationId=before.ActivePublicationId!.Value,Configuration=configuration}),Owner).Success)throw new Exception("Apply refused");await Broker.Pending.WaitAsync(TimeSpan.FromSeconds(3));if(confirm&&Store.Read().ApplyPhase!=DailyApplyPhase.Confirmed)throw new Exception("Apply unconfirmed");}

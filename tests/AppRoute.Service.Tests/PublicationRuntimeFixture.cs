@@ -2,9 +2,9 @@ using System.Security.Principal;
 using AppRoute.Contracts;
 using AppRoute.Service;
 
-internal sealed class PublicationRuntimeFixture : IDailyRuntime, IDisposable
+internal sealed class PublicationRuntimeFixture : IRoutingRuntime, IDisposable
 {
-    private readonly DailyPublications maps;
+    private readonly RoutePublications maps;
     private readonly DailyDriverSession session;
     private readonly byte[] sid;
     private readonly DriverRelayBinding? relay;
@@ -12,9 +12,9 @@ internal sealed class PublicationRuntimeFixture : IDailyRuntime, IDisposable
     private readonly Func<bool> gate;
     private Guid journalToken;
     internal PublicationRuntimeFixture(
-        DailyPublications maps,
+        RoutePublications maps,
         IExperimentalDriverTransport transport,
-        DailyStore store,
+        RoutingStore store,
         string owner,
         DriverRelayBinding? relay,
         Func<string, DriverApplicationId> resolve,
@@ -31,15 +31,15 @@ internal sealed class PublicationRuntimeFixture : IDailyRuntime, IDisposable
     }
     public bool NativeGateVerified => false; // Publication fixture alone has no original worker/listener proof.
     public bool IsNativeLinked => false;
-    public void AbandonPrepared(DailyPublication publication) => maps.Rejected(publication);
-    public DailyPublication Prepare(DailyConfiguration c, DailyRoutingState b, long saved) => maps.Prepare(c, sid, relay, saved, checked((ulong)b.NativeRevision! + 1), resolve);
-    public Task<DailyPublishOutcome> PublishAsync(DailyPublication candidate, DailyRoutingState before, Func<bool> stopRequested) => Task.Run(() =>
+    public void AbandonPrepared(RoutePublication publication) => maps.Rejected(publication);
+    public RoutePublication Prepare(DailyConfiguration c, DailyRoutingState b, long saved) => maps.Prepare(c, sid, relay, saved, checked((ulong)b.NativeRevision! + 1), resolve);
+    public Task<PublishOutcome> PublishAsync(RoutePublication candidate, DailyRoutingState before, Func<bool> stopRequested) => Task.Run(() =>
     {
         journalToken = candidate.Token;
         try
         {
             if (!gate())
-                return DailyPublishOutcome.Unknown;
+                return PublishOutcome.Unknown;
             session.Publish(candidate, checked((ulong)before.NativeRevision!.Value), before.ActivePublicationId!.Value, () =>
             {
                 if (stopRequested())
@@ -48,20 +48,20 @@ internal sealed class PublicationRuntimeFixture : IDailyRuntime, IDisposable
                     throw new IOException("Original native listener gate unavailable.");
             });
             maps.Published(candidate);
-            return DailyPublishOutcome.Observed;
+            return PublishOutcome.Observed;
         }
         catch (DriverOperationException)
         {
             if (session.ProveUnchanged(checked((ulong)before.NativeRevision!.Value), before.ActivePublicationId!.Value))
             {
                 maps.Rejected(candidate);
-                return DailyPublishOutcome.Rejected;
+                return PublishOutcome.Rejected;
             }
-            return DailyPublishOutcome.Unknown;
+            return PublishOutcome.Unknown;
         }
         catch
         {
-            return DailyPublishOutcome.Unknown;
+            return PublishOutcome.Unknown;
         }
     });
     // This isolated publication fixture cannot attest to real host/process/socket cleanup.

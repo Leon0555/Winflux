@@ -66,7 +66,7 @@ internal sealed class DailyDriverSession : IDisposable
                 return capabilities;
         }
     }
-    private DailyPublication? last;
+    private RoutePublication? last;
     private ulong expectedRevision;
     private Guid expectedPublication;
     internal DailyDriverSession(IExperimentalDriverTransport transport, Action<DriverRequest, byte[]>? journal = null) => control = new(transport)
@@ -110,7 +110,7 @@ internal sealed class DailyDriverSession : IDisposable
             }; // Observation only; never unquarantine/replay.
         }
     }
-    internal ExperimentalDriverReply Publish(DailyPublication candidate, ulong expected, Guid expectedToken, Action beforeActivate)
+    internal ExperimentalDriverReply Publish(RoutePublication candidate, ulong expected, Guid expectedToken, Action beforeActivate)
     {
         lock (sync)
         {

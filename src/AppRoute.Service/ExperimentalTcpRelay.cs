@@ -78,7 +78,7 @@ public sealed class ExperimentalTcpRelay(ExperimentalRelaySettings settings, IRe
             if (!settings.ExplicitlyEnabled)
                 throw new InvalidOperationException("Experimental relay is disabled.");
             if (settings.Revision == 0 || !sessionLifetime.CanBeCanceled || settings.Upstream is not { SecretId: null } proxy ||
-                (settings.DailyEndpoint is { } endpoint ? !settings.ResolveDailyEndpoint || DailyLogin.Endpoint(endpoint) != proxy :
+                (settings.DailyEndpoint is { } endpoint ? !settings.ResolveDailyEndpoint || ProxyCredentialProtection.Endpoint(endpoint) != proxy :
                     proxy.Kind is not (ProxyKind.Socks5 or ProxyKind.HttpConnect)) ||
                 DailyRoutingValidation.NormalizeUpstreamAddress(proxy.Host) is null ||
                 (!settings.ResolveDailyEndpoint && !IPAddress.TryParse(proxy.Host, out _)) || proxy.Port is < 1 or > 65535)

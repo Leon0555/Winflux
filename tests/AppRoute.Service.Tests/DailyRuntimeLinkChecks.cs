@@ -20,7 +20,7 @@ internal static class DailyRuntimeLinkChecks
         var secondUpstream=new DailyUpstream{Id=Guid.NewGuid(),Name="B",Kind=ExperimentalProxyKind.Socks5,Ipv4="127.0.0.1",Port=((IPEndPoint)upstreamB.LocalEndpoint).Port};
         config=config with{Upstreams=[config.Upstreams[0] with{Port=((IPEndPoint)upstreamA.LocalEndpoint).Port},secondUpstream],Rules=[config.Rules[0],new(){Id=Guid.NewGuid(),Executable=@"C:\Apps\b.exe",Enabled=true,Action=ExperimentalAction.Proxy,UpstreamId=secondUpstream.Id}]};
         var app=DriverApplicationId.FromNativeBlob(Encoding.Unicode.GetBytes(@"\device\harddiskvolume3\fixture.exe"+'\0'));
-        byte[] Request(string op,object payload,Guid? id=null)=>DailyStore.Bytes(new ExperimentalRequest{Version=new(3,0),RequestId=id??Guid.NewGuid(),Operation=op,Payload=JsonSerializer.SerializeToElement(payload,DailyStore.Json)});
+        byte[] Request(string op,object payload,Guid? id=null)=>RoutingStore.Bytes(new ExperimentalRequest{Version=new(3,0),RequestId=id??Guid.NewGuid(),Operation=op,Payload=JsonSerializer.SerializeToElement(payload,RoutingStore.Json)});
         byte[] dailyQuery=DailyDriverWire.Encode(new(DriverCommand.Query,1)),oldQuery=ExperimentalDriverWire.Encode(new(DriverCommand.Query,1));
         Check(WindowsExperimentalDriverDevice.ValidatePairing(dailyQuery,true)==104&&WindowsExperimentalDriverDevice.ValidatePairing(oldQuery,false)==72,"explicit native ABI selects exact reply sizes");
         Reject(()=>WindowsExperimentalDriverDevice.ValidatePairing(oldQuery,true),"daily transport rejects 1.1 before any IOCTL");
@@ -39,27 +39,27 @@ internal static class DailyRuntimeLinkChecks
         string root=Path.GetFullPath(Path.Combine("tests","AppRoute.Service.Tests",".scratch","daily-runtime-"+Guid.NewGuid()));Directory.CreateDirectory(root);
         try
         {
-            string path=Path.Combine(root,"experiment.db");var store=DailyStore.CreateOffline(path,owner);store.WriteState(store.Read() with{SavedRevision=1,SavedConfiguration=config});
+            string path=Path.Combine(root,"experiment.db");var store=RoutingStore.CreateOffline(path,owner);store.WriteState(store.Read() with{SavedRevision=1,SavedConfiguration=config});
             var lifecycle=new FakeLifecycle();FakeWorker? worker=null;Native? native=null;bool rejectActivation=false;var ordinals=new System.Collections.Concurrent.ConcurrentDictionary<int,uint>();
-            var runtime=new DailyManagedRuntime(lifecycle,(start,observe,_)=>
+            var runtime=new WorkerRoutingRuntime(lifecycle,(start,observe,_)=>
             {
-                native=new Native{RejectActivation=rejectActivation};ExperimentalIpv4Host? host=null;host=new ExperimentalIpv4Host(new DailyHostStart(start.RunId,start.InstanceId,start.SavedRevision,start.Configuration,owner,store,_=>app),()=>native,new RedirectIo(()=>host!.DailyPublication!,ordinals));
+                native=new Native{RejectActivation=rejectActivation};ExperimentalIpv4Host? host=null;host=new ExperimentalIpv4Host(new DailyHostStart(start.RunId,start.InstanceId,start.SavedRevision,start.Configuration,owner,store,_=>app),()=>native,new RedirectIo(()=>host!.RoutePublication!,ordinals));
                 worker=new FakeWorker(start,host,observe);return Task.FromResult<IBrokerWorker>(worker);
             },store.VerifyReady,()=>Check(lifecycle.Unloads==1&&worker!.ConfirmedNormalExit&&native!.Disposed,"independent cleanup boundary follows exact worker exit and device disposal"),()=>new(50,100));
-            var broker=new DailyBroker(owner,store,runtime);
+            var broker=new RoutingBroker(owner,store,runtime);
             byte[] start=Request("start",new ExperimentalStartPayload{ExpectedSavedRevision=1,DurationSeconds=null});
             var accepted=broker.Handle(start,owner);Check(accepted.Success,"protected v3 start accepted with saved revision");
-            Check(DailyStore.Bytes(broker.Handle(start,owner)).SequenceEqual(DailyStore.Bytes(accepted)),"same start request returns original receipt");
+            Check(RoutingStore.Bytes(broker.Handle(start,owner)).SequenceEqual(RoutingStore.Bytes(accepted)),"same start request returns original receipt");
             await broker.Pending.WaitAsync(TimeSpan.FromSeconds(5));var running=store.Read();
             Check(running.State==ExperimentalRunState.Running&&running.NativeRevision==1&&running.ActiveSavedRevision==1&&running.ActivePublicationId!=Guid.Empty,"fake worker links same run saved/native/publication identity");
             Check(lifecycle.Loads==1&&native!.Commands.Count(c=>c==DriverCommand.Stage)==1,"duplicate start does not reload or publish twice");
-            Check(worker!.Host.RelayGateOpen&&worker.Host.DailyPublication!.Token==running.ActivePublicationId,"gate opened after frozen mapping and actual readback");
-            var proof=new DailyRuntimeIdentity(running.RunId!.Value,worker.Host.DailyPublication!.InstanceId,running.ActivePublicationId!.Value,1,1,worker.Host.ListenerEndpoint!.Port);
+            Check(worker!.Host.RelayGateOpen&&worker.Host.RoutePublication!.Token==running.ActivePublicationId,"gate opened after frozen mapping and actual readback");
+            var proof=new DailyRuntimeIdentity(running.RunId!.Value,worker.Host.RoutePublication!.InstanceId,running.ActivePublicationId!.Value,1,1,worker.Host.ListenerEndpoint!.Port);
             Reject(()=>store.VerifyReady(proof with{InstanceId=Guid.NewGuid()}),"journal refuses different worker instance");
             Reject(()=>store.VerifyReady(proof with{PublicationId=Guid.NewGuid()}),"journal refuses unknown publication");
             Reject(()=>store.VerifyReady(proof with{ListenerPort=proof.ListenerPort==65535?1:proof.ListenerPort+1}),"journal refuses different listener than dispatched Stage");
             Reject(()=>QuiescenceRuntimeReader.Read(root,owner,(_,_)=>{},daily:true),"v3 quiescence cannot turn Running into stopped");
-            Check(WindowsExperimentalDriverDevice.ValidatePairing(worker.Host.DailyPublication!.StageBytes,true)==104,"full native Stage is paired at 33192/104");
+            Check(WindowsExperimentalDriverDevice.ValidatePairing(worker.Host.RoutePublication!.StageBytes,true)==104,"full native Stage is paired at 33192/104");
             Check(!broker.Handle(Request("start",new ExperimentalStartPayload{ExpectedSavedRevision=1,DurationSeconds=null}),owner).Success,"concurrent new start refused");
             Check(broker.Handle(Request("save",new DailySavePayload(1,config)),owner).Error?.Code=="run_conflict","save cannot race live runtime");
             var apply=new DailyApplyPayload{RunId=running.RunId!.Value,ExpectedSavedRevision=1,ExpectedActiveSavedRevision=1,ExpectedPublicationId=running.ActivePublicationId!.Value,Configuration=config};
@@ -135,7 +135,7 @@ internal static class DailyRuntimeLinkChecks
             Check(broker.Handle(Request("stop",new ExperimentalStopPayload{RunId=failedRun}),owner).Success&&!broker.Handle(Request("start",new ExperimentalStartPayload{ExpectedSavedRevision=1,DurationSeconds=null}),owner).Success,"duplicate Stop cannot dispatch a second recovery or race a fresh Start");
             cleanupGate.SetResult(true);
             await broker.Pending.WaitAsync(TimeSpan.FromSeconds(5));
-            Check(store.Read() is {State:ExperimentalRunState.Stopped,ReasonCode:"daily_stopped",SavedRevision:1}&&DailyStore.Bytes(store.Read().SavedConfiguration).SequenceEqual(DailyStore.Bytes(config))&&worker!.Disposed&&lifecycle.Recoveries==1,"verified recovery publishes Stopped and retains the saved configuration");
+            Check(store.Read() is {State:ExperimentalRunState.Stopped,ReasonCode:"daily_stopped",SavedRevision:1}&&RoutingStore.Bytes(store.Read().SavedConfiguration).SequenceEqual(RoutingStore.Bytes(config))&&worker!.Disposed&&lifecycle.Recoveries==1,"verified recovery publishes Stopped and retains the saved configuration");
 
             rejectActivation=true;
             lifecycle.Recover=_=>Task.FromResult(true);
@@ -160,13 +160,13 @@ internal static class DailyRuntimeLinkChecks
             await broker.Pending.WaitAsync(TimeSpan.FromSeconds(5));
             Check(lifecycle.Recoveries==3,"failed owned cleanup is never dispatched a second time");
 
-            var initialLifecycle=new FakeLifecycle{UnknownExisting=true};var initialRuntime=new DailyManagedRuntime(initialLifecycle,(_,_,_)=>throw new Exception("must not launch"),_=>{},()=>{});
-            store.WriteState(store.Read() with{State=ExperimentalRunState.Stopped});var initialBroker=new DailyBroker(owner,store,initialRuntime);
+            var initialLifecycle=new FakeLifecycle{UnknownExisting=true};var initialRuntime=new WorkerRoutingRuntime(initialLifecycle,(_,_,_)=>throw new Exception("must not launch"),_=>{},()=>{});
+            store.WriteState(store.Read() with{State=ExperimentalRunState.Stopped});var initialBroker=new RoutingBroker(owner,store,initialRuntime);
             await initialBroker.InitializeAsync();
             Check(store.Read().State==ExperimentalRunState.Unknown&&initialLifecycle.Loads==0,"SCM initialization refuses persisted Stopped when existing native objects cannot be excluded");
             initialLifecycle.UnknownExisting=false;
             store.WriteState(store.Read() with{State=ExperimentalRunState.Stopped});
-            var idleBroker=new DailyBroker(owner,store,new DailyManagedRuntime(initialLifecycle,(_,_,_)=>throw new Exception("must not launch"),_=>{},()=>{}));
+            var idleBroker=new RoutingBroker(owner,store,new WorkerRoutingRuntime(initialLifecycle,(_,_,_)=>throw new Exception("must not launch"),_=>{},()=>{}));
             await idleBroker.InitializeAsync();await idleBroker.ShutdownAsync();
             Check(store.Read().State==ExperimentalRunState.Stopped&&store.Read().SavedRevision==1&&initialLifecycle.Loads==0,"broker-only SCM stop re-proves absence and retains stopped configuration without inventing a run");
         }
@@ -204,7 +204,7 @@ internal static class DailyRuntimeLinkChecks
         await stream.WriteAsync(new[]{marker},stop);
         try{if(await stream.ReadAsync(new byte[1],stop)!=0)throw new InvalidDataException();}catch(IOException e)when(e.InnerException is SocketException{SocketErrorCode:SocketError.ConnectionReset}){}
     }
-    private sealed class RedirectIo(Func<DailyPublication> publication,System.Collections.Concurrent.ConcurrentDictionary<int,uint> ordinals):IRedirectSocketIo
+    private sealed class RedirectIo(Func<RoutePublication> publication,System.Collections.Concurrent.ConcurrentDictionary<int,uint> ordinals):IRedirectSocketIo
     {
         public int Query(Socket socket,int code,byte[] output)
         {
@@ -232,7 +232,7 @@ internal static class DailyRuntimeLinkChecks
         {
             try
             {
-                await host.Ready;var p=host.DailyPublication!;
+                await host.Ready;var p=host.RoutePublication!;
                 observe(new("ready",start.RunId,1,true,false,false,false,null,new(start.InstanceId,p.Token,start.SavedRevision,host.ListenerEndpoint!.Port)));first.TrySetResult();
                 if(start.DurationSeconds is {} seconds)_=Task.Delay(TimeSpan.FromSeconds(seconds)).ContinueWith(_=>host.RequestStop());
                 await host.Completion;

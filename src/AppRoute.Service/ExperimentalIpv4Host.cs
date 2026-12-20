@@ -31,11 +31,11 @@ public sealed class ExperimentalIpv4Host
     private ExperimentalDriverReply? nativeObservation;
     private int nativeStopConfirmed, nativeResourcesReleased;
     private DailyHostStart? daily;
-    private DailyPublications? publications;
+    private RoutePublications? publications;
     private volatile DailyWorkerPublication? dailyPublisher;
-    private DailyPublication? initialDailyPublication;
+    private RoutePublication? initialDailyPublication;
     private readonly DailyHostPublicationQueue dailyCommands = new();
-    internal DailyPublication? DailyPublication => dailyPublisher?.Current?.Publication ?? initialDailyPublication;
+    internal RoutePublication? RoutePublication => dailyPublisher?.Current?.Publication ?? initialDailyPublication;
     internal DailyRelayCapture? Capture => daily?.Capture;
     internal DailyPublishedOriginal? DailyCurrent => dailyPublisher?.Current;
     internal bool DailyPublicationPending => dailyCommands.Busy || dailyPublisher?.Quarantined == true;
@@ -209,7 +209,7 @@ public sealed class ExperimentalIpv4Host
                     CheckRunning();
                     CheckOwnedListener(identity);
                 });
-                DailyPublication journalCandidate = dailyCandidate;
+                RoutePublication journalCandidate = dailyCandidate;
                 dailyControl = new(acquired!, (request, bytes) =>
                 {
                     if (request.Command is DriverCommand.Stage or DriverCommand.Activate)
@@ -228,7 +228,7 @@ public sealed class ExperimentalIpv4Host
                 if (Volatile.Read(ref stopping) != 0)
                     publisher.RequestStop();
                 var command = new DailyPublishCommand(DailyPublishCommand.CurrentSchema, Guid.NewGuid(), DailyPrepareRequest.From(dailyCandidate));
-                var result = ControlStep(() => publisher.Publish(DailyStore.Bytes(command)).GetAwaiter().GetResult());
+                var result = ControlStep(() => publisher.Publish(RoutingStore.Bytes(command)).GetAwaiter().GetResult());
                 if (result.Outcome != "NativeReadback" || publisher.Current is null)
                     throw new IOException("Initial original-worker publication did not read back.");
                 start.Recent?.Attach(start.RunId, start.InstanceId);
@@ -351,7 +351,7 @@ public sealed class ExperimentalIpv4Host
             {
                 try
                 {
-                    if (!ControlOutcomeUncertain && DailyPublication is { } p)
+                    if (!ControlOutcomeUncertain && RoutePublication is { } p)
                     {
                         Record(ControlStep(() => dailyControl.StopConfirmed(p.NativeRevision, p.Token)));
                         Volatile.Write(ref nativeStopConfirmed, 1);
@@ -442,7 +442,7 @@ public sealed class ExperimentalIpv4Host
         {
             if (daily is { } start)
             {
-                await new DailyTcpRelay(publications!, start.RunId, start.InstanceId, redirectIo, socket =>
+                await new RoutingTcpRelay(publications!, start.RunId, start.InstanceId, redirectIo, socket =>
                 {
                     lock (owned)
                         owned.Add(socket);
@@ -489,7 +489,7 @@ internal sealed record DailyHostStart(
     long SavedRevision,
     DailyConfiguration Configuration,
     string Owner,
-    DailyStore Store,
+    RoutingStore Store,
     Func<string, DriverApplicationId> Resolve,
-    DailyRecentConnections? Recent = null,
+    RecentConnections? Recent = null,
     DailyRelayCapture? Capture = null);

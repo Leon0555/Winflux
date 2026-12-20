@@ -27,12 +27,12 @@ internal static class DailyWorkerPublicationChecks
                 using var input=new MemoryStream();using var output=new MemoryStream();await BrokerPrivateFrames.WriteAsync(input,f.Command);input.Position=0;
                 await DailyPublicationFrames.HandleOnceAsync(input,output,f.Publisher.Publish);output.Position=0;var framed=await BrokerPrivateFrames.ReadAsync<DailyPublishReply>(output);
                 Check(framed==result&&output.Length<=DailyWorkerPublication.MaximumReplyBytes+4,"existing private framing returns bounded correlated replay");
-                string json=Encoding.UTF8.GetString(DailyStore.Bytes(result));Check(!json.Contains("192.0.2.5",StringComparison.Ordinal)&&!json.Contains("Apps",StringComparison.Ordinal),"reply contains fixed outcome/identities/hash, no proxy address or executable path");
+                string json=Encoding.UTF8.GetString(RoutingStore.Bytes(result));Check(!json.Contains("192.0.2.5",StringComparison.Ordinal)&&!json.Contains("Apps",StringComparison.Ordinal),"reply contains fixed outcome/identities/hash, no proxy address or executable path");
                 Reject(()=>DailyWorkerPublication.ValidateReply(result with{RequestId=Guid.NewGuid()},f.Command),"wrong request response refused");
                 Reject(()=>DailyWorkerPublication.ValidateReply(result with{OperationId=Guid.NewGuid()},f.Command),"wrong operation response refused");
                 Reject(()=>DailyWorkerPublication.ValidateReply(result with{StageTemplateSha256=new string('0',64)},f.Command),"wrong template hash response refused");
                 Reject(()=>DailyWorkerPublication.ValidateReply(result with{Outcome="arbitrary"},f.Command),"unrecognized private outcome refused");
-                Reject(()=>f.Publisher.Publish(DailyStore.Bytes(f.Command with{Candidate=f.Command.Candidate with{SavedRevision=3}})),"same request ID with changed content cannot redispatch");
+                Reject(()=>f.Publisher.Publish(RoutingStore.Bytes(f.Command with{Candidate=f.Command.Candidate with{SavedRevision=3}})),"same request ID with changed content cannot redispatch");
             }
             foreach(uint mask in new[]{7u,15u})
             using(var f=new Fixture(Path.Combine(root,"pair-"+mask)))
@@ -83,7 +83,7 @@ internal static class DailyWorkerPublicationChecks
                 var pending=await BrokerPrivateFrames.ReadAsync<DailyPublishReply>(output);
                 Check(pending.Outcome=="Pending"&&owner is{IsCompleted:false}&&f.Native.Disposals==0,"reply observation deadline retains original pending Stage/session");
                 var same=f.Publisher.Publish(f.Body);Check(!same.IsCompleted&&ReferenceEquals(same,f.Publisher.Publish(f.Body)),"duplicate while pending observes same original task");
-                Reject(()=>f.Publisher.Publish(DailyStore.Bytes(f.Command with{RequestId=Guid.NewGuid()})),"second in-flight command cannot overlap original native operation");
+                Reject(()=>f.Publisher.Publish(RoutingStore.Bytes(f.Command with{RequestId=Guid.NewGuid()})),"second in-flight command cannot overlap original native operation");
                 f.Publisher.RequestStop();Check(!owner!.IsCompleted&&f.Route(f.Initial)==1080,"Stop is latched independently while original native call/map remains retained");
                 gate.Set();var final=await owner.WaitAsync(TimeSpan.FromSeconds(3));
                 Check(final.Outcome=="StopPending"&&!f.Native.Commands.Contains(DriverCommand.Activate)&&!f.Native.Commands.Contains(DriverCommand.Stop)&&f.Publisher.Quarantined,"post-Stage Stop vetoes Activate and preserves unresolved staged boundary without speculative Stop");
@@ -109,7 +109,7 @@ internal static class DailyWorkerPublicationChecks
                 Check(f.Route(f.Initial)==1080&&f.Route(f.Candidate)==1081,"unknown commit retains old and armed candidate maps without assigning public active");
                 var observed=f.Session.Reconcile();Check(observed.Kind==DriverReconciliationKind.RequestedStateObserved&&f.Publisher.Quarantined,"readback after lost reply is observation only, never unquarantines publication");
                 Check((await f.Publisher.Publish(f.Body))==result&&f.Native.Commands.Count==calls+1,"unknown replay does not retry Stage/Activate");
-                Check((await f.Publisher.Publish(DailyStore.Bytes(f.Command with{RequestId=Guid.NewGuid()}))).Outcome=="Unknown"&&f.Native.Commands.Count==calls+1,"new request cannot escape original uncertainty");
+                Check((await f.Publisher.Publish(RoutingStore.Bytes(f.Command with{RequestId=Guid.NewGuid()}))).Outcome=="Unknown"&&f.Native.Commands.Count==calls+1,"new request cannot escape original uncertainty");
             }
             using(var f=new Fixture(Path.Combine(root,"write-loss")))
             {
@@ -120,8 +120,8 @@ internal static class DailyWorkerPublicationChecks
             }
             using(var f=new Fixture(Path.Combine(root,"capacity")))
             {
-                for(int i=0;i<DailyWorkerPublication.Capacity;i++)await f.Publisher.Publish(DailyStore.Bytes(f.Command with{RequestId=Guid.NewGuid(),Candidate=f.Command.Candidate with{OperationId=Guid.NewGuid()}}));
-                Reject(()=>f.Publisher.Publish(DailyStore.Bytes(f.Command with{RequestId=Guid.NewGuid()})),"private reply ledger is bounded and does not evict original requests");
+                for(int i=0;i<DailyWorkerPublication.Capacity;i++)await f.Publisher.Publish(RoutingStore.Bytes(f.Command with{RequestId=Guid.NewGuid(),Candidate=f.Command.Candidate with{OperationId=Guid.NewGuid()}}));
+                Reject(()=>f.Publisher.Publish(RoutingStore.Bytes(f.Command with{RequestId=Guid.NewGuid()})),"private reply ledger is bounded and does not evict original requests");
                 Check(f.Native.Commands.Count==0,"invalid prepared commands never touch native control");
             }
         }
@@ -130,21 +130,21 @@ internal static class DailyWorkerPublicationChecks
     }
     private sealed class Fixture:IDisposable
     {
-        internal readonly DailyStore Store;internal readonly DailyPublications Maps;internal readonly DailyPublication Initial,Candidate;internal readonly Native Native;internal readonly DailyDriverSession Session;internal readonly DailyWorkerPublication Publisher;internal readonly DailyPublishCommand Command;internal byte[] Body=>DailyStore.Bytes(Command);internal int Pauses;
+        internal readonly RoutingStore Store;internal readonly RoutePublications Maps;internal readonly RoutePublication Initial,Candidate;internal readonly Native Native;internal readonly DailyDriverSession Session;internal readonly DailyWorkerPublication Publisher;internal readonly DailyPublishCommand Command;internal byte[] Body=>RoutingStore.Bytes(Command);internal int Pauses;
         internal Fixture(string folder)
         {
             Directory.CreateDirectory(folder);const string owner="S-1-5-21-101-202-303-1001";var identity=new SecurityIdentifier(owner);byte[] sid=new byte[identity.BinaryLength];identity.GetBinaryForm(sid,0);var app=DriverApplicationId.FromNativeBlob(Encoding.Unicode.GetBytes(@"\device\harddiskvolume3\fixture.exe"+'\0'));var binding=new DriverRelayBinding(77,88,12345,0);
             var upstream=new DailyUpstream{Id=Guid.NewGuid(),Name="A",Kind=ExperimentalProxyKind.HttpConnect,Ipv4="192.0.2.5",Port=1080};
             var config=new DailyConfiguration{SchemaVersion=3,Upstreams=[upstream],Rules=[new(){Id=Guid.NewGuid(),Executable=@"C:\Apps\a.exe",Enabled=true,Action=ExperimentalAction.Proxy,UpstreamId=upstream.Id}],Acknowledge=new(){UnmatchedDirect=true,LoopbackExempt=true,MatchedNonTcpBlocked=true,ProxyIpv6Blocked=true,PrivateBypassNotImplemented=true}};
-            Guid run=Guid.NewGuid(),instance=Guid.NewGuid();Store=DailyStore.CreateOffline(Path.Combine(folder,"experiment.db"),owner);Store.WriteState(Store.Read() with{State=ExperimentalRunState.Starting,RunId=run,SavedRevision=1,SavedConfiguration=config});Maps=new(run,instance);Initial=Maps.Prepare(config,sid,binding,1,1,_=>app);Store.PrepareStart(Initial);
+            Guid run=Guid.NewGuid(),instance=Guid.NewGuid();Store=RoutingStore.CreateOffline(Path.Combine(folder,"experiment.db"),owner);Store.WriteState(Store.Read() with{State=ExperimentalRunState.Starting,RunId=run,SavedRevision=1,SavedConfiguration=config});Maps=new(run,instance);Initial=Maps.Prepare(config,sid,binding,1,1,_=>app);Store.PrepareStart(Initial);
             var stage=new DriverRequest(DriverCommand.Stage,1,0,1,Initial.Policy,Initial.Token);Store.Journal(Initial.Token,stage,DailyDriverWire.Encode(stage));var activate=new DriverRequest(DriverCommand.Activate,2,0,1);Store.Journal(Initial.Token,activate,DailyDriverWire.Encode(activate));Maps.Published(Initial);
             var before=Store.Read() with{State=ExperimentalRunState.Running,ActiveConfiguration=config,ActiveSavedRevision=1,ActivePublicationId=Initial.Token,NativeRevision=1};Store.WriteState(before);
             var draft=config with{Upstreams=[upstream with{Port=1081}]};Candidate=new(run,instance,Guid.NewGuid(),2,2,draft,sid,binding,_=>app);Guid operation=Guid.NewGuid(),id=Guid.NewGuid();
-            Store.Commit(id,"worker-publication-fixture",new(){Version=new(3,0),RequestId=id,Success=true,Payload=JsonSerializer.SerializeToElement(new{},DailyStore.Json)},before with{State=ExperimentalRunState.Unknown,SavedRevision=2,SavedConfiguration=draft,ActiveConfiguration=null,ActiveSavedRevision=null,ActivePublicationId=null,NativeRevision=null,ApplyPhase=DailyApplyPhase.Applying,ApplyOperationId=operation},Candidate,before);
+            Store.Commit(id,"worker-publication-fixture",new(){Version=new(3,0),RequestId=id,Success=true,Payload=JsonSerializer.SerializeToElement(new{},RoutingStore.Json)},before with{State=ExperimentalRunState.Unknown,SavedRevision=2,SavedConfiguration=draft,ActiveConfiguration=null,ActiveSavedRevision=null,ActivePublicationId=null,NativeRevision=null,ApplyPhase=DailyApplyPhase.Applying,ApplyOperationId=operation},Candidate,before);
             Native=new(Initial.Token);Guid selected=Guid.Empty;Session=new(Native,(request,bytes)=>{if(request.Command is DriverCommand.Stage or DriverCommand.Activate)Store.Journal(selected,request,bytes);});
             Publisher=new(new(Maps,Store,sid,binding,_=>app,()=>{}),Maps,Session,()=>{},p=>selected=p.Token,()=>Pauses++);Command=new(DailyPublishCommand.CurrentSchema,Guid.NewGuid(),DailyPrepareRequest.From(Candidate,operation,Initial.Token));
         }
-        internal int Route(DailyPublication p)=>Maps.Resolve(p.RunId,p.InstanceId,new(p.Token,p.NativeRevision,0,new(1,999,new(System.Net.IPAddress.Parse("203.0.113.7"),443)))).Upstream.Port;
+        internal int Route(RoutePublication p)=>Maps.Resolve(p.RunId,p.InstanceId,new(p.Token,p.NativeRevision,0,new(1,999,new(System.Net.IPAddress.Parse("203.0.113.7"),443)))).Upstream.Port;
         public void Dispose(){Native.StageGate?.Set();Native.ActivateGate?.Set();Session.Dispose();}
     }
     private sealed class Native(Guid original):IExperimentalDriverTransport

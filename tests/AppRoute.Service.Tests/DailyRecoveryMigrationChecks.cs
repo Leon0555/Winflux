@@ -12,7 +12,7 @@ internal static class DailyRecoveryMigrationChecks
         const string owner="S-1-5-21-101-202-303-1001";
         var old=new ExperimentalConfiguration{SchemaVersion=2,Proxy=new(){Kind=ExperimentalProxyKind.HttpConnect,Ipv4="192.0.2.4",Port=7890},Rules=[new(){Executable=@"C:\Apps\a.exe",Action=ExperimentalAction.Proxy},new(){Executable=@"C:\Apps\b.exe",Action=ExperimentalAction.Direct}],Acknowledge=new(){UnmatchedDirect=true,LoopbackExempt=true,MatchedNonTcpBlocked=true,ProxyIpv6Blocked=true,PrivateBypassNotImplemented=true}};
         string scratch=Path.GetFullPath(Path.Combine("tests","AppRoute.Service.Tests",".scratch"));string root=Path.Combine(scratch,"daily-recovery-"+Guid.NewGuid());Directory.CreateDirectory(root);
-        string MakeLegacy(string name){string folder=Path.Combine(root,name);Directory.CreateDirectory(folder);string file=Path.Combine(folder,"experiment.db");var legacy=new ExperimentalBrokerStore(file);legacy.BindOwner(owner);legacy.SaveState(new(){State=ExperimentalRunState.Stopped,SavedRevision=7,SavedConfiguration=old});return file;}
+        string MakeLegacy(string name){string folder=Path.Combine(root,name);Directory.CreateDirectory(folder);string file=Path.Combine(folder,"experiment.db");var legacy=new BrokerStoreV2(file);legacy.BindOwner(owner);legacy.SaveState(new(){State=ExperimentalRunState.Stopped,SavedRevision=7,SavedConfiguration=old});return file;}
         try
         {
             bool Compatible(uint firstShare,uint secondShare)=>(firstShare&4)!=0&&(secondShare&4)!=0;
@@ -34,10 +34,10 @@ internal static class DailyRecoveryMigrationChecks
             Check(document.RootElement.EnumerateObject().Count()==9&&receipt.Schema==DailyMigrationCli.Schema&&receipt.RequestId==id&&receipt.OwnerSid==owner&&receipt.InstallRoot==BrokerInstallation.ExpectedRoot&&receipt.SavedRevision==7,"bounded PascalCase migration receipt has exact nine fields and request/owner/revision binding");
             Check(File.ReadAllBytes(backup).SequenceEqual(original)&&receipt.SourceDatabaseSha256==DailyMigration.FileHash(backup)&&receipt.DatabaseSha256==DailyMigration.FileHash(path),"receipt hashes bind exact old backup and closed new database");
             Check(environment.SawV2&&environment.SawV3&&environment.StartRefusedWhileHeld&&!environment.Held&&environment.WorkerMutexAbsent,"migration holds separate lease while independently requiring absent worker mutex and mixed SCM/data proof");
-            var migrated=new DailyStore(path,owner).Read();var converted=migrated.SavedConfiguration!;
+            var migrated=new RoutingStore(path,owner).Read();var converted=migrated.SavedConfiguration!;
             Check(converted.Upstreams[0].Kind==old.Proxy.Kind&&converted.Upstreams[0].Ipv4==old.Proxy.Ipv4&&converted.Upstreams[0].Port==old.Proxy.Port&&converted.Rules.Select(r=>r.Action).SequenceEqual(old.Rules.Select(r=>r.Action))&&converted.Rules[0].UpstreamId==converted.Upstreams[0].Id&&converted.Rules[1].UpstreamId is null,"real local SQLite conversion preserves saved endpoint/actions/order/stable references");
             Guid repeatId=Guid.NewGuid();var repeat=Run(environment,repeatId);
-            Check(repeat.Exit==0&&JsonSerializer.Deserialize<DailyMigrationReceipt>(repeat.Output,ExperimentalQuiescence.Json) is{} again&&again.RequestId==repeatId&&again.DatabaseSha256==receipt.DatabaseSha256&&DailyStore.Bytes(new DailyStore(path,owner).Read()).SequenceEqual(DailyStore.Bytes(migrated)),"completed rerun verifies original backup and candidate identity without changing database or IDs");
+            Check(repeat.Exit==0&&JsonSerializer.Deserialize<DailyMigrationReceipt>(repeat.Output,ExperimentalQuiescence.Json) is{} again&&again.RequestId==repeatId&&again.DatabaseSha256==receipt.DatabaseSha256&&RoutingStore.Bytes(new RoutingStore(path,owner).Read()).SequenceEqual(RoutingStore.Bytes(migrated)),"completed rerun verifies original backup and candidate identity without changing database or IDs");
             environment.Manifest=new string('C',64);var changedManifest=Run(environment);Check(changedManifest.Exit==1&&changedManifest.Output=="","completed rerun refuses different candidate manifest identity");environment.Manifest=new string('B',64);
             byte[] backupBytes=File.ReadAllBytes(backup);File.WriteAllText(backup,"different backup");var badBackup=Run(environment);Check(badBackup.Exit==1&&badBackup.Output=="","completed rerun refuses mismatched backup without success receipt");File.WriteAllBytes(backup,backupBytes);
 
@@ -50,12 +50,12 @@ internal static class DailyRecoveryMigrationChecks
             Reject(()=>DailyMigration.Migrate(atomic,atomicBackup,owner,()=>{},(_,_)=>{},environment.Identity,()=>throw new IOException("fake failure before commit")),"failure inside write transaction rolls back entire schema/identity transition");
             Check(File.ReadAllBytes(atomic).SequenceEqual(atomicBefore)&&File.ReadAllBytes(atomicBackup).SequenceEqual(atomicBefore)&&DailyMigration.ReadLegacy(atomic,owner).SavedRevision==7,"failed transaction keeps original database bytes and exact recoverable backup");
             DailyMigration.Migrate(atomic,atomicBackup,owner,()=>{},(_,_)=>{},environment.Identity);
-            Check(DailyStore.Bytes(new DailyStore(atomic,owner).Read().SavedConfiguration).SequenceEqual(DailyStore.Bytes(converted)),"retrying identical restored source produces same deterministic IDs");
+            Check(RoutingStore.Bytes(new RoutingStore(atomic,owner).Read().SavedConfiguration).SequenceEqual(RoutingStore.Bytes(converted)),"retrying identical restored source produces same deterministic IDs");
             string guarded=MakeLegacy("backup-guard"),guardBackup=Path.Combine(root,"guard.backup");
             DailyMigration.Migrate(guarded,guardBackup,owner,()=>{},(_,_)=>{},environment.Identity,()=>Reject(()=>File.WriteAllText(guardBackup,"overwrite"),"original backup stays nonwritable while schema transaction is in flight"));
             Check(DailyMigrationCli.ReadMajor(guarded)==3&&DailyMigrationCli.ReadMajor(guardBackup)==2,"guarded original backup remains readable schema2 after commit");
             string changed=MakeLegacy("changed-source"),changedBackup=Path.Combine(root,"changed.backup");int proofs=0;
-            Reject(()=>DailyMigration.Migrate(changed,changedBackup,owner,()=>{if(++proofs==2){var writer=new ExperimentalBrokerStore(changed);writer.SaveState(writer.Read() with{SavedRevision=8});}},(_,_)=>{},environment.Identity),"source hash change after backup refuses before schema transaction mutation");
+            Reject(()=>DailyMigration.Migrate(changed,changedBackup,owner,()=>{if(++proofs==2){var writer=new BrokerStoreV2(changed);writer.SaveState(writer.Read() with{SavedRevision=8});}},(_,_)=>{},environment.Identity),"source hash change after backup refuses before schema transaction mutation");
             Check(DailyMigrationCli.ReadMajor(changed)==2&&DailyMigration.ReadLegacy(changed,owner).SavedRevision==8&&DailyMigration.ReadLegacy(changedBackup,owner).SavedRevision==7,"concurrent source edit is not overwritten and original backup remains recoverable");
             string post=MakeLegacy("post-commit");var postEnv=new EnvironmentFake(post,owner){FailAfterCommit=true};string postBackup=Path.Combine(root,"post.backup");var unknown=Run(postEnv,backupPath:postBackup);
             Check(unknown.Exit==1&&unknown.Output==""&&DailyMigrationCli.ReadMajor(post)==3&&DailyMigrationCli.ReadMajor(postBackup)==2,"post-commit proof failure yields unknown/no receipt while original backup remains recoverable");
@@ -67,12 +67,12 @@ internal static class DailyRecoveryMigrationChecks
             var configuration=converted;
             async Task RecoveryCase(string name,bool cleanupResult,bool loadFails=false,bool launchAttempt=false,bool throwCleanup=false,bool slowLoad=false)
             {
-                string folder=Path.Combine(root,"recover-"+name);Directory.CreateDirectory(folder);var store=DailyStore.CreateOffline(Path.Combine(folder,"experiment.db"),owner);store.WriteState(store.Read() with{SavedRevision=7,SavedConfiguration=configuration});
+                string folder=Path.Combine(root,"recover-"+name);Directory.CreateDirectory(folder);var store=RoutingStore.CreateOffline(Path.Combine(folder,"experiment.db"),owner);store.WriteState(store.Read() with{SavedRevision=7,SavedConfiguration=configuration});
                 var life=new RecoveryLifecycle{Result=cleanupResult,LoadFails=loadFails,ThrowCleanup=throwCleanup};if(slowLoad)life.LoadGate=new(TaskCreationOptions.RunContinuationsAsynchronously);
                 bool launchCalled=false;
-                var runtime=new DailyManagedRuntime(life,(_,_,_)=>{launchCalled=true;throw new IOException("launch outcome unproven");},_=>{},()=>{},()=>launchAttempt?new(55,66):throw new IOException("known before-launch preparation failure"));
-                var broker=new DailyBroker(owner,store,runtime);
-                byte[] Request(string operation,object payload)=>DailyStore.Bytes(new ExperimentalRequest{Version=new(3,0),RequestId=Guid.NewGuid(),Operation=operation,Payload=JsonSerializer.SerializeToElement(payload,DailyStore.Json)});
+                var runtime=new WorkerRoutingRuntime(life,(_,_,_)=>{launchCalled=true;throw new IOException("launch outcome unproven");},_=>{},()=>{},()=>launchAttempt?new(55,66):throw new IOException("known before-launch preparation failure"));
+                var broker=new RoutingBroker(owner,store,runtime);
+                byte[] Request(string operation,object payload)=>RoutingStore.Bytes(new ExperimentalRequest{Version=new(3,0),RequestId=Guid.NewGuid(),Operation=operation,Payload=JsonSerializer.SerializeToElement(payload,RoutingStore.Json)});
                 Check(broker.Handle(Request("start",new ExperimentalStartPayload{ExpectedSavedRevision=7,DurationSeconds=null}),owner).Success,name+": accepted start persists before original load");
                 Task originalStartup=broker.Pending;
                 await life.LoadEntered.Task.WaitAsync(TimeSpan.FromSeconds(4));

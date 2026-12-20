@@ -7,7 +7,7 @@ namespace AppRoute.Service;
 
 internal static class DailyMigration
 {
-    internal static DailyStore MigrateProtected(BrokerInstallation installation, string backup)
+    internal static RoutingStore MigrateProtected(BrokerInstallation installation, string backup)
     {
         var environment = new WindowsDailyMigrationEnvironment();
         var current = environment.VerifyInstallation();
@@ -19,7 +19,7 @@ internal static class DailyMigration
         DailyMigrationCli.Execute(Guid.NewGuid(), backup, environment);
         return new(Path.Combine(installation.DataDirectory, "experiment.db"), installation.OwnerSid);
     }
-    internal static DailyStore Migrate(
+    internal static RoutingStore Migrate(
         string path,
         string backup,
         string owner,
@@ -41,7 +41,7 @@ internal static class DailyMigration
             cmd.CommandText = "SELECT protocol_major FROM experimental_format WHERE id=1";
             if (cmd.ExecuteScalar() is long major && major == 3)
             {
-                var daily = new DailyStore(path, owner);
+                var daily = new RoutingStore(path, owner);
                 cmd.CommandText = "SELECT source_sha256 FROM daily_migration WHERE id=1";
                 string hash = cmd.ExecuteScalar() as string ?? throw new InvalidDataException();
                 verifyPath(backup, false);
@@ -51,21 +51,21 @@ internal static class DailyMigration
                 {
                     verifyOffline();
                     cmd.CommandText = "SELECT body FROM daily_migration_identity WHERE id=1";
-                    var recorded = DailyStore.Parse<DailyMigrationIdentity>((byte[])(cmd.ExecuteScalar() ?? throw new InvalidDataException("Missing protected migration identity.")));
+                    var recorded = RoutingStore.Parse<DailyMigrationIdentity>((byte[])(cmd.ExecuteScalar() ?? throw new InvalidDataException("Missing protected migration identity.")));
                     if (recorded != identity)
                         throw new InvalidDataException("Completed migration installation/manifest mismatch.");
                     var original = ReadLegacy(backup, owner);
                     var saved = daily.Read();
                     if (saved.State != ExperimentalRunState.Stopped ||
                         saved.SavedRevision != original.SavedRevision ||
-                        !DailyStore.Bytes(saved.SavedConfiguration).SequenceEqual(DailyStore.Bytes(ConvertConfiguration(original, owner, hash))))
+                        !RoutingStore.Bytes(saved.SavedConfiguration).SequenceEqual(RoutingStore.Bytes(ConvertConfiguration(original, owner, hash))))
                         throw new InvalidDataException("Completed migration saved configuration changed.");
                 }
                 return daily;
             }
         }
         verifyOffline();
-        ExperimentalBrokerStore.VerifyCurrentFormatReadOnly(path);
+        BrokerStoreV2.VerifyCurrentFormatReadOnly(path);
         var state = ReadLegacy(path, owner);
         if (state.State is not (ExperimentalRunState.Idle or ExperimentalRunState.Stopped))
             throw new InvalidDataException("Only independently stopped v2 data may migrate.");
@@ -104,7 +104,7 @@ internal static class DailyMigration
             ApplyPhase = DailyApplyPhase.None,
             ReasonCode = "daily_migrated_offline"
         };
-        DailyStore.ValidateState(next);
+        RoutingStore.ValidateState(next);
         verifyOffline();
         verifyPath(path, false);
         if (FileHash(path) != hashBefore)
@@ -128,9 +128,9 @@ internal static class DailyMigration
             if (FileHash(path, true) != hashBefore || FileHash(backup) != hashBefore)
                 throw new InvalidDataException("Original file or backup changed before transaction mutation.");
             cmd.CommandText = "SELECT state FROM experiment WHERE id=1";
-            if (cmd.ExecuteScalar() as string != System.Text.Json.JsonSerializer.Serialize(state, ExperimentalBrokerStore.Json))
+            if (cmd.ExecuteScalar() as string != System.Text.Json.JsonSerializer.Serialize(state, BrokerStoreV2.Json))
                 throw new InvalidDataException("Source state changed.");
-            DailyStore.CreateTables(db, tx, next);
+            RoutingStore.CreateTables(db, tx, next);
             cmd.CommandText = "INSERT INTO daily_migration VALUES(1,$hash);UPDATE experimental_format SET protocol_major=3,protocol_minor=0,configuration_schema=3 WHERE id=1;DROP TABLE experiment;DROP TABLE mutations";
             cmd.Parameters.AddWithValue("$hash", hashBefore);
             cmd.ExecuteNonQuery();
@@ -138,7 +138,7 @@ internal static class DailyMigration
             {
                 cmd.CommandText = "CREATE TABLE daily_migration_identity(id INTEGER PRIMARY KEY CHECK(id=1),body BLOB NOT NULL);INSERT INTO daily_migration_identity VALUES(1,$identity)";
                 cmd.Parameters.Clear();
-                cmd.Parameters.AddWithValue("$identity", DailyStore.Bytes(identity));
+                cmd.Parameters.AddWithValue("$identity", RoutingStore.Bytes(identity));
                 cmd.ExecuteNonQuery();
             }
             beforeCommit?.Invoke();
@@ -149,7 +149,7 @@ internal static class DailyMigration
     internal static ExperimentalState ReadLegacy(string path, string owner)
     {
         using var guard = DailyMigrationCli.GuardClosed(path);
-        ExperimentalBrokerStore.VerifyCurrentFormatReadOnly(path);
+        BrokerStoreV2.VerifyCurrentFormatReadOnly(path);
         using var db = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = path, Mode = SqliteOpenMode.ReadOnly, Pooling = false }.ToString());
         db.Open();
         using var cmd = db.CreateCommand();

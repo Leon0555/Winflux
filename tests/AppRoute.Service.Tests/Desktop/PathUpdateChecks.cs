@@ -72,16 +72,16 @@ internal static class PathUpdateChecks
 
         string file=Path.Combine(scratch,"path-check-"+Guid.NewGuid()+".db");
         try{
-            var store=DailyStore.CreateOffline(file,owner);
+            var store=RoutingStore.CreateOffline(file,owner);
             var lifecycle=new DailyApplyIntegrationChecks.Lifecycle();
             DailyApplyIntegrationChecks.Worker? worker=null;
-            var runtime=new DailyManagedRuntime(lifecycle,(start,observe,_)=>{
+            var runtime=new WorkerRoutingRuntime(lifecycle,(start,observe,_)=>{
                 worker=new(start,store,observe,null,false,15u);
                 return Task.FromResult<IBrokerWorker>(worker);
             },store.VerifyReady,()=>{
                 if(worker?.ConfirmedNormalExit!=true||!worker.Native.Disposed||worker.Host.OpenSocketCount!=0)throw new InvalidDataException();
             },()=>new(50,100),store.VerifyTerminal,publications:new(store,owner,DailyApplyIntegrationChecks.Resolve));
-            var broker=new DailyBroker(owner,store,runtime);
+            var broker=new RoutingBroker(owner,store,runtime);
             try{
                 var transport=new EditorChecks.Transport(broker);
                 var client=new RoutingClient(transport);

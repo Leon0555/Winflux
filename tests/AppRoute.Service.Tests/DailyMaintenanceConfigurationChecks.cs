@@ -31,7 +31,7 @@ internal static class DailyMaintenanceConfigurationChecks
             env.Store.WriteState(env.Saved with{State=ExperimentalRunState.Unknown,ReasonCode="daily_stop_unverified"});var unknown=Run();Check(unknown.Code==1&&unknown.Output=="","unknown product stop cannot become maintenance success");env.Store.WriteState(env.Saved);
             env.ChangeIdentity=true;env.InstallReads=0;var changed=Run();Check(changed.Code==1&&changed.Output=="","changed installed identity at final verification yields no receipt");env.ChangeIdentity=false;env.InstallReads=0;
             env.DriftDisabled=true;env.DisabledReads=0;var drift=Run();Check(drift.Code==1&&drift.Output=="","final independent Disabled/database proof must still match the exact readback");env.DriftDisabled=false;
-            using(var held=DailyStartupAdmission.Open(env.GateRoot,(_,_)=>{},true)){var locked=Run();Check(locked.Code==1&&locked.Output=="","parent-held registration lock refuses child readback instead of bypassing or waiting");}
+            using(var held=StartupAdmission.Open(env.GateRoot,(_,_)=>{},true)){var locked=Run();Check(locked.Code==1&&locked.Output=="","parent-held registration lock refuses child readback instead of bypassing or waiting");}
             foreach(var phase in Enum.GetValues<DailyMaintenanceReadbackPhase>())
             {
                 env.FailPhase=phase;env.InstallReads=0;byte[] database=File.ReadAllBytes(env.Database);using var output=new StringWriter();using var error=new StringWriter();
@@ -49,20 +49,20 @@ internal static class DailyMaintenanceConfigurationChecks
     private sealed record StateDocument(string Schema,string State,string OperationId,string Machine,string OwnerSid,string ManifestSha256,string InstallMarkerSha256,string RecordedUtc);
     private sealed class EnvironmentFake:IDailyMaintenanceConfigurationEnvironment
     {
-        internal readonly Guid Operation=Guid.NewGuid(),Run=Guid.NewGuid();internal readonly string GateRoot,Database,StatePath;internal readonly DailyStore Store;internal readonly DailyRoutingState Saved;
+        internal readonly Guid Operation=Guid.NewGuid(),Run=Guid.NewGuid();internal readonly string GateRoot,Database,StatePath;internal readonly RoutingStore Store;internal readonly DailyRoutingState Saved;
         internal readonly DailyMigrationIdentity Identity=new(Owner,BrokerInstallation.ExpectedRoot,new string('B',64),new string('A',64));
-        internal bool Disabled=true,ChangeIdentity,DriftDisabled;internal int Entries,HeldChecks,InstallReads,DisabledReads;internal DailyMaintenanceReadbackPhase? FailPhase;private DailyStartupAdmission? admission;
+        internal bool Disabled=true,ChangeIdentity,DriftDisabled;internal int Entries,HeldChecks,InstallReads,DisabledReads;internal DailyMaintenanceReadbackPhase? FailPhase;private StartupAdmission? admission;
         internal EnvironmentFake(string root)
         {
             GateRoot=Path.Combine(root,"gate");Directory.CreateDirectory(GateRoot);File.WriteAllBytes(Path.Combine(GateRoot,"registration.lock"),[]);StatePath=Path.Combine(GateRoot,"maintenance.json");Write(State());
-            string runtime=Path.Combine(root,"runtime");Directory.CreateDirectory(runtime);Database=Path.Combine(runtime,"experiment.db");Store=DailyStore.CreateOffline(Database,Owner);Guid proxy=Guid.NewGuid();
+            string runtime=Path.Combine(root,"runtime");Directory.CreateDirectory(runtime);Database=Path.Combine(runtime,"experiment.db");Store=RoutingStore.CreateOffline(Database,Owner);Guid proxy=Guid.NewGuid();
             var config=new DailyConfiguration{SchemaVersion=3,Upstreams=[new(){Id=proxy,Name="A",Kind=ExperimentalProxyKind.HttpConnect,Ipv4="192.0.2.5",Port=1080}],Rules=[new(){Id=Guid.NewGuid(),Executable=@"C:\Apps\a.exe",Enabled=true,Action=ExperimentalAction.Proxy,UpstreamId=proxy}],Acknowledge=new(){UnmatchedDirect=true,LoopbackExempt=true,MatchedNonTcpBlocked=true,ProxyIpv6Blocked=true,PrivateBypassNotImplemented=true}};
             Saved=Store.Read() with{RunId=Run,State=ExperimentalRunState.Stopped,SavedRevision=7,SavedConfiguration=config,ReasonCode="daily_stopped"};Store.WriteState(Saved);
         }
         internal StateDocument State()=>new("Winflux.Daily.V3MaintenanceAdmission.v1","Maintenance",Operation.ToString("N"),"<V3-TEST-HOST>",Owner,Identity.ManifestSha256,Identity.InstallMarkerSha256,DateTime.UtcNow.ToString("o"));
         internal void Write(StateDocument state)=>File.WriteAllText(StatePath,JsonSerializer.Serialize(state));
         private void Fail(DailyMaintenanceReadbackPhase phase){if(FailPhase==phase)throw new UnauthorizedAccessException("SECRET path/username/exception text");}
-        public IDisposable EnterRegistration(){Fail(DailyMaintenanceReadbackPhase.Registration);Entries++;return admission=DailyStartupAdmission.Open(GateRoot,(_,_)=>{},true);}
+        public IDisposable EnterRegistration(){Fail(DailyMaintenanceReadbackPhase.Registration);Entries++;return admission=StartupAdmission.Open(GateRoot,(_,_)=>{},true);}
         public DailyMigrationIdentity VerifyInstallation(){InstallReads++;Fail(InstallReads>1?DailyMaintenanceReadbackPhase.Revalidate:DailyMaintenanceReadbackPhase.InstalledIdentity);return ChangeIdentity&&InstallReads>1?Identity with{InstallMarkerSha256=new string('C',64)}:Identity;}
         private void Held(){try{using var contender=new FileStream(Path.Combine(GateRoot,"registration.lock"),FileMode.Open,FileAccess.ReadWrite,FileShare.None);throw new Exception("Lock not held");}catch(IOException){HeldChecks++;}}
         public void VerifyMaintenance(Guid op,DailyMigrationIdentity identity){Fail(DailyMaintenanceReadbackPhase.MaintenanceIdentity);Held();admission!.VerifyMaintenance(op,identity,"<V3-TEST-HOST>");}

@@ -44,10 +44,10 @@ internal sealed class BrokerRecoveryException(string reason) : IOException(reaso
     internal string Reason { get; } = reason;
 }
 
-internal sealed class ExperimentalBroker
+internal sealed class BrokerV2
 {
     private readonly string owner;
-    private readonly ExperimentalBrokerStore store;
+    private readonly BrokerStoreV2 store;
     private readonly IBrokerRuntime runtime;
     private readonly object sync = new();
     private ExperimentalState state;
@@ -61,9 +61,9 @@ internal sealed class ExperimentalBroker
     private bool storeUsable;
     private bool recovering;
     private CancellationTokenSource? pendingRestart;
-    internal ExperimentalBroker(
+    internal BrokerV2(
         string ownerSid,
-        ExperimentalBrokerStore store,
+        BrokerStoreV2 store,
         IBrokerRuntime runtime,
         TimeSpan? observationTimeout = null,
         Func<Func<Task>, Task>? dispatchRuntime = null,
@@ -734,7 +734,7 @@ internal sealed class ExperimentalBroker
         Version = new(ExperimentalProtocol.Major, ExperimentalProtocol.Minor),
         RequestId = id,
         Success = true,
-        Payload = JsonSerializer.SerializeToElement(value, ExperimentalBrokerStore.Json)
+        Payload = JsonSerializer.SerializeToElement(value, BrokerStoreV2.Json)
     };
     private static ExperimentalResponse Error(Guid id, string code) => new()
     {

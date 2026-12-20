@@ -137,7 +137,7 @@ internal static class DailyMigrationCli
         Offline();
         var store = DailyMigration.Migrate(original.Database, backup, original.OwnerSid, Offline, environment.VerifyPath, original.Identity);
         var saved = store.Read();
-        DailyStore.ValidateState(saved);
+        RoutingStore.ValidateState(saved);
         VerifyInstall();
         environment.VerifyOffline(true);
         environment.VerifyPath(backup, false);

@@ -6,11 +6,11 @@ using AppRoute.Contracts;
 
 namespace AppRoute.Service;
 
-internal enum DailyPublishOutcome
+internal enum PublishOutcome
 {
     Observed, Rejected, Unknown
 }
-internal interface IDailyRuntime
+internal interface IRoutingRuntime
 {
     bool NativeGateVerified
     {
@@ -18,56 +18,56 @@ internal interface IDailyRuntime
     }
     bool IsNativeLinked => false;
     bool FormalApplyVerified => false;
-    DailyPublication Prepare(DailyConfiguration configuration, DailyRoutingState before, long savedRevision);
-    Task<DailyPublishOutcome> PublishAsync(DailyPublication publication, DailyRoutingState before, Func<bool> stopRequested);
+    RoutePublication Prepare(DailyConfiguration configuration, DailyRoutingState before, long savedRevision);
+    Task<PublishOutcome> PublishAsync(RoutePublication publication, DailyRoutingState before, Func<bool> stopRequested);
     Task<bool> StopAsync();
-    void AbandonPrepared(DailyPublication publication)
+    void AbandonPrepared(RoutePublication publication)
     {
     }
 }
-internal sealed class DailyUnavailableRuntime : IDailyRuntime
+internal sealed class UnavailableRoutingRuntime : IRoutingRuntime
 {
     public bool NativeGateVerified => false;
-    public DailyPublication Prepare(DailyConfiguration c, DailyRoutingState b, long s) => throw new InvalidOperationException("Daily native worker not linked.");
-    public Task<DailyPublishOutcome> PublishAsync(DailyPublication p, DailyRoutingState b, Func<bool> stop) => Task.FromResult(DailyPublishOutcome.Unknown);
+    public RoutePublication Prepare(DailyConfiguration c, DailyRoutingState b, long s) => throw new InvalidOperationException("Daily native worker not linked.");
+    public Task<PublishOutcome> PublishAsync(RoutePublication p, DailyRoutingState b, Func<bool> stop) => Task.FromResult(PublishOutcome.Unknown);
     public Task<bool> StopAsync() => Task.FromResult(false);
 }
 
-internal sealed class DailyBroker
+internal sealed class RoutingBroker
 {
     private readonly string owner;
-    private readonly DailyStore store;
-    private readonly IDailyRuntime runtime;
+    private readonly RoutingStore store;
+    private readonly IRoutingRuntime runtime;
     private readonly object sync = new();
     private DailyRoutingState state;
     private Task work = Task.CompletedTask;
     private bool stopRequested, stopping;
-    private readonly DailyUpstreamProbe probe;
-    private readonly DailyRecentConnections recent;
+    private readonly UpstreamProbe probe;
+    private readonly RecentConnections recent;
     private readonly Dictionary<Guid, (string Fingerprint, Task<ExperimentalResponse> Result)> probes = new();
     private const string OpenCleanup = "daily_start_cleanup_pending";
     private readonly Action? verifyPreviousExit;
     private bool previousRun;
-    internal DailyBroker(
+    internal RoutingBroker(
         string owner,
-        DailyStore store,
-        IDailyRuntime? runtime = null,
+        RoutingStore store,
+        IRoutingRuntime? runtime = null,
         bool attachedToOriginalRun = false,
-        DailyUpstreamProbe? probe = null,
-        DailyRecentConnections? recent = null,
+        UpstreamProbe? probe = null,
+        RecentConnections? recent = null,
         Action? verifyPreviousExit = null)
     {
         this.recent = recent ?? new();
         this.probe = probe ?? new();
         this.owner = owner;
         this.store = store;
-        this.runtime = runtime ?? new DailyUnavailableRuntime();
+        this.runtime = runtime ?? new UnavailableRoutingRuntime();
         state = store.Read();
         this.verifyPreviousExit = verifyPreviousExit;
         if (!attachedToOriginalRun && state.RunId is not null && state.State != ExperimentalRunState.Stopped)
         {
             var before = state;
-            previousRun = runtime is DailyAttributedRuntime;
+            previousRun = runtime is AppRoutingRuntime;
             if (previousRun && PendingFirstOpen(state) is { } reason)
             {
                 if (PreviousProcessEnded(requireInitialPreparation: true))
@@ -106,7 +106,7 @@ internal sealed class DailyBroker
     // the previous process exited. Never use this for the separate worker adapter.
     private bool PreviousProcessEnded(bool requireInitialPreparation)
     {
-        if (verifyPreviousExit is null || runtime is not DailyAttributedRuntime attributed || !attributed.Fresh)
+        if (verifyPreviousExit is null || runtime is not AppRoutingRuntime attributed || !attributed.Fresh)
             return false;
         try
         {
@@ -120,7 +120,7 @@ internal sealed class DailyBroker
             return false;
         }
     }
-    internal static DailyBroker OpenProtected(BrokerInstallation install)
+    internal static RoutingBroker OpenProtected(BrokerInstallation install)
     {
         var current = BrokerInstallation.LoadCurrent(readOnlyExistingRuntime: true);
         if (current.OwnerSid != install.OwnerSid ||
@@ -139,14 +139,14 @@ internal sealed class DailyBroker
                 return work;
         }
     }
-    private DailyStopTrace? StopDiagnostic => (runtime as IDailyRunRuntime)?.StopDiagnostics;
+    private DailyStopTrace? StopDiagnostic => (runtime as IRunRuntime)?.StopDiagnostics;
     private void PersistStopState() => DailyStopTrace.Call(
         StopDiagnostic,
         state.State == ExperimentalRunState.Stopped ? DailyStopPhase.StoppedPersist : DailyStopPhase.UnknownPersist,
         () => store.WriteState(state));
     internal async Task InitializeAsync()
     {
-        if (runtime is not IDailyRunRuntime linked)
+        if (runtime is not IRunRuntime linked)
             return;
         bool verified = await linked.VerifyStoppedAsync();
         lock (sync)
@@ -169,7 +169,7 @@ internal sealed class DailyBroker
         Guid id = Guid.Empty;
         try
         {
-            var request = DailyStore.Parse<ExperimentalRequest>(bytes);
+            var request = RoutingStore.Parse<ExperimentalRequest>(bytes);
             id = request.RequestId;
             if (caller != owner)
                 return Error(id, "unauthorized");
@@ -182,10 +182,10 @@ internal sealed class DailyBroker
                 {
                     if (id == Guid.Empty || request.Payload.ValueKind != JsonValueKind.Object)
                         return Error(id, "invalid_request");
-                    var login = request.Payload.Deserialize<DailyProtectLoginPayload>(DailyStore.Json);
+                    var login = request.Payload.Deserialize<DailyProtectLoginPayload>(RoutingStore.Json);
                     if (login is null || !DailyRoutingValidation.ValidLogin(login))
                         return Error(id, "invalid_request");
-                    return Ok(id, DailyLogin.Seal(login));
+                    return Ok(id, ProxyCredentialProtection.Seal(login));
                 }
                 catch (JsonException)
                 {
@@ -218,7 +218,7 @@ internal sealed class DailyBroker
                     if (request.Payload.ValueKind != System.Text.Json.JsonValueKind.Object || request.Payload.EnumerateObject().Any())
                         return Error(id, "invalid_request");
                     var exposed = state;
-                    if (runtime is IDailyRunRuntime && state.State == ExperimentalRunState.Running && !runtime.NativeGateVerified)
+                    if (runtime is IRunRuntime && state.State == ExperimentalRunState.Running && !runtime.NativeGateVerified)
                     {
                         state = Unconfirmed(state, "daily_runtime_identity_lost");
                         store.WriteState(state);
@@ -239,7 +239,7 @@ internal sealed class DailyBroker
                         {
                             State = ExperimentalRunState.Unavailable
                         };
-                    DailyStore.ValidateState(exposed);
+                    RoutingStore.ValidateState(exposed);
                     return Ok(id, exposed);
                 }
                 string fingerprint = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(request.Operation + "\n" + request.Payload.GetRawText())));
@@ -249,12 +249,12 @@ internal sealed class DailyBroker
                 if (replay is not null)
                     return replay;
                 var before = state;
-                DailyPublication? candidate = null;
+                RoutePublication? candidate = null;
                 try
                 {
                     if (request.Operation == DailyRoutingProtocol.Save)
                     {
-                        var save = DailyStore.Parse<DailySavePayload>(Encoding.UTF8.GetBytes(request.Payload.GetRawText()));
+                        var save = RoutingStore.Parse<DailySavePayload>(Encoding.UTF8.GetBytes(request.Payload.GetRawText()));
                         Validate(save.Configuration);
                         if (state.State is not (ExperimentalRunState.Idle or ExperimentalRunState.Stopped) || !work.IsCompleted)
                             throw new ExperimentalBrokerException("run_conflict");
@@ -282,7 +282,7 @@ internal sealed class DailyBroker
                     }
                     if (request.Operation == DailyRoutingProtocol.Apply)
                     {
-                        var apply = DailyStore.Parse<DailyApplyPayload>(Encoding.UTF8.GetBytes(request.Payload.GetRawText()));
+                        var apply = RoutingStore.Parse<DailyApplyPayload>(Encoding.UTF8.GetBytes(request.Payload.GetRawText()));
                         if (DailyRoutingValidation.Validate(apply).Count != 0)
                             throw new ExperimentalBrokerException("invalid_request");
                         Validate(apply.Configuration);
@@ -317,7 +317,7 @@ internal sealed class DailyBroker
                     }
                     if (request.Operation == DailyRoutingProtocol.Stop)
                     {
-                        var stop = DailyStore.Parse<ExperimentalStopPayload>(Encoding.UTF8.GetBytes(request.Payload.GetRawText()));
+                        var stop = RoutingStore.Parse<ExperimentalStopPayload>(Encoding.UTF8.GetBytes(request.Payload.GetRawText()));
                         if (stop.RunId == Guid.Empty)
                             throw new ExperimentalBrokerException("invalid_request");
                         if (stop.RunId != state.RunId)
@@ -339,7 +339,7 @@ internal sealed class DailyBroker
                             return accepted;
                         }
                         var next = Unconfirmed(state, "daily_stop_requested");
-                        if (runtime is DailyAttributedRuntime && state.State == ExperimentalRunState.Starting)
+                        if (runtime is AppRoutingRuntime && state.State == ExperimentalRunState.Starting)
                             next = next with
                             {
                                 State = ExperimentalRunState.Stopping
@@ -352,24 +352,24 @@ internal sealed class DailyBroker
                         {
                             stopping = true;
                             var prior = work;
-                            Task<bool>? revoke = runtime is IDailyRunRuntime ? runtime.StopAsync() : null;
+                            Task<bool>? revoke = runtime is IRunRuntime ? runtime.StopAsync() : null;
                             work = Task.Run(() => StopAsync(prior, revoke));
                         }
                         return response;
                     }
-                    var start = DailyStore.Parse<ExperimentalStartPayload>(Encoding.UTF8.GetBytes(request.Payload.GetRawText()));
+                    var start = RoutingStore.Parse<ExperimentalStartPayload>(Encoding.UTF8.GetBytes(request.Payload.GetRawText()));
                     if (!ExperimentalProtocol.IsValidDurationSeconds(start.DurationSeconds))
                         throw new ExperimentalBrokerException("invalid_request");
                     if (start.ExpectedSavedRevision != state.SavedRevision)
                         throw new ExperimentalBrokerException("revision_conflict");
                     if (state.State is not (ExperimentalRunState.Idle or ExperimentalRunState.Stopped) || !work.IsCompleted)
                         throw new ExperimentalBrokerException("run_conflict");
-                    if (runtime is not IDailyRunRuntime running || state.SavedConfiguration is null || state.SavedRevision < 1)
+                    if (runtime is not IRunRuntime running || state.SavedConfiguration is null || state.SavedRevision < 1)
                         throw new ExperimentalBrokerException("unavailable");
                     if (!state.SavedConfiguration.Rules.Any(r => r.Enabled))
                         throw new ExperimentalBrokerException("empty_policy_unsupported");
                     ValidateLogins(state.SavedConfiguration);
-                    if (runtime is DailyAttributedRuntime attributed && !attributed.CheckOwnership())
+                    if (runtime is AppRoutingRuntime attributed && !attributed.CheckOwnership())
                         throw new ExperimentalBrokerException("owner_check_failed");
                     var run = Guid.NewGuid();
                     var starting = state with
@@ -380,7 +380,7 @@ internal sealed class DailyBroker
                         ApplyOperationId = null,
                         ReasonCode = "daily_start_pending"
                     };
-                    Func<Task<DailyRuntimeIdentity>> begin = running is DailyAttributedRuntime current ?
+                    Func<Task<DailyRuntimeIdentity>> begin = running is AppRoutingRuntime current ?
                         current.PrepareStart(run, starting.SavedRevision, starting.SavedConfiguration!, start.DurationSeconds) :
                         () => running.StartAsync(run, starting.SavedRevision, starting.SavedConfiguration!, start.DurationSeconds);
                     var receipt = Ok(id, new ExperimentalAccepted(run));
@@ -453,10 +453,10 @@ internal sealed class DailyBroker
                     return clear ? Record(Error(request.RequestId, "invalid_request")) : Error(request.RequestId, "invalid_request");
                 byte[] payload = Encoding.UTF8.GetBytes(request.Payload.GetRawText());
                 if (!clear)
-                    return Ok(request.RequestId, recent.Read(DailyStore.Parse<DailyGetConnectionsPayload>(payload)));
+                    return Ok(request.RequestId, recent.Read(RoutingStore.Parse<DailyGetConnectionsPayload>(payload)));
                 try
                 {
-                    return Record(Ok(request.RequestId, recent.Clear(DailyStore.Parse<DailyClearConnectionsPayload>(payload))));
+                    return Record(Ok(request.RequestId, recent.Clear(RoutingStore.Parse<DailyClearConnectionsPayload>(payload))));
                 }
                 catch (ExperimentalBrokerException e)
                 {
@@ -503,7 +503,7 @@ internal sealed class DailyBroker
                 {
                     try
                     {
-                        var payload = DailyStore.Parse<DailyTestUpstreamPayload>(Encoding.UTF8.GetBytes(request.Payload.GetRawText()));
+                        var payload = RoutingStore.Parse<DailyTestUpstreamPayload>(Encoding.UTF8.GetBytes(request.Payload.GetRawText()));
                         if (payload.UpstreamId == Guid.Empty || payload.ExpectedSavedRevision < 1)
                             throw new ExperimentalBrokerException("invalid_request");
                         var saved = store.Read();
@@ -555,7 +555,7 @@ internal sealed class DailyBroker
             return response;
         }
     }
-    private async Task StartAsync(IDailyRunRuntime running, DailyRoutingState starting, Func<Task<DailyRuntimeIdentity>> begin)
+    private async Task StartAsync(IRunRuntime running, DailyRoutingState starting, Func<Task<DailyRuntimeIdentity>> begin)
     {
         try
         {
@@ -586,7 +586,7 @@ internal sealed class DailyBroker
                 store.WriteState(state);
             }
         }
-        catch (DailyDriverOpenException error) when (running is DailyAttributedRuntime attributed && attributed.DriverOpenFailedBeforePublication)
+        catch (DailyDriverOpenException error) when (running is AppRoutingRuntime attributed && attributed.DriverOpenFailedBeforePublication)
         {
             lock (sync)
             {
@@ -618,7 +618,7 @@ internal sealed class DailyBroker
         }
         _ = ObserveCompletionAsync(running, starting.RunId!.Value);
     }
-    private async Task ObserveCompletionAsync(IDailyRunRuntime running, Guid run)
+    private async Task ObserveCompletionAsync(IRunRuntime running, Guid run)
     {
         bool confirmed = false;
         try
@@ -650,13 +650,13 @@ internal sealed class DailyBroker
             if (revoke is not null)
                 await revoke;
             verified = await runtime.StopAsync();
-            if (!verified && runtime is IDailyRunRuntime linked)
+            if (!verified && runtime is IRunRuntime linked)
                 verified = await linked.RecoverAfterWorkerExitAsync();
         }
         catch { }
         lock (sync)
         {
-            state = verified && runtime.IsNativeLinked ? ConfirmedStopped(state, (runtime as DailyAttributedRuntime)?.CompletionReason ?? "daily_stopped") : Unconfirmed(state, "daily_stop_unverified");
+            state = verified && runtime.IsNativeLinked ? ConfirmedStopped(state, (runtime as AppRoutingRuntime)?.CompletionReason ?? "daily_stopped") : Unconfirmed(state, "daily_stop_unverified");
             try
             {
                 PersistStopState();
@@ -685,7 +685,7 @@ internal sealed class DailyBroker
             confirmed = await stopping;
         }
         catch { }
-        if (runtime is IDailyRunRuntime run)
+        if (runtime is IRunRuntime run)
             try
             {
                 confirmed = await run.StopAsync();
@@ -698,13 +698,13 @@ internal sealed class DailyBroker
         {
             if (previousRun || state.RunId is null || state.State == ExperimentalRunState.Stopped)
                 return;
-            state = confirmed ? ConfirmedStopped(state, (runtime as DailyAttributedRuntime)?.CompletionReason ?? "daily_stopped") : Unconfirmed(state, "daily_shutdown_unverified");
+            state = confirmed ? ConfirmedStopped(state, (runtime as AppRoutingRuntime)?.CompletionReason ?? "daily_stopped") : Unconfirmed(state, "daily_shutdown_unverified");
             PersistStopState();
         }
     }
-    private async Task PublishAsync(DailyPublication publication, DailyRoutingState before, Guid operation)
+    private async Task PublishAsync(RoutePublication publication, DailyRoutingState before, Guid operation)
     {
-        DailyPublishOutcome outcome;
+        PublishOutcome outcome;
         try
         {
             outcome = await runtime.PublishAsync(publication, before, () =>
@@ -715,13 +715,13 @@ internal sealed class DailyBroker
         }
         catch
         {
-            outcome = DailyPublishOutcome.Unknown;
+            outcome = PublishOutcome.Unknown;
         }
         lock (sync)
         {
             try
             {
-                state = store.CompleteApply(operation, publication, before, outcome, runtime.NativeGateVerified, stopRequested, runtime as IDailyAttributedRuntime);
+                state = store.CompleteApply(operation, publication, before, outcome, runtime.NativeGateVerified, stopRequested, runtime as IAppRoutingRuntime);
             }
             catch
             {
@@ -760,7 +760,7 @@ internal sealed class DailyBroker
         {
             foreach (var upstream in configuration.Upstreams)
                 if (upstream.ProtectedLogin is not null)
-                    _ = DailyLogin.Open(upstream);
+                    _ = ProxyCredentialProtection.Open(upstream);
         }
         catch (Exception)
         {
@@ -783,7 +783,7 @@ internal sealed class DailyBroker
         Version = new(3, 0),
         RequestId = id,
         Success = true,
-        Payload = System.Text.Json.JsonSerializer.SerializeToElement(value, DailyStore.Json)
+        Payload = System.Text.Json.JsonSerializer.SerializeToElement(value, RoutingStore.Json)
     };
     private static ExperimentalResponse Error(Guid id, string code) => new()
     {
@@ -794,7 +794,7 @@ internal sealed class DailyBroker
     };
 }
 
-internal sealed class DailyBrokerPipe(DailyBroker broker, string owner)
+internal sealed class RoutingBrokerPipe(RoutingBroker broker, string owner)
 {
     internal string PipeName => DailyRoutingProtocol.PipePrefix + owner;
     internal async Task RunAsync(CancellationToken stop, Action? listening = null)

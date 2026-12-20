@@ -8,13 +8,13 @@ using AppRoute.Contracts;
 
 namespace AppRoute.Service;
 
-internal sealed partial class DailyAttributedRuntime
+internal sealed partial class AppRoutingRuntime
 {
-    internal static DailyAttributedRuntime CreateAttributed(DailyStore store, string owner,
-        DailyRecentConnections recent)
+    internal static AppRoutingRuntime CreateAttributed(RoutingStore store, string owner,
+        RecentConnections recent)
     {
-        DailyAttributedRuntime? runtime = null;
-        runtime = new DailyAttributedRuntime(store, owner, recent,
+        AppRoutingRuntime? runtime = null;
+        runtime = new AppRoutingRuntime(store, owner, recent,
             () => AttributedBridge.CheckOwnership() && AttributedBridge.CheckUdpOwnership(),
             (port, sid, resolve) => new AttributedBridge.DnsBridge(
                 new AttributedBridge(port, sid, resolve), runtime!.DnsRoute));

@@ -12,7 +12,7 @@ internal static class DailyStagedStopChecks
         Guid original=Guid.NewGuid();var upstream=new DailyUpstream{Id=Guid.NewGuid(),Name="A",Kind=ExperimentalProxyKind.Socks5,Ipv4="192.0.2.5",Port=1080};
         var config=new DailyConfiguration{SchemaVersion=3,Upstreams=[upstream],Rules=[new(){Id=Guid.NewGuid(),Executable=@"C:\Apps\a.exe",Enabled=true,Action=ExperimentalAction.Proxy,UpstreamId=upstream.Id}],Acknowledge=new(){UnmatchedDirect=true,LoopbackExempt=true,MatchedNonTcpBlocked=true,ProxyIpv6Blocked=true,PrivateBypassNotImplemented=true}};
         var app=DriverApplicationId.FromNativeBlob(Encoding.Unicode.GetBytes(@"\device\harddiskvolume3\fixture.exe"+'\0'));
-        var p=new DailyPublication(Guid.NewGuid(),Guid.NewGuid(),Guid.NewGuid(),2,2,config,[1,1,0,0,0,0,0,5,18,0,0,0],new(77,88,12345,0),_=>app);
+        var p=new RoutePublication(Guid.NewGuid(),Guid.NewGuid(),Guid.NewGuid(),2,2,config,[1,1,0,0,0,0,0,5,18,0,0,0],new(77,88,12345,0),_=>app);
         void Veto(DailyDriverSession session)=>Refuse(()=>session.Publish(p,1,original,()=>throw new DailyStageStopVetoException()),"explicit Stop veto retains same-session acknowledged candidate without Activate");
         using(var native=new Native(original))using(var session=new DailyDriverSession(native))
         {

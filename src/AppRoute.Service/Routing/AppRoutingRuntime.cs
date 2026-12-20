@@ -28,13 +28,13 @@ internal interface IAttributedBridge : IDisposable
 
 // Owns one original listener/bridge and immutable publication snapshots. The bridge must verify
 // owner/process attribution before invoking resolve; a client cannot supply a context here.
-internal sealed partial class DailyAttributedRuntime : IDailyAttributedRuntime
+internal sealed partial class AppRoutingRuntime : IAppRoutingRuntime
 {
     private readonly object sync = new();
-    private readonly DailyStore store;
+    private readonly RoutingStore store;
     private readonly string ownerSid, selfImage;
     private readonly byte[] sid;
-    private readonly DailyRecentConnections recent;
+    private readonly RecentConnections recent;
     internal Func<bool> CheckOwnership
     {
         get;
@@ -52,16 +52,16 @@ internal sealed partial class DailyAttributedRuntime : IDailyAttributedRuntime
     private SafeSocketHandle? listenerHandle;
     private Task? accept, bridgeFailure;
     private IAttributedBridge? bridge;
-    private DailyPublications? maps;
+    private RoutePublications? maps;
     private Snapshot? active, prepared;
     private volatile bool stopping, failed;
     private bool bridgeDisposed;
     private int? driverOpenError;
     private sealed class Snapshot
     {
-        internal readonly DailyPublication Publication;
+        internal readonly RoutePublication Publication;
         internal readonly Dictionary<string, DailyOrdinal> Rules = new(StringComparer.OrdinalIgnoreCase);
-        internal Snapshot(DailyPublication publication)
+        internal Snapshot(RoutePublication publication)
         {
             Publication = publication;
             var enabled = publication.Configuration.Rules.Where(r => r.Enabled).ToArray();
@@ -69,7 +69,7 @@ internal sealed partial class DailyAttributedRuntime : IDailyAttributedRuntime
                 Rules.TryAdd(enabled[ordinal.Ordinal].Executable, ordinal);
         }
     }
-    internal DailyAttributedRuntime(DailyStore store, string ownerSid, DailyRecentConnections recent, Func<bool> checkOwnership,
+    internal AppRoutingRuntime(RoutingStore store, string ownerSid, RecentConnections recent, Func<bool> checkOwnership,
         Func<int, string, Func<int, string, IPEndPoint, AttributedDecision>, IAttributedBridge> createBridge,
         Func<string, DriverApplicationId>? resolveApplication = null, Func<ExperimentalHostProcessIdentity>? readIdentity = null)
     {
@@ -217,7 +217,7 @@ internal sealed partial class DailyAttributedRuntime : IDailyAttributedRuntime
                 maps.Published(first.Publication);
                 Volatile.Write(ref active, first);
                 recent.Attach(run, instance);
-                var backend = new DailyTcpRelay(maps, run, instance, new WindowsRedirectSocketIo(), Track, recent);
+                var backend = new RoutingTcpRelay(maps, run, instance, new WindowsRedirectSocketIo(), Track, recent);
                 try
                 {
                     bridge = createBridge(port, ownerSid, Resolve) ?? throw new InvalidDataException("No attributed bridge.");
@@ -268,7 +268,7 @@ internal sealed partial class DailyAttributedRuntime : IDailyAttributedRuntime
             _ => throw new InvalidDataException("Unknown rule action.")
         };
     }
-    public DailyPublication Prepare(DailyConfiguration configuration, DailyRoutingState before, long saved)
+    public RoutePublication Prepare(DailyConfiguration configuration, DailyRoutingState before, long saved)
     {
         lock (sync)
         {
@@ -278,7 +278,7 @@ internal sealed partial class DailyAttributedRuntime : IDailyAttributedRuntime
                 before.ActivePublicationId != current.Publication.Token ||
                 before.NativeRevision != checked((long)current.Publication.NativeRevision) ||
                 before.ActiveSavedRevision != current.Publication.SavedRevision ||
-                !DailyStore.Bytes(before.ActiveConfiguration).SequenceEqual(DailyStore.Bytes(current.Publication.Configuration)) ||
+                !RoutingStore.Bytes(before.ActiveConfiguration).SequenceEqual(RoutingStore.Bytes(current.Publication.Configuration)) ||
                 saved != checked(before.SavedRevision + 1))
                 throw new InvalidOperationException("Original active publication differs.");
             prepared = Create(
@@ -290,7 +290,7 @@ internal sealed partial class DailyAttributedRuntime : IDailyAttributedRuntime
             return prepared.Publication;
         }
     }
-    public void AbandonPrepared(DailyPublication publication)
+    public void AbandonPrepared(RoutePublication publication)
     {
         lock (sync)
             if (ReferenceEquals(prepared?.Publication, publication))
@@ -299,11 +299,11 @@ internal sealed partial class DailyAttributedRuntime : IDailyAttributedRuntime
                 prepared = null;
             }
     }
-    public Task<DailyPublishOutcome> PublishAsync(DailyPublication publication, DailyRoutingState before, Func<bool> stopRequested)
+    public Task<PublishOutcome> PublishAsync(RoutePublication publication, DailyRoutingState before, Func<bool> stopRequested)
     {
         // Never call the broker callback while holding sync: Stop enters from the broker lock.
         if (before.State != ExperimentalRunState.Running || stopRequested())
-            return Task.FromResult(DailyPublishOutcome.Unknown);
+            return Task.FromResult(PublishOutcome.Unknown);
         lock (sync)
         {
             if (!FormalApplyVerified ||
@@ -315,7 +315,7 @@ internal sealed partial class DailyAttributedRuntime : IDailyAttributedRuntime
                 publication.InstanceId != instance ||
                 publication.NativeRevision != prior.Publication.NativeRevision + 1 ||
                 publication.SavedRevision != checked(before.SavedRevision + 1))
-                return Task.FromResult(DailyPublishOutcome.Unknown);
+                return Task.FromResult(PublishOutcome.Unknown);
             try
             {
                 bridge!.ReplaceProtocolBlocks(candidate.Publication.Policy);
@@ -324,18 +324,18 @@ internal sealed partial class DailyAttributedRuntime : IDailyAttributedRuntime
                 maps!.Published(publication);
                 Volatile.Write(ref active, candidate);
                 prepared = null;
-                return Task.FromResult(IsPublished(publication) ? DailyPublishOutcome.Observed : DailyPublishOutcome.Unknown);
+                return Task.FromResult(IsPublished(publication) ? PublishOutcome.Observed : PublishOutcome.Unknown);
             }
             catch
             {
                 failed = true;
                 recent.Unavailable();
                 _ = StopAsync();
-                return Task.FromResult(DailyPublishOutcome.Unknown);
+                return Task.FromResult(PublishOutcome.Unknown);
             }
         }
     }
-    public bool IsPublished(DailyPublication publication)
+    public bool IsPublished(RoutePublication publication)
     {
         lock (sync)
             return FormalApplyVerified && ReferenceEquals(active?.Publication, publication) && publication.RunId == run && publication.InstanceId == instance;
@@ -353,7 +353,7 @@ internal sealed partial class DailyAttributedRuntime : IDailyAttributedRuntime
                 throw new InvalidDataException("Socket already owned.");
         }
     }
-    private async Task AcceptAsync(DailyTcpRelay backend, TcpListener original, IAttributedBridge source, CancellationToken token)
+    private async Task AcceptAsync(RoutingTcpRelay backend, TcpListener original, IAttributedBridge source, CancellationToken token)
     {
         try
         {
@@ -401,7 +401,7 @@ internal sealed partial class DailyAttributedRuntime : IDailyAttributedRuntime
         catch (ObjectDisposedException) when (token.IsCancellationRequested) { }
     }
     private async Task RetireAsync(
-        DailyTcpRelay backend,
+        RoutingTcpRelay backend,
         Socket socket,
         SafeSocketHandle handle,
         IAttributedBridge source,

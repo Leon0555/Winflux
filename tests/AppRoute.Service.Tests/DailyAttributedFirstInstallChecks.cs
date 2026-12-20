@@ -14,8 +14,8 @@ internal static class DailyAttributedFirstInstallChecks
         string hash=new('A',64),root=Path.Combine(Path.GetTempPath(),"WinfluxFirstInstall-"+Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
         void Verify(string path,bool directory){if(directory?!Directory.Exists(path):!File.Exists(path))throw new IOException("Absent fixture object.");}
-        DailyStore Open()=>DailyAttributedFirstInstall.OpenProtected(root,owner,hash,Verify);
-        string marker=Path.Combine(root,DailyAttributedFirstInstall.MarkerName),database=Path.Combine(root,"experiment.db");
+        RoutingStore Open()=>RoutingFirstInstall.OpenProtected(root,owner,hash,Verify);
+        string marker=Path.Combine(root,RoutingFirstInstall.MarkerName),database=Path.Combine(root,"experiment.db");
         void Mark(string value)=>File.WriteAllBytes(marker,Encoding.ASCII.GetBytes(value));
         try
         {
@@ -29,7 +29,7 @@ internal static class DailyAttributedFirstInstallChecks
             Mark(hash);string extra=Path.Combine(root,"unknown");Directory.CreateDirectory(extra);
             Reject(()=>Open(),"unknown subdirectory prevents first initialization");Directory.Delete(extra);
             File.WriteAllText(extra,"retained");Reject(()=>Open(),"unknown file prevents first initialization");File.Delete(extra);
-            Reject(()=>DailyAttributedFirstInstall.OpenProtected(root,owner,hash,(path,dir)=>{Verify(path,dir);if(path==marker)throw new UnauthorizedAccessException();}),"marker protection failure prevents initialization");
+            Reject(()=>RoutingFirstInstall.OpenProtected(root,owner,hash,(path,dir)=>{Verify(path,dir);if(path==marker)throw new UnauthorizedAccessException();}),"marker protection failure prevents initialization");
             var store=Open();var state=store.Read();
             Check(state.State==ExperimentalRunState.Stopped&&state.SavedRevision==0&&state.SavedConfiguration is null,"real SQLite fresh store independently reads stopped empty configuration");
             Check(!File.Exists(marker)&&File.Exists(database),"successful closed readback consumes first-install marker");
@@ -38,10 +38,10 @@ internal static class DailyAttributedFirstInstallChecks
             Mark(hash);Reject(()=>Open(),"marker plus existing valid database is refused");
             Check(SHA256.HashData(File.ReadAllBytes(database)).SequenceEqual(original)&&File.Exists(marker),"mixed authorization cannot overwrite existing data or consume marker");
             File.Delete(marker);
-            Reject(()=>DailyAttributedFirstInstall.OpenProtected(root,"S-1-5-21-999-202-303-1001",hash,Verify),"existing store owner mismatch refused");
+            Reject(()=>RoutingFirstInstall.OpenProtected(root,"S-1-5-21-999-202-303-1001",hash,Verify),"existing store owner mismatch refused");
             File.Delete(database);Reject(()=>Open(),"database lost after marker consumption cannot be rebuilt");
             Mark(hash);
-            Reject(()=>DailyAttributedFirstInstall.OpenProtected(root,owner,hash,(path,dir)=>{Verify(path,dir);if(path==database)throw new UnauthorizedAccessException();}),"postcreation protection failure returns no store");
+            Reject(()=>RoutingFirstInstall.OpenProtected(root,owner,hash,(path,dir)=>{Verify(path,dir);if(path==database)throw new UnauthorizedAccessException();}),"postcreation protection failure returns no store");
             Check(File.Exists(database)&&File.Exists(marker),"partial creation retains database and marker for explicit recovery");
             Reject(()=>Open(),"partial state is never silently retried or overwritten");
 

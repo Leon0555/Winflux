@@ -228,7 +228,7 @@ internal sealed class DailyWorkerReplyRouter(Guid run)
                 return BrokerPrivateFrames.ParseObservation(body);
             if (body.Length > DailyWorkerPublication.MaximumReplyBytes)
                 throw new InvalidDataException("Private reply bound exceeded.");
-            var value = DailyStore.Parse<DailyPublishReply>(body);
+            var value = RoutingStore.Parse<DailyPublishReply>(body);
             lock (sync)
             {
                 if (++received > 256)

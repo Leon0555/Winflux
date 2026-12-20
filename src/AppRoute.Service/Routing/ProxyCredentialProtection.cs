@@ -7,7 +7,7 @@ namespace AppRoute.Service;
 
 // The broker seals credentials under its own Windows identity. No machine-wide
 // flag, file-based key, plaintext receipt, or general-purpose decrypt operation.
-internal static class DailyLogin
+internal static class ProxyCredentialProtection
 {
     private const uint NoUi = 1; // CRYPTPROTECT_UI_FORBIDDEN
     [StructLayout(LayoutKind.Sequential)]

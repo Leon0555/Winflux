@@ -9,12 +9,12 @@ internal sealed class ExperimentalBrokerException(string code) : Exception(code)
     public string Code { get; } = code;
 }
 
-internal sealed class ExperimentalBrokerStore
+internal sealed class BrokerStoreV2
 {
     private readonly string connection;
     private readonly Action? beforeStateWrite;
     private readonly bool compatible, newlyCreated;
-    internal ExperimentalBrokerStore(string path, Action? beforeStateWrite = null)
+    internal BrokerStoreV2(string path, Action? beforeStateWrite = null)
     {
         this.beforeStateWrite = beforeStateWrite;
         connection = new SqliteConnectionStringBuilder { DataSource = path, Pooling = false }.ToString();

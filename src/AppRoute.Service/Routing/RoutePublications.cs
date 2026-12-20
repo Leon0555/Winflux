@@ -11,7 +11,7 @@ internal sealed record DailyRoute(Guid RuleId, DailyUpstream Upstream, string Ex
     internal long Revision { get; init; } = 1;
 }
 internal sealed record DailyOrdinal(uint Ordinal, Guid RuleId, ExperimentalAction Action, Guid? UpstreamId);
-internal sealed class DailyPublication
+internal sealed class RoutePublication
 {
     private readonly byte[] configuration, owner;
     private readonly ExperimentalDriverRule[] rules;
@@ -38,11 +38,11 @@ internal sealed class DailyPublication
         get;
     }
     private readonly DriverRelayBinding? relay;
-    internal DailyConfiguration Configuration => DailyStore.Parse<DailyConfiguration>(configuration);
+    internal DailyConfiguration Configuration => RoutingStore.Parse<DailyConfiguration>(configuration);
     internal ExperimentalDriverPolicy Policy => new(owner.ToArray(), rules.ToArray(), relay);
     internal DailyOrdinal[] Ordinals => enabled.Select((r, i) => new DailyOrdinal((uint)i, r.Id, r.Action, r.UpstreamId)).ToArray();
     internal byte[] StageBytes => DailyDriverWire.Encode(new(DriverCommand.Stage, 1, NativeRevision - 1, NativeRevision, Policy, Token));
-    internal DailyPublication(
+    internal RoutePublication(
         Guid run,
         Guid instance,
         Guid token,
@@ -57,7 +57,7 @@ internal sealed class DailyPublication
             throw new InvalidDataException("Publication identity/configuration.");
         foreach (var r in config.Rules)
             BrokerInstallation.ValidateLocalPath(r.Executable);
-        configuration = DailyStore.Bytes(config);
+        configuration = RoutingStore.Bytes(config);
         var copy = Configuration;
         enabled = copy.Rules.Where(r => r.Enabled).ToArray();
         if (enabled.Length == 0)
@@ -94,15 +94,15 @@ internal sealed class DailyPublication
         }, r.Executable);
     }
 }
-internal sealed class DailyPublications(Guid run, Guid instance)
+internal sealed class RoutePublications(Guid run, Guid instance)
 {
     internal const int MaximumSuccessfulAppliesPerRun = 20;
     private readonly object sync = new();
-    private readonly Dictionary<Guid, DailyPublication> published = new();
+    private readonly Dictionary<Guid, RoutePublication> published = new();
     private readonly HashSet<Guid> used = new();
-    private DailyPublication? staged, armed;
+    private RoutePublication? staged, armed;
     private bool ended;
-    internal DailyPublication Prepare(
+    internal RoutePublication Prepare(
         DailyConfiguration config,
         byte[] sid,
         DriverRelayBinding? relay,
@@ -120,13 +120,13 @@ internal sealed class DailyPublications(Guid run, Guid instance)
                 byte[] bytes = RandomNumberGenerator.GetBytes(16);
                 token = DailyDriverWire.ReadToken(bytes);
             } while (token == Guid.Empty || used.Contains(token));
-            var value = new DailyPublication(run, instance, token, revision, saved, config, sid, relay, resolve);
+            var value = new RoutePublication(run, instance, token, revision, saved, config, sid, relay, resolve);
             used.Add(token);
             staged = value;
             return value;
         }
     }
-    internal void Published(DailyPublication value)
+    internal void Published(RoutePublication value)
     {
         lock (sync)
         {
@@ -137,7 +137,7 @@ internal sealed class DailyPublications(Guid run, Guid instance)
             armed = null;
         }
     }
-    internal void ArmOriginal(DailyPublication value)
+    internal void ArmOriginal(RoutePublication value)
     {
         lock (sync)
         {
@@ -146,7 +146,7 @@ internal sealed class DailyPublications(Guid run, Guid instance)
             armed = value;
         }
     }
-    internal DailyPublication ImportPrepared(DailyPrepareRequest request, byte[] sid, DriverRelayBinding relay, Func<string, DriverApplicationId> resolve)
+    internal RoutePublication ImportPrepared(DailyPrepareRequest request, byte[] sid, DriverRelayBinding relay, Func<string, DriverApplicationId> resolve)
     {
         lock (sync)
         {
@@ -159,7 +159,7 @@ internal sealed class DailyPublications(Guid run, Guid instance)
                 throw new InvalidDataException("Preparation is not based on the original current publication.");
             if (current is not null && request.SavedRevision <= current.SavedRevision)
                 throw new InvalidDataException("Candidate saved revision does not advance the original publication.");
-            var value = new DailyPublication(
+            var value = new RoutePublication(
                 run, instance, request.PublicationId, request.NativeRevision, request.SavedRevision,
                 request.Configuration, sid, relay, resolve);
             if (request.StageTemplate is null || !value.StageBytes.SequenceEqual(request.StageTemplate))
@@ -169,7 +169,7 @@ internal sealed class DailyPublications(Guid run, Guid instance)
                 if (staged.Token != value.Token ||
                     staged.NativeRevision != value.NativeRevision || staged.SavedRevision != value.SavedRevision ||
                     !staged.StageBytes.SequenceEqual(value.StageBytes) ||
-                    !DailyStore.Bytes(staged.Configuration).SequenceEqual(DailyStore.Bytes(value.Configuration)))
+                    !RoutingStore.Bytes(staged.Configuration).SequenceEqual(RoutingStore.Bytes(value.Configuration)))
                     throw new InvalidDataException("Different candidate already prepared.");
                 return staged; // Exact duplicate only; does not spend a second token or publish.
             }
@@ -180,7 +180,7 @@ internal sealed class DailyPublications(Guid run, Guid instance)
             return value;
         }
     }
-    internal void Rejected(DailyPublication value)
+    internal void Rejected(RoutePublication value)
     {
         lock (sync)
         {
@@ -226,13 +226,13 @@ internal sealed class DailyPublications(Guid run, Guid instance)
         return new(token, revision, BinaryPrimitives.ReadUInt32LittleEndian(bytes.AsSpan(64)), destination);
     }
 }
-internal sealed class DailyTcpRelay(
-    DailyPublications publications,
+internal sealed class RoutingTcpRelay(
+    RoutePublications publications,
     Guid run,
     Guid instance,
     IRedirectSocketIo io,
     Action<Socket>? track = null,
-    DailyRecentConnections? recent = null,
+    RecentConnections? recent = null,
     DailyRelayCapture? capture = null)
 {
     internal async Task RelayAsync(Socket accepted, CancellationToken lifetime)
@@ -243,7 +243,7 @@ internal sealed class DailyTcpRelay(
             byte[] bytes = new byte[72];
             if (io.Query(accepted, WfpRedirectMetadata.QueryContext, bytes) != 72)
                 throw new InvalidDataException();
-            var context = DailyPublications.ParseContext(bytes);
+            var context = RoutePublications.ParseContext(bytes);
             var route = publications.Resolve(run, instance, context);
             byte[] records = new byte[WfpRedirectRecords.MaximumBytes];
             int count = io.Query(accepted, WfpRedirectMetadata.QueryRecords, records);
@@ -282,7 +282,7 @@ internal sealed class DailyTcpRelay(
     }
     private Task RelayResolvedAsync(Socket accepted, DailyRedirectContext context, DailyRoute route, WfpRedirectRecords? records, CancellationToken lifetime)
     {
-        var proxy = DailyLogin.Endpoint(route.Upstream);
+        var proxy = ProxyCredentialProtection.Endpoint(route.Upstream);
         var relay = new ExperimentalTcpRelay(new()
         {
             ExplicitlyEnabled = true,

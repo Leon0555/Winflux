@@ -49,22 +49,22 @@ internal static class BrokerRecoveryChecks
         string scratch = Path.GetFullPath(Path.Combine("tests", "AppRoute.Service.Tests", ".scratch"));
         string root = Path.Combine(scratch, "recovery-" + Guid.NewGuid()); Directory.CreateDirectory(root);
         int databaseId = 0;
-        ExperimentalBrokerStore Store(Guid? run = null, ExperimentalRunState phase = ExperimentalRunState.Unknown)
+        BrokerStoreV2 Store(Guid? run = null, ExperimentalRunState phase = ExperimentalRunState.Unknown)
         {
-            var store = new ExperimentalBrokerStore(Path.Combine(root, $"store-{++databaseId}.db")); store.BindOwner(owner);
+            var store = new BrokerStoreV2(Path.Combine(root, $"store-{++databaseId}.db")); store.BindOwner(owner);
             store.SaveState(new() { State = phase, SavedRevision = 4, SavedConfiguration = config, RunId = run, AppliedSavedRevision = run is null ? null : 4, ReasonCode = phase == ExperimentalRunState.Unknown ? "worker_outcome_unknown" : null });
             return store;
         }
-        byte[] Request(string operation, object payload, Guid? id = null) => JsonSerializer.SerializeToUtf8Bytes(new ExperimentalRequest { Version = new(2,0), RequestId = id ?? Guid.NewGuid(), Operation = operation, Payload = JsonSerializer.SerializeToElement(payload, ExperimentalBrokerStore.Json) }, ExperimentalBrokerStore.Json);
-        ExperimentalResponse Call(ExperimentalBroker broker, string operation, object payload) => broker.Handle(Request(operation, payload), owner);
-        ExperimentalState State(ExperimentalBroker broker) => Call(broker, "get_state", new { }).Payload!.Value.Deserialize<ExperimentalState>(ExperimentalBrokerStore.Json)!;
-        async Task<ExperimentalState> Running(ExperimentalBroker broker, Runtime runtime)
+        byte[] Request(string operation, object payload, Guid? id = null) => JsonSerializer.SerializeToUtf8Bytes(new ExperimentalRequest { Version = new(2,0), RequestId = id ?? Guid.NewGuid(), Operation = operation, Payload = JsonSerializer.SerializeToElement(payload, BrokerStoreV2.Json) }, BrokerStoreV2.Json);
+        ExperimentalResponse Call(BrokerV2 broker, string operation, object payload) => broker.Handle(Request(operation, payload), owner);
+        ExperimentalState State(BrokerV2 broker) => Call(broker, "get_state", new { }).Payload!.Value.Deserialize<ExperimentalState>(BrokerStoreV2.Json)!;
+        async Task<ExperimentalState> Running(BrokerV2 broker, Runtime runtime)
         { await runtime.Launched.Task.WaitAsync(TimeSpan.FromSeconds(5)); await runtime.Child!.Ready.Task.WaitAsync(TimeSpan.FromSeconds(5)); return State(broker); }
         try
         {
             foreach (Guid? run in new Guid?[] { oldRun, null })
             {
-                var store = Store(run); var runtime = new Runtime(); var queue = new Queue(); var broker = new ExperimentalBroker(owner, store, runtime, dispatchRuntime: queue.Dispatch);
+                var store = Store(run); var runtime = new Runtime(); var queue = new Queue(); var broker = new BrokerV2(owner, store, runtime, dispatchRuntime: queue.Dispatch);
                 Check(Call(broker, "save", new ExperimentalSavePayload { ExpectedSavedRevision = 4, Configuration = config }).Error?.Code == "outcome_unknown", "Unknown still forbids Save");
                 Check(Call(broker, "stop", new ExperimentalStopPayload { RunId = run is null ? oldRun : null }).Error?.Code == "run_conflict", "Stop must exactly match observed nullable RunId");
                 Check(Call(broker, "stop", new ExperimentalStopPayload { RunId = Guid.Empty }).Error?.Code == "invalid_request", "empty GUID remains invalid");
@@ -72,7 +72,7 @@ internal static class BrokerRecoveryChecks
                 Check(Call(broker, "start", new ExperimentalStartPayload { ExpectedSavedRevision = 3, DurationSeconds = 60 }).Error?.Code == "revision_conflict", "Unknown Start checks saved revision before recovery");
                 byte[] stop = Request("stop", new ExperimentalStopPayload { RunId = run });
                 var accepted = broker.Handle(stop, owner);
-                Check(accepted.Success && accepted.Payload!.Value.Deserialize<ExperimentalAccepted>(ExperimentalBrokerStore.Json)!.RunId != Guid.Empty && store.Read().ReasonCode == "recovery_stop_requested" && runtime.Recoveries == 0, "Stop accepted durably before asynchronous recovery, including null-state acknowledgment");
+                Check(accepted.Success && accepted.Payload!.Value.Deserialize<ExperimentalAccepted>(BrokerStoreV2.Json)!.RunId != Guid.Empty && store.Read().ReasonCode == "recovery_stop_requested" && runtime.Recoveries == 0, "Stop accepted durably before asynchronous recovery, including null-state acknowledgment");
                 Check(broker.Handle(stop, owner).Success && queue.Count == 1, "accepted Stop replay cannot redispatch recovery");
                 Check(broker.Handle(stop, "S-1-5-18").Error?.Code == "unauthorized", "recovery replay remains owner isolated");
                 Task completion = queue.Execute(); await runtime.RecoveryEntered.Task.WaitAsync(TimeSpan.FromSeconds(5));
@@ -80,7 +80,7 @@ internal static class BrokerRecoveryChecks
                 Check(Call(broker, "start", new ExperimentalStartPayload { ExpectedSavedRevision = 4, DurationSeconds = 60 }).Error?.Code == "run_conflict", "concurrent Start cannot create duplicate recovery/worker");
                 runtime.RecoveryVerified.SetResult(); await completion.WaitAsync(TimeSpan.FromSeconds(5));
                 var stopped = State(broker);
-                Check(stopped.State == ExperimentalRunState.Stopped && stopped.ReasonCode == "recovery_verified_stopped" && stopped.RunId == run && stopped.SavedRevision == 4 && JsonSerializer.Serialize(stopped.SavedConfiguration, ExperimentalBrokerStore.Json) == JsonSerializer.Serialize(config, ExperimentalBrokerStore.Json), "only verified recovery stops; configuration/revision/old correlation preserved");
+                Check(stopped.State == ExperimentalRunState.Stopped && stopped.ReasonCode == "recovery_verified_stopped" && stopped.RunId == run && stopped.SavedRevision == 4 && JsonSerializer.Serialize(stopped.SavedConfiguration, BrokerStoreV2.Json) == JsonSerializer.Serialize(config, BrokerStoreV2.Json), "only verified recovery stops; configuration/revision/old correlation preserved");
                 Check(broker.Handle(stop, owner).Success && runtime.Recoveries == 1, "late replay remains same acknowledgment without new work");
                 // Ordinary Start/Ready/Stop still uses the existing lifecycle after recovery.
                 var start = Call(broker, "start", new ExperimentalStartPayload { ExpectedSavedRevision = 4, DurationSeconds = 60 });
@@ -93,9 +93,9 @@ internal static class BrokerRecoveryChecks
             }
             foreach (bool cancelRestart in new[] { false, true })
             {
-                var store = Store(oldRun); var runtime = new Runtime(); var queue = new Queue(); var broker = new ExperimentalBroker(owner, store, runtime, dispatchRuntime: queue.Dispatch);
+                var store = Store(oldRun); var runtime = new Runtime(); var queue = new Queue(); var broker = new BrokerV2(owner, store, runtime, dispatchRuntime: queue.Dispatch);
                 byte[] start = Request("start", new ExperimentalStartPayload { ExpectedSavedRevision = 4, DurationSeconds = 60 });
-                var response = broker.Handle(start, owner); Guid replacement = response.Payload!.Value.Deserialize<ExperimentalAccepted>(ExperimentalBrokerStore.Json)!.RunId;
+                var response = broker.Handle(start, owner); Guid replacement = response.Payload!.Value.Deserialize<ExperimentalAccepted>(BrokerStoreV2.Json)!.RunId;
                 Check(response.Success && replacement != oldRun && store.Read().RunId == oldRun && store.Read().ReasonCode == "recovery_start_requested" && queue.Count == 1, "Unknown Start records accepted new ID while keeping old observed identity during cleanup");
                 Check(broker.Handle(start, owner).Success && queue.Count == 1, "Unknown Start replay never queues duplicate replacement");
                 if (cancelRestart) Check(Call(broker, "stop", new ExperimentalStopPayload { RunId = oldRun }).Success, "overlapping Stop accepts observed old ID and cancels queued Start");
@@ -117,7 +117,7 @@ internal static class BrokerRecoveryChecks
             }
             // Same broker: preserve its still-pending original worker and queue cleanup behind it.
             {
-                var store = Store(null, ExperimentalRunState.Idle); var runtime = new Runtime { HoldOriginalStop = true }; var queue = new Queue(); var broker = new ExperimentalBroker(owner, store, runtime, dispatchRuntime: queue.Dispatch);
+                var store = Store(null, ExperimentalRunState.Idle); var runtime = new Runtime { HoldOriginalStop = true }; var queue = new Queue(); var broker = new BrokerV2(owner, store, runtime, dispatchRuntime: queue.Dispatch);
                 Call(broker, "start", new ExperimentalStartPayload { ExpectedSavedRevision = 4, DurationSeconds = 60 }); Task original = queue.Execute(); var running = await Running(broker, runtime);
                 runtime.Child!.Unknown();
                 Check(Call(broker, "start", new ExperimentalStartPayload { ExpectedSavedRevision = 4, DurationSeconds = 60 }).Success, "same broker accepts recovery Start while original worker retained");
@@ -132,26 +132,26 @@ internal static class BrokerRecoveryChecks
             }
             // Restarting the broker retains accepted-request dedup and never auto-replays recovery.
             {
-                var store = Store(oldRun); var queue = new Queue(); var runtime = new Runtime { MissingOwnershipProof = true }; var broker = new ExperimentalBroker(owner, store, runtime, dispatchRuntime: queue.Dispatch);
+                var store = Store(oldRun); var queue = new Queue(); var runtime = new Runtime { MissingOwnershipProof = true }; var broker = new BrokerV2(owner, store, runtime, dispatchRuntime: queue.Dispatch);
                 Check(Call(broker, "start", new ExperimentalStartPayload { ExpectedSavedRevision = 4, DurationSeconds = 60 }).Success, "Start can be accepted before local evidence is known");
                 await queue.Execute().WaitAsync(TimeSpan.FromSeconds(5));
                 Check(State(broker).State == ExperimentalRunState.Unknown && State(broker).ReasonCode == "recovery_driver_ownership_unproven" && runtime.Loads == 0 && runtime.Launches == 0 && store.Read().SavedRevision == 4, "failed fixed ownership evidence stays Unknown with specific reason and no replacement/config loss");
                 await broker.ShutdownAsync();
             }
             {
-                var store = Store(oldRun); var queue = new Queue(); var runtime = new Runtime(); var broker = new ExperimentalBroker(owner, store, runtime, dispatchRuntime: queue.Dispatch);
+                var store = Store(oldRun); var queue = new Queue(); var runtime = new Runtime(); var broker = new BrokerV2(owner, store, runtime, dispatchRuntime: queue.Dispatch);
                 byte[] request = Request("start", new ExperimentalStartPayload { ExpectedSavedRevision = 4, DurationSeconds = 60 }); broker.Handle(request, owner);
-                var afterRestart = new Runtime(); var reopened = new ExperimentalBroker(owner, store, afterRestart);
+                var afterRestart = new Runtime(); var reopened = new BrokerV2(owner, store, afterRestart);
                 Check(reopened.Handle(request, owner).Success && afterRestart.Recoveries == 0 && afterRestart.Loads == 0 && State(reopened).State == ExperimentalRunState.Unknown, "restart keeps accepted dedup but does not replay recovery/new run");
             }
             // Bounded original-intent history remains inside DB, not runtime layout.
             {
                 string runtimeDirectory = Path.Combine(root, "runtime"); Directory.CreateDirectory(runtimeDirectory);
-                string path = Path.Combine(runtimeDirectory, "experiment.db"); var store = new ExperimentalBrokerStore(path); store.BindOwner(owner);
+                string path = Path.Combine(runtimeDirectory, "experiment.db"); var store = new BrokerStoreV2(path); store.BindOwner(owner);
                 var saved = new ExperimentalState { State = ExperimentalRunState.Unknown, SavedRevision = 4, SavedConfiguration = config, RunId = oldRun, AppliedSavedRevision = 4 };
                 store.SaveState(saved);
-                for (int i = 0; i < 18; i++) { Guid run = Guid.NewGuid(); store.ArchiveRecoveryIntent(run, JsonSerializer.SerializeToUtf8Bytes(intent with { RunId = run }, ExperimentalBrokerStore.Json)); }
-                Check(JsonSerializer.Serialize(store.Read(), ExperimentalBrokerStore.Json) == JsonSerializer.Serialize(saved, ExperimentalBrokerStore.Json), "archiving preserves all SQLite saved state/config/revision bytes semantically");
+                for (int i = 0; i < 18; i++) { Guid run = Guid.NewGuid(); store.ArchiveRecoveryIntent(run, JsonSerializer.SerializeToUtf8Bytes(intent with { RunId = run }, BrokerStoreV2.Json)); }
+                Check(JsonSerializer.Serialize(store.Read(), BrokerStoreV2.Json) == JsonSerializer.Serialize(saved, BrokerStoreV2.Json), "archiving preserves all SQLite saved state/config/revision bytes semantically");
                 using var db = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = path, Mode = SqliteOpenMode.ReadOnly, Pooling = false }.ToString()); db.Open(); using var cmd = db.CreateCommand(); cmd.CommandText = "SELECT COUNT(*) FROM recovery_intents";
                 Check((long)cmd.ExecuteScalar()! == 16, "history is bounded to 16 original private intents");
                 Check(Directory.GetFiles(runtimeDirectory).Length == 1 && !Directory.EnumerateDirectories(runtimeDirectory).Any(), "recovery history adds no runtime files/subdirectories/sidecars");

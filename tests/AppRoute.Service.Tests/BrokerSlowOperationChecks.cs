@@ -14,19 +14,19 @@ internal static class BrokerSlowOperationChecks
             SchemaVersion = 2, Proxy = new() { Kind = ExperimentalProxyKind.HttpConnect, Ipv4 = "127.0.0.1", Port = 7890 }, Rules = [new() { Executable = @"C:\Apps\edge-fixture.exe", Action = ExperimentalAction.Proxy }],
             Acknowledge = new() { UnmatchedDirect = true, LoopbackExempt = true, MatchedNonTcpBlocked = true, ProxyIpv6Blocked = true, PrivateBypassNotImplemented = true }
         };
-        byte[] Request(string operation, object payload) => JsonSerializer.SerializeToUtf8Bytes(new ExperimentalRequest { Version = new(2,0), RequestId = Guid.NewGuid(), Operation = operation, Payload = JsonSerializer.SerializeToElement(payload, ExperimentalBrokerStore.Json) }, ExperimentalBrokerStore.Json);
-        ExperimentalResponse Call(ExperimentalBroker broker, string operation, object payload) => broker.Handle(Request(operation,payload),owner);
-        ExperimentalState State(ExperimentalBroker broker) => Call(broker,"get_state",new { }).Payload!.Value.Deserialize<ExperimentalState>(ExperimentalBrokerStore.Json)!;
+        byte[] Request(string operation, object payload) => JsonSerializer.SerializeToUtf8Bytes(new ExperimentalRequest { Version = new(2,0), RequestId = Guid.NewGuid(), Operation = operation, Payload = JsonSerializer.SerializeToElement(payload, BrokerStoreV2.Json) }, BrokerStoreV2.Json);
+        ExperimentalResponse Call(BrokerV2 broker, string operation, object payload) => broker.Handle(Request(operation,payload),owner);
+        ExperimentalState State(BrokerV2 broker) => Call(broker,"get_state",new { }).Payload!.Value.Deserialize<ExperimentalState>(BrokerStoreV2.Json)!;
         async Task Until(Func<bool> condition) { using var guard = new CancellationTokenSource(TimeSpan.FromSeconds(5)); while (!condition()) await Task.Delay(1,guard.Token); }
         string scratch = Path.GetFullPath(Path.Combine("tests","AppRoute.Service.Tests",".scratch"));
         string root = Path.Combine(scratch,"slow-"+Guid.NewGuid()); Directory.CreateDirectory(root); int serial = 0;
-        (ExperimentalBroker Broker, Guid Run, byte[] Start) Start(Runtime runtime)
+        (BrokerV2 Broker, Guid Run, byte[] Start) Start(Runtime runtime)
         {
-            var broker = new ExperimentalBroker(owner,new(Path.Combine(root,$"state-{++serial}.db")),runtime,observationDelay:_ => Task.CompletedTask);
+            var broker = new BrokerV2(owner,new(Path.Combine(root,$"state-{++serial}.db")),runtime,observationDelay:_ => Task.CompletedTask);
             Call(broker,"save",new ExperimentalSavePayload { ExpectedSavedRevision=0,Configuration=config });
             byte[] start=Request("start",new ExperimentalStartPayload { ExpectedSavedRevision=1,DurationSeconds=60 });
             var response=broker.Handle(start,owner);
-            return (broker,response.Payload!.Value.Deserialize<ExperimentalAccepted>(ExperimentalBrokerStore.Json)!.RunId,start);
+            return (broker,response.Payload!.Value.Deserialize<ExperimentalAccepted>(BrokerStoreV2.Json)!.RunId,start);
         }
         try
         {

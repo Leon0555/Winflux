@@ -10,7 +10,7 @@ internal sealed record DailyPrepareRequest(string Schema, Guid? OperationId, Gui
     long SavedRevision, DailyConfiguration Configuration, byte[] StageTemplate)
 {
     internal const string CurrentSchema = "Winflux.Daily.PrepareCandidate.v1";
-    internal static DailyPrepareRequest From(DailyPublication publication, Guid? operation = null, Guid expectedToken = default)
+    internal static DailyPrepareRequest From(RoutePublication publication, Guid? operation = null, Guid expectedToken = default)
         => new(
             CurrentSchema, operation, publication.RunId, publication.InstanceId, publication.NativeRevision - 1,
             expectedToken, publication.Token, publication.NativeRevision, publication.SavedRevision,
@@ -28,10 +28,10 @@ internal sealed record DailyPreparedReceipt(
     ulong NativeRevision,
     long SavedRevision,
     string StageTemplateSha256);
-internal sealed record DailyPreparedOriginal(DailyPublication Publication, DailyPreparedReceipt Receipt);
+internal sealed record DailyPreparedOriginal(RoutePublication Publication, DailyPreparedReceipt Receipt);
 internal sealed class DailyPreparationBoundary(
-    DailyPublications maps,
-    DailyStore store,
+    RoutePublications maps,
+    RoutingStore store,
     byte[] owner,
     DriverRelayBinding heldListener,
     Func<string, DriverApplicationId> resolve,
@@ -45,7 +45,7 @@ internal sealed class DailyPreparationBoundary(
     {
         lock (sync)
         {
-            var request = DailyStore.Parse<DailyPrepareRequest>(body);
+            var request = RoutingStore.Parse<DailyPrepareRequest>(body);
             if (request.Schema != DailyPrepareRequest.CurrentSchema ||
                 request.OperationId == Guid.Empty || request.RunId == Guid.Empty || request.InstanceId == Guid.Empty ||
                 request.PublicationId == Guid.Empty || request.NativeRevision == 0 || request.SavedRevision < 1 ||

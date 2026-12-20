@@ -9,12 +9,12 @@ internal sealed record DailyPublishCommand(string Schema, Guid RequestId, DailyP
 }
 internal sealed record DailyPublishReply(string Schema, Guid RequestId, Guid? OperationId, Guid RunId, Guid InstanceId,
     Guid PublicationId, ulong NativeRevision, long SavedRevision, string Outcome, string StageTemplateSha256);
-internal sealed record DailyPublishedOriginal(DailyPublication Publication, ExperimentalDriverReply Native);
+internal sealed record DailyPublishedOriginal(RoutePublication Publication, ExperimentalDriverReply Native);
 
 // Called on the existing owner control thread. No process/device factory, background worker,
 // listener, or public Apply entry. Duplicate callers observe the same original retained task.
-internal sealed class DailyWorkerPublication(DailyPreparationBoundary preparation, DailyPublications maps,
-    DailyDriverSession session, Action verifyOriginal, Action<DailyPublication> selectJournal, Action pauseAdmissions)
+internal sealed class DailyWorkerPublication(DailyPreparationBoundary preparation, RoutePublications maps,
+    DailyDriverSession session, Action verifyOriginal, Action<RoutePublication> selectJournal, Action pauseAdmissions)
 {
     internal const int Capacity = 32, MaximumReplyBytes = 4096;
     private readonly object sync = new();
@@ -72,7 +72,7 @@ internal sealed class DailyWorkerPublication(DailyPreparationBoundary preparatio
         DailyPreparedOriginal prepared;
         try
         {
-            prepared = preparation.PrepareOriginal(DailyStore.Bytes(request));
+            prepared = preparation.PrepareOriginal(RoutingStore.Bytes(request));
             verifyOriginal();
         }
         catch (Exception e) when (e is InvalidDataException or InvalidOperationException or ArgumentException or System.Text.Json.JsonException)
@@ -146,7 +146,7 @@ internal sealed class DailyWorkerPublication(DailyPreparationBoundary preparatio
     }
     internal static DailyPublishCommand ParseCommand(byte[] body)
     {
-        var command = DailyStore.Parse<DailyPublishCommand>(body);
+        var command = RoutingStore.Parse<DailyPublishCommand>(body);
         if (command.Schema != DailyPublishCommand.CurrentSchema ||
             command.RequestId == Guid.Empty || command.Candidate is null ||
             command.Candidate.Schema != DailyPrepareRequest.CurrentSchema ||
@@ -203,7 +203,7 @@ internal static class DailyPublicationFrames
             reply = DailyWorkerPublication.Reply(command, "Pending");
         }
         DailyWorkerPublication.ValidateReply(reply, command);
-        if (DailyStore.Bytes(reply).Length > DailyWorkerPublication.MaximumReplyBytes)
+        if (RoutingStore.Bytes(reply).Length > DailyWorkerPublication.MaximumReplyBytes)
             throw new InvalidDataException("Private publication reply bound exceeded.");
         await BrokerPrivateFrames.WriteAsync(output, reply);
     }

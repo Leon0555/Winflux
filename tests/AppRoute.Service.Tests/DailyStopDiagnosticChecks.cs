@@ -134,17 +134,17 @@ internal static class DailyStopDiagnosticChecks
         const string owner="S-1-5-21-101-202-303-1001";
         var upstream=new DailyUpstream{Id=Guid.NewGuid(),Name="SECRET proxy name",Kind=ExperimentalProxyKind.Socks5,Ipv4="192.0.2.5",Port=1080};
         var config=new DailyConfiguration{SchemaVersion=3,Upstreams=[upstream],Rules=[new(){Id=Guid.NewGuid(),Executable=@"C:\SECRET\a.exe",Enabled=true,Action=ExperimentalAction.Proxy,UpstreamId=upstream.Id}],Acknowledge=new(){UnmatchedDirect=true,LoopbackExempt=true,MatchedNonTcpBlocked=true,ProxyIpv6Blocked=true,PrivateBypassNotImplemented=true}};
-        byte[] Request(string operation,object payload)=>DailyStore.Bytes(new ExperimentalRequest{Version=new(3,0),RequestId=Guid.NewGuid(),Operation=operation,Payload=JsonSerializer.SerializeToElement(payload,DailyStore.Json)});
+        byte[] Request(string operation,object payload)=>RoutingStore.Bytes(new ExperimentalRequest{Version=new(3,0),RequestId=Guid.NewGuid(),Operation=operation,Payload=JsonSerializer.SerializeToElement(payload,RoutingStore.Json)});
         try
         {
             foreach(string failure in new[]{"none","exit","stderr","dispose","unload","probe","latch","persist"})
             {
-                string folder=Path.Combine(root,failure);Directory.CreateDirectory(folder);string path=Path.Combine(folder,"experiment.db");var store=DailyStore.CreateOffline(path,owner);Guid run=Guid.NewGuid();store.WriteState(store.Read() with{State=ExperimentalRunState.Starting,RunId=run,SavedRevision=1,SavedConfiguration=config});
-                DailyManagedRuntime? runtime=null;Worker? worker=null;var life=new Lifecycle{Failure=failure};var small=new System.Collections.Concurrent.ConcurrentQueue<DailyStopSignal>();
+                string folder=Path.Combine(root,failure);Directory.CreateDirectory(folder);string path=Path.Combine(folder,"experiment.db");var store=RoutingStore.CreateOffline(path,owner);Guid run=Guid.NewGuid();store.WriteState(store.Read() with{State=ExperimentalRunState.Starting,RunId=run,SavedRevision=1,SavedConfiguration=config});
+                WorkerRoutingRuntime? runtime=null;Worker? worker=null;var life=new Lifecycle{Failure=failure};var small=new System.Collections.Concurrent.ConcurrentQueue<DailyStopSignal>();
                 runtime=new(life,(start,observe,_)=>
                 {
                     var sidIdentity=new SecurityIdentifier(owner);byte[] sid=new byte[sidIdentity.BinaryLength];sidIdentity.GetBinaryForm(sid,0);var app=DriverApplicationId.FromNativeBlob(Encoding.Unicode.GetBytes(@"\device\harddiskvolume3\fixture.exe"+'\0'));
-                    var p=new DailyPublication(run,start.InstanceId,Guid.NewGuid(),1,1,config,sid,new(77,88,12345,0),_=>app);store.PrepareStart(p);
+                    var p=new RoutePublication(run,start.InstanceId,Guid.NewGuid(),1,1,config,sid,new(77,88,12345,0),_=>app);store.PrepareStart(p);
                     var stage=new DriverRequest(DriverCommand.Stage,1,0,1,p.Policy,p.Token);store.Journal(p.Token,stage,DailyDriverWire.Encode(stage));var activate=new DriverRequest(DriverCommand.Activate,2,0,1);store.Journal(p.Token,activate,DailyDriverWire.Encode(activate));
                     worker=new Worker(p,observe,runtime!.StopDiagnostics!,failure);return Task.FromResult<IBrokerWorker>(worker);
                 },store.VerifyReady,()=>
@@ -159,7 +159,7 @@ internal static class DailyStopDiagnosticChecks
                 },()=>new(77,88),store.VerifyTerminal,diagnosticsFactory:id=>new DailyStopTrace(id,signal:small.Enqueue));
                 var identity=await runtime.StartAsync(run,1,config,null);life.Trace=runtime.StopDiagnostics;
                 store.WriteState(store.Read() with{State=ExperimentalRunState.Running,ActiveConfiguration=config,ActiveSavedRevision=1,ActivePublicationId=identity.PublicationId,NativeRevision=1});
-                var broker=new DailyBroker(owner,store,runtime,true);
+                var broker=new RoutingBroker(owner,store,runtime,true);
                 Check(broker.Handle(Request("stop",new ExperimentalStopPayload{RunId=run}),owner).Success,failure+": original Stop accepted");
                 await worker!.Terminal.Task.WaitAsync(TimeSpan.FromSeconds(3));
                 Check(!broker.Pending.IsCompleted&&Has(runtime.StopDiagnostics!,"WorkerTerminal","Observed"),failure+": terminal receipt does not skip original process exit wait");
@@ -206,7 +206,7 @@ internal static class DailyStopDiagnosticChecks
         }
         public Task<IBrokerWorker> LaunchAsync(BrokerWorkerStart start,Action<BrokerWorkerObservation> observe,CancellationToken token)=>throw new NotSupportedException();
     }
-    private sealed class Worker(DailyPublication p,Action<BrokerWorkerObservation> observe,DailyStopTrace trace,string failure):IBrokerWorker
+    private sealed class Worker(RoutePublication p,Action<BrokerWorkerObservation> observe,DailyStopTrace trace,string failure):IBrokerWorker
     {
         private readonly TaskCompletionSource first=new(TaskCreationOptions.RunContinuationsAsynchronously),completion=new(TaskCreationOptions.RunContinuationsAsynchronously);
         internal TaskCompletionSource Terminal=new(TaskCreationOptions.RunContinuationsAsynchronously);internal TaskCompletionSource<int> Exit=new(TaskCreationOptions.RunContinuationsAsynchronously);internal int SendCount;

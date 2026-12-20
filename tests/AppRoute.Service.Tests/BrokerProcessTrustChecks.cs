@@ -34,7 +34,7 @@ internal static class BrokerProcessTrustChecks
         Check(!pending.IsCompleted && read==0 && closed==1 && first==1,"untrusted process closes private input and retains actual original exit wait");
         Check(observed is {Kind:"unknown",StartupFailure.Phase:"ProcessIdentity"} && observed.RunId==run,"synthesized trust failure keeps a specific bounded private diagnostic");
         ManagedBrokerWorker.ValidateObservation(observed!,run);
-        Check(JsonSerializer.SerializeToUtf8Bytes(observed!.StartupFailure,ExperimentalBrokerStore.Json).Length<=512,"private identity diagnostic uses existing fixed-label bounded schema");
+        Check(JsonSerializer.SerializeToUtf8Bytes(observed!.StartupFailure,BrokerStoreV2.Json).Length<=512,"private identity diagnostic uses existing fixed-label bounded schema");
         exited.SetResult(0);
         Check(!await pending,"even zero exit cannot turn failed identity into confirmed normal worker");
 
@@ -45,13 +45,13 @@ internal static class BrokerProcessTrustChecks
         {
             foreach(var phase in new[]{WorkerStartupPhase.ProcessIdentity,WorkerStartupPhase.DeviceOpen})
             {
-                var runtime=new Runtime(phase); var broker=new ExperimentalBroker(owner,new(Path.Combine(root,phase+".db")),runtime);
-                ExperimentalResponse Call(string operation,object payload)=>broker.Handle(JsonSerializer.SerializeToUtf8Bytes(new ExperimentalRequest {Version=new(2,0),RequestId=Guid.NewGuid(),Operation=operation,Payload=JsonSerializer.SerializeToElement(payload,ExperimentalBrokerStore.Json)},ExperimentalBrokerStore.Json),owner);
+                var runtime=new Runtime(phase); var broker=new BrokerV2(owner,new(Path.Combine(root,phase+".db")),runtime);
+                ExperimentalResponse Call(string operation,object payload)=>broker.Handle(JsonSerializer.SerializeToUtf8Bytes(new ExperimentalRequest {Version=new(2,0),RequestId=Guid.NewGuid(),Operation=operation,Payload=JsonSerializer.SerializeToElement(payload,BrokerStoreV2.Json)},BrokerStoreV2.Json),owner);
                 var config=new ExperimentalConfiguration {SchemaVersion=2,Proxy=new(){Kind=ExperimentalProxyKind.HttpConnect,Ipv4="127.0.0.1",Port=7890},Rules=[new(){Executable=@"C:\Apps\edge-fixture.exe",Action=ExperimentalAction.Proxy}],Acknowledge=new(){UnmatchedDirect=true,LoopbackExempt=true,MatchedNonTcpBlocked=true,ProxyIpv6Blocked=true,PrivateBypassNotImplemented=true}};
                 Call("save",new ExperimentalSavePayload {ExpectedSavedRevision=0,Configuration=config});
                 Check(Call("start",new ExperimentalStartPayload {ExpectedSavedRevision=1,DurationSeconds=60}).Success,"normal accepted start precedes private identity/error result");
                 await runtime.Disposed.Task.WaitAsync(TimeSpan.FromSeconds(5)); await broker.ShutdownAsync();
-                var state=Call("get_state",new{}).Payload!.Value.Deserialize<ExperimentalState>(ExperimentalBrokerStore.Json)!;
+                var state=Call("get_state",new{}).Payload!.Value.Deserialize<ExperimentalState>(BrokerStoreV2.Json)!;
                 string reason=phase==WorkerStartupPhase.ProcessIdentity?"worker_identity_unconfirmed":"worker_outcome_unknown";
                 Check(state.State==ExperimentalRunState.Unknown && state.ReasonCode==reason,"unconfirmed exit preserves earlier specific Unknown: "+reason);
                 Check(runtime.Authorizations==0 && runtime.Unloads==0 && state.SavedRevision==1,"untrusted/unconfirmed worker cannot authorize policy work, unload or lose config");

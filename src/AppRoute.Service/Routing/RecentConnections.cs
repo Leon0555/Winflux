@@ -3,7 +3,7 @@ using AppRoute.Contracts;
 namespace AppRoute.Service;
 
 // Record tolerates brief collection contention with one bounded wait; producers perform no I/O.
-internal sealed class DailyRecentConnections
+internal sealed class RecentConnections
 {
     private const int RecordLockTimeoutMilliseconds = 50;
     private readonly object sync = new();

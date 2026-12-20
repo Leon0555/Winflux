@@ -29,9 +29,9 @@ internal static class ProxyLoginChecks
         foreach (var s in new[] { "fake-user-", "test-only-", Basic })
             Require(bytes.IndexOf(Encoding.UTF8.GetBytes(s)) < 0 && bytes.IndexOf(Encoding.Unicode.GetBytes(s)) < 0, "Clear credential data found.");
     }
-    static byte[] Request(string op, object data) => DailyStore.Bytes(new ExperimentalRequest {
+    static byte[] Request(string op, object data) => RoutingStore.Bytes(new ExperimentalRequest {
         Version = new(3, 0), Operation = op, RequestId = Guid.NewGuid(),
-        Payload = JsonSerializer.SerializeToElement(data, DailyStore.Json)
+        Payload = JsonSerializer.SerializeToElement(data, RoutingStore.Json)
     });
 
     internal static async Task RunAsync()
@@ -44,9 +44,9 @@ internal static class ProxyLoginChecks
         var port = ((IPEndPoint)listener.LocalEndpoint).Port;
         var id = Guid.NewGuid();
         var input = new DailyProtectLoginPayload(id, ExperimentalProxyKind.HttpConnect, Host, port, Login, Secret);
-        var store = DailyStore.CreateOffline(file, Owner);
-        var probe = new DailyUpstreamProbe(DailyUpstreamProbeChecks.ReadMarker);
-        var broker = new DailyBroker(Owner, store, probe: probe);
+        var store = RoutingStore.CreateOffline(file, Owner);
+        var probe = new UpstreamProbe(DailyUpstreamProbeChecks.ReadMarker);
+        var broker = new RoutingBroker(Owner, store, probe: probe);
         var map = new PendingLogins();
         var editor = new ServiceEditor(new RoutingClient(new EditorChecks.Transport(broker)), map);
         try
@@ -61,7 +61,7 @@ internal static class ProxyLoginChecks
             var transient = Request("protect_login", input);
             var result = await broker.HandleAsync(transient, Owner);
             Require(result.Success && transient.All(b => b == 0), "Protection frame cleared.");
-            NoClear(DailyStore.Bytes(result));
+            NoClear(RoutingStore.Bytes(result));
             Require(DailyRoutingValidation.ValidLogin(input with { Kind = ExperimentalProxyKind.Socks5, Username = "a:b" }), "SOCKS allows colon.");
             Require(!input.ToString().Contains(Login) && !new ProxyCredentials(Login, Secret).ToString().Contains(Secret), "Diagnostic redaction.");
             Pass("Only the owner can seal credentials, invalid endpoints, controls, oversized UTF-8 and malformed Basic rejected");
@@ -76,21 +76,21 @@ internal static class ProxyLoginChecks
                 editor.Execute(new("daily.save", Guid.NewGuid(), revision.ToString(), new([p], [rule]), true));
             Require((await Save(0, proxy)).revision == "1", "Authenticated configuration save.");
             map.Clear();
-            var state = new DailyStore(file, Owner).Read();
+            var state = new RoutingStore(file, Owner).Read();
             var config = state.SavedConfiguration!;
             var saved = config.Upstreams.Single();
-            Require(DailyLogin.Open(saved) == new ProxyCredentials(Login, Secret), "Decrypt after reopen.");
-            var web = DailyStore.Bytes(ServiceSnapshot.Project(state, null));
+            Require(ProxyCredentialProtection.Open(saved) == new ProxyCredentials(Login, Secret), "Decrypt after reopen.");
+            var web = RoutingStore.Bytes(ServiceSnapshot.Project(state, null));
             NoClear(web);
             Require(!Encoding.UTF8.GetString(web).Contains("dp1.") && Encoding.UTF8.GetString(web).Contains(staged.auth!), "Web only received reference.");
-            NoClear(DailyStore.Bytes(state));
+            NoClear(RoutingStore.Bytes(state));
             var sealedBytes = Convert.FromBase64String(saved.ProtectedLogin![4..]);
             sealedBytes[^1] ^= 1;
             foreach (var wrong in new[] { saved with { Id = Guid.NewGuid() }, saved with { Port = port == 65535 ? 443 : port + 1 },
                 saved with { Ipv4 = "127.0.0.2" }, saved with { Kind = ExperimentalProxyKind.Socks5 },
                 saved with { ProtectedLogin = "dp1." + Convert.ToBase64String(sealedBytes) } })
             {
-                try { _ = DailyLogin.Open(wrong); throw new InvalidOperationException("Misbound credentials decrypted."); }
+                try { _ = ProxyCredentialProtection.Open(wrong); throw new InvalidOperationException("Misbound credentials decrypted."); }
                 catch (InvalidDataException) { }
                 var change = new DailySavePayload(1, config with { Upstreams = [wrong] });
                 Require(!(await broker.HandleAsync(Request("save", change), Owner)).Success && store.Read().SavedRevision == 1,
@@ -103,7 +103,7 @@ internal static class ProxyLoginChecks
             await CheckWire(listener, saved, editor, probe);
             var next = await Protect(command with { password = Secret + "2" });
             Require(next.auth != staged.auth && (await Save(2, proxy with { auth = next.auth })).revision == "3" &&
-                DailyLogin.Open(store.Read().SavedConfiguration!.Upstreams.Single())!.Password == Secret + "2", "Password rotation.");
+                ProxyCredentialProtection.Open(store.Read().SavedConfiguration!.Upstreams.Single())!.Password == Secret + "2", "Password rotation.");
             map.Clear();
             Require((await Save(3, proxy with { auth = null })).revision == "4" &&
                 store.Read().SavedConfiguration!.Upstreams.Single().ProtectedLogin == null, "Explicit removal.");
@@ -131,11 +131,11 @@ internal static class ProxyLoginChecks
             "\r\nProxy-Authorization: Basic " + Basic + "\r\n\r\n"), ct);
         await stream.WriteAsync(Encoding.ASCII.GetBytes(reject ? "HTTP/1.1 407 Authentication Required\r\n\r\n" : "HTTP/1.1 200 OK\r\n\r\nM"), ct);
     }
-    static async Task CheckWire(TcpListener listener, DailyUpstream http, ServiceEditor editor, DailyUpstreamProbe probe)
+    static async Task CheckWire(TcpListener listener, DailyUpstream http, ServiceEditor editor, UpstreamProbe probe)
     {
         var source = new DailyProtectLoginPayload(http.Id, http.Kind, http.Ipv4, http.Port, Login, Secret);
         DailyUpstream As(ExperimentalProxyKind kind) => http with {
-            Kind = kind, ProtectedLogin = DailyLogin.Seal(source with { Kind = kind }).Blob
+            Kind = kind, ProtectedLogin = ProxyCredentialProtection.Seal(source with { Kind = kind }).Blob
         };
         using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(20));
         var ct = limit.Token;
@@ -190,7 +190,7 @@ internal static class ProxyLoginChecks
         await CheckTls(listener, As(ExperimentalProxyKind.HttpsConnect), probe, ct);
     }
 
-    static async Task CheckTls(TcpListener listener, DailyUpstream https, DailyUpstreamProbe probe, CancellationToken ct)
+    static async Task CheckTls(TcpListener listener, DailyUpstream https, UpstreamProbe probe, CancellationToken ct)
     {
         using var key = RSA.Create(2048);
         var now = DateTimeOffset.UtcNow;
@@ -251,7 +251,7 @@ internal static class ProxyLoginChecks
             }
         }, ct);
         await using var tunnel = new UpstreamTunnel(client, ssl);
-        await UpstreamConnector.HttpAsync(ssl, "example.com", 443, DailyLogin.Open(https), ct);
+        await UpstreamConnector.HttpAsync(ssl, "example.com", 443, ProxyCredentialProtection.Open(https), ct);
         await DailyUpstreamProbeChecks.ReadMarker(ssl, ct);
         await tunnel.CompleteWritesAsync(ct);
         await accepted;

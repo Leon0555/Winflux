@@ -3,7 +3,7 @@ using AppRoute.Contracts;
 
 namespace AppRoute.Service;
 
-internal sealed class ExperimentalBrokerPipe(ExperimentalBroker broker, string owner)
+internal sealed class BrokerPipeV2(BrokerV2 broker, string owner)
 {
     internal string PipeName => ExperimentalProtocol.PipePrefix + owner;
     internal async Task RunAsync(CancellationToken stop, Action? listening = null)

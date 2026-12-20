@@ -27,7 +27,7 @@ internal static class AttributedInstallationChecks
         }
         var lower=Pair();foreach(var key in lower.Keys.ToArray())lower[key]=lower[key].ToLowerInvariant();BrokerInstallation.ValidateAttributedPayloads(lower);Check(true,"hex text casing does not change exact digest identity");
         int factories=0;
-        Reject(()=>ExperimentalBrokerScm.Run("unused",false,(_,_,_)=>{factories++;throw new Exception("must not invoke");}),"non-daily factory refused before SCM dispatcher, installation or factory invocation");
+        Reject(()=>BrokerServiceHost.Run("unused",false,(_,_,_)=>{factories++;throw new Exception("must not invoke");}),"non-daily factory refused before SCM dispatcher, installation or factory invocation");
         Check(factories==0,"disallowed factory has no side effects");
         Console.WriteLine($"ALL {passed} ATTRIBUTED INSTALLATION CHECKS PASSED; pure pairing policy and pre-SCM guard only; no SYSTEM/path/ACL/SCM/device/network execution.");
     }

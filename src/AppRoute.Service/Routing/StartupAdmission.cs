@@ -4,11 +4,11 @@ using System.Text.Json;
 
 namespace AppRoute.Service;
 
-internal sealed class DailyStartupAdmission(FileStream gate, string root, Action<string, bool> verify) : IDisposable
+internal sealed class StartupAdmission(FileStream gate, string root, Action<string, bool> verify) : IDisposable
 {
-    internal static DailyStartupAdmission Enter() => EnterFixed(false);
-    internal static DailyStartupAdmission EnterMaintenance() => EnterFixed(true);
-    private static DailyStartupAdmission EnterFixed(bool maintenance)
+    internal static StartupAdmission Enter() => EnterFixed(false);
+    internal static StartupAdmission EnterMaintenance() => EnterFixed(true);
+    private static StartupAdmission EnterFixed(bool maintenance)
     {
         DriverDeviceAuthorization.AssertCurrent(true);
         string root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "WinfluxV3Lifecycle");
@@ -16,7 +16,7 @@ internal sealed class DailyStartupAdmission(FileStream gate, string root, Action
         return Open(root, VerifyProtected, maintenance);
     }
     // Internal filesystem seam for local tests; production has no path/ACL override or creation fallback.
-    internal static DailyStartupAdmission Open(string root, Action<string, bool> verify, bool maintenance = false)
+    internal static StartupAdmission Open(string root, Action<string, bool> verify, bool maintenance = false)
     {
         verify(root, true);
         string path = Path.Combine(root, "registration.lock");

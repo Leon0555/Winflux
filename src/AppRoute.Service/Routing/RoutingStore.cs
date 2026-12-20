@@ -7,7 +7,7 @@ using Microsoft.Data.Sqlite;
 
 namespace AppRoute.Service;
 
-internal sealed class DailyStore
+internal sealed class RoutingStore
 {
     internal static readonly JsonSerializerOptions Json = Options();
     private static JsonSerializerOptions Options() => DailyRoutingProtocol.CreateJsonOptions();
@@ -30,7 +30,7 @@ internal sealed class DailyStore
         return doc.RootElement.Deserialize<T>(Json) ?? throw new JsonException();
     }
     private readonly string path, owner;
-    internal DailyStore(string path, string owner)
+    internal RoutingStore(string path, string owner)
     {
         this.path = path;
         this.owner = owner;
@@ -84,7 +84,7 @@ internal sealed class DailyStore
         cmd.Parameters.AddWithValue("$body", Bytes(state));
         cmd.ExecuteNonQuery();
     }
-    internal static DailyStore CreateOffline(string path, string owner)
+    internal static RoutingStore CreateOffline(string path, string owner)
     {
         using (var file = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None))
         {
@@ -185,7 +185,7 @@ internal sealed class DailyStore
         string fingerprint,
         ExperimentalResponse response,
         DailyRoutingState state,
-        DailyPublication? candidate = null,
+        RoutePublication? candidate = null,
         DailyRoutingState? previous = null)
     {
         ValidateState(state);
@@ -369,7 +369,7 @@ internal sealed class DailyStore
         if (cmd.ExecuteNonQuery() != 1)
             throw new InvalidDataException("Missing/duplicate original publication intent.");
     }
-    internal void PrepareStart(DailyPublication candidate)
+    internal void PrepareStart(RoutePublication candidate)
     {
         using var db = Open();
         Verify(db, owner);
@@ -436,7 +436,7 @@ internal sealed class DailyStore
             throw new InvalidDataException("Terminal differs from original verified runtime identity.");
         VerifyPublicationEvidence(value, retained);
     }
-    internal void VerifyExpectedReady(DailyRuntimeIdentity value, DailyPublishCommand command, DailyPublication candidate)
+    internal void VerifyExpectedReady(DailyRuntimeIdentity value, DailyPublishCommand command, RoutePublication candidate)
     {
         var request = command.Candidate;
         if (request.RunId != candidate.RunId ||
@@ -471,7 +471,7 @@ internal sealed class DailyStore
             throw new InvalidDataException("Different current active publication.");
         VerifyExpectedRow(cmd, candidate);
     }
-    internal void VerifyRejectedReady(DailyRuntimeIdentity value, DailyPublishCommand command, DailyPublication candidate, DailyRoutingState before)
+    internal void VerifyRejectedReady(DailyRuntimeIdentity value, DailyPublishCommand command, RoutePublication candidate, DailyRoutingState before)
     {
         var request = command.Candidate;
         if (value.RunId != before.RunId ||
@@ -517,7 +517,7 @@ internal sealed class DailyStore
             System.Buffers.Binary.BinaryPrimitives.ReadUInt16LittleEndian(((byte[])row[4]).AsSpan(144)) != value.ListenerPort)
             throw new InvalidDataException("Rejected prior journal differs.");
     }
-    private static void VerifyExpectedRow(SqliteCommand cmd, DailyPublication p, bool requireActivate = true, IDailyAttributedRuntime? attributed = null)
+    private static void VerifyExpectedRow(SqliteCommand cmd, RoutePublication p, bool requireActivate = true, IAppRoutingRuntime? attributed = null)
     {
         cmd.Parameters.Clear();
         cmd.CommandText = "SELECT run,instance,revision,configuration,ordinal_map,stage_template,stage_request,activate_request FROM daily_publications WHERE token=$token";
@@ -554,12 +554,12 @@ internal sealed class DailyStore
     }
     internal DailyRoutingState CompleteApply(
         Guid operation,
-        DailyPublication p,
+        RoutePublication p,
         DailyRoutingState before,
-        DailyPublishOutcome outcome,
+        PublishOutcome outcome,
         bool healthy,
         bool stopping,
-        IDailyAttributedRuntime? attributed = null)
+        IAppRoutingRuntime? attributed = null)
     {
         byte[] committed;
         ValidateState(before);
@@ -587,9 +587,9 @@ internal sealed class DailyStore
             var next = latest with
             {
                 ApplyPhase = DailyApplyPhase.Unknown,
-                ReasonCode = stopping ? "daily_stop_waiting_original" : outcome == DailyPublishOutcome.Observed ? "daily_fake_native_only" : "daily_publication_unknown"
+                ReasonCode = stopping ? "daily_stop_waiting_original" : outcome == PublishOutcome.Observed ? "daily_fake_native_only" : "daily_publication_unknown"
             };
-            if (!stopping && outcome == DailyPublishOutcome.Rejected && healthy)
+            if (!stopping && outcome == PublishOutcome.Rejected && healthy)
             {
                 VerifyExpectedRow(cmd, p, false);
                 next = before with
@@ -601,7 +601,7 @@ internal sealed class DailyStore
                     ReasonCode = "daily_publication_rejected"
                 };
             }
-            else if (!stopping && outcome == DailyPublishOutcome.Observed && healthy)
+            else if (!stopping && outcome == PublishOutcome.Observed && healthy)
             {
                 VerifyExpectedRow(cmd, p, attributed: attributed);
                 if (attributed is not null &&

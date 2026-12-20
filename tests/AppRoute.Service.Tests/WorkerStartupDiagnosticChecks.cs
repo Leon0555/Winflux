@@ -29,14 +29,14 @@ internal static class WorkerStartupDiagnosticChecks
             Check(ReferenceEquals(original, caught), "diagnostic preserves original thrown exception at " + phase);
             diagnostic.Capture(new IOException("later cleanup failure"));
             Check(diagnostic.Failure is { Error: "Win32", Win32Error: 5 } value && value.Phase == phase.ToString(), "first failure and phase survive later cleanup at " + phase);
-            string json = JsonSerializer.Serialize(diagnostic.Failure, ExperimentalBrokerStore.Json);
+            string json = JsonSerializer.Serialize(diagnostic.Failure, BrokerStoreV2.Json);
             Check(Encoding.UTF8.GetByteCount(json) <= 512 && !json.Contains("SECRET") && !json.Contains("sensitive") && !json.Contains("192.0.2.3") && !json.Contains("password"), "diagnostic bounded/redacted at " + phase);
         }
         var successful = new WorkerStartupDiagnostic();
-        var plan = successful.Run(WorkerStartupPhase.ApplicationIdentity, () => ManagedExperimentalWorker.ToPlan(config, owner, _ => app));
+        var plan = successful.Run(WorkerStartupPhase.ApplicationIdentity, () => RoutingWorker.ToPlan(config, owner, _ => app));
         Check(successful.Failure is null && plan.Rules.Select(r => r.Action).SequenceEqual(new[] { DriverRuleAction.Block, DriverRuleAction.Direct }), "exact Block+explicit Direct plan remains unchanged through successful diagnostic wrapper");
         int resolves = 0; var failedResolution = new WorkerStartupDiagnostic();
-        try { failedResolution.Run(WorkerStartupPhase.ApplicationIdentity, () => ManagedExperimentalWorker.ToPlan(config, owner, _ => ++resolves == 2 ? throw new UnauthorizedAccessException("private path") : app)); } catch (UnauthorizedAccessException) { }
+        try { failedResolution.Run(WorkerStartupPhase.ApplicationIdentity, () => RoutingWorker.ToPlan(config, owner, _ => ++resolves == 2 ? throw new UnauthorizedAccessException("private path") : app)); } catch (UnauthorizedAccessException) { }
         Check(resolves == 2 && failedResolution.Failure is { Phase: "ApplicationIdentity", Error: "Access" }, "failure resolving second exact rule is separated from native stages");
         var policy = new ExperimentalDriverPolicy(plan.OwnerSid, plan.Rules);
         foreach (var failedCommand in new[] { DriverCommand.Stage, DriverCommand.Activate })
@@ -59,21 +59,21 @@ internal static class WorkerStartupDiagnosticChecks
         Guid run = Guid.NewGuid(); var failure = timeout.Failure!;
         var observation = new BrokerWorkerObservation("unknown", run, null, false, false, false, true, failure);
         ManagedBrokerWorker.ValidateObservation(observation, run);
-        byte[] observationBytes = JsonSerializer.SerializeToUtf8Bytes(observation, ExperimentalBrokerStore.Json);
+        byte[] observationBytes = JsonSerializer.SerializeToUtf8Bytes(observation, BrokerStoreV2.Json);
         Check(ExperimentalProtocol.Parse<BrokerWorkerObservation>(observationBytes).StartupFailure == failure, "existing private frame carries strict optional diagnostic");
         Reject(() => ManagedBrokerWorker.ValidateObservation(observation with { Kind = "ready", GateOpen = true, ControlPending = false, ObservedNativeRevision = 1 }, run), "diagnostic cannot authorize ready");
         Reject(() => ManagedBrokerWorker.ValidateObservation(observation with { StartupFailure = failure with { Phase = "arbitrary path" } }, run), "arbitrary phase labels rejected");
         Reject(() => ManagedBrokerWorker.ValidateObservation(observation with { StartupFailure = failure with { Error = "arbitrary message" } }, run), "arbitrary error labels rejected");
         var legacy = observation with { StartupFailure = null };
-        Check(!JsonSerializer.Serialize(legacy, ExperimentalBrokerStore.Json).Contains("startupFailure") && ExperimentalProtocol.Parse<BrokerWorkerObservation>(JsonSerializer.SerializeToUtf8Bytes(legacy, ExperimentalBrokerStore.Json)).StartupFailure is null, "absent diagnostic retains original private frame shape");
+        Check(!JsonSerializer.Serialize(legacy, BrokerStoreV2.Json).Contains("startupFailure") && ExperimentalProtocol.Parse<BrokerWorkerObservation>(JsonSerializer.SerializeToUtf8Bytes(legacy, BrokerStoreV2.Json)).StartupFailure is null, "absent diagnostic retains original private frame shape");
 
         var intent = new PrivateWorkerRun("Winflux.Experimental.PrivateRun.v1", run, 17, 123, 60, config);
-        byte[] originalIntent = JsonSerializer.SerializeToUtf8Bytes(intent, ExperimentalBrokerStore.Json);
+        byte[] originalIntent = JsonSerializer.SerializeToUtf8Bytes(intent, BrokerStoreV2.Json);
         using var retained = new MemoryStream(); retained.Write(originalIntent);
         WorkerStartupDiagnostic.Preserve(retained, run, failure);
         byte[] withFailure = retained.ToArray();
         var restored = ExperimentalProtocol.Parse<PrivateWorkerRun>(withFailure);
-        Check(restored.StartupFailure == failure && restored.RunId == run && JsonSerializer.Serialize(restored.Configuration, ExperimentalBrokerStore.Json) == JsonSerializer.Serialize(config, ExperimentalBrokerStore.Json), "existing run intent retains original identity/configuration and diagnostic");
+        Check(restored.StartupFailure == failure && restored.RunId == run && JsonSerializer.Serialize(restored.Configuration, BrokerStoreV2.Json) == JsonSerializer.Serialize(config, BrokerStoreV2.Json), "existing run intent retains original identity/configuration and diagnostic");
         Check(withFailure.AsSpan(0, originalIntent.Length - 1).SequenceEqual(originalIntent.AsSpan(0, originalIntent.Length - 1)) && withFailure.Length - originalIntent.Length <= 512, "all original intent content retained with at most one bounded suffix");
         WorkerStartupDiagnostic.Preserve(retained, run, failure with { Phase = "Activate" });
         Check(retained.ToArray().SequenceEqual(withFailure), "retained diagnostic is first-only without history growth");
@@ -86,7 +86,7 @@ internal static class WorkerStartupDiagnosticChecks
         Check(!pending.IsCompleted && published == 1 && closed == 1, "diagnostic Unknown still closes channel and retains original process wait");
         originalExit.SetResult(1);
         Check(!await pending, "diagnostic never converts Unknown to confirmed normal exit");
-        Check(!JsonSerializer.Serialize(new ExperimentalState { State = ExperimentalRunState.Unknown, SavedRevision = 4, ReasonCode = "worker_outcome_unknown" }, ExperimentalBrokerStore.Json).Contains("startupFailure"), "public state contract has no new diagnostic field");
+        Check(!JsonSerializer.Serialize(new ExperimentalState { State = ExperimentalRunState.Unknown, SavedRevision = 4, ReasonCode = "worker_outcome_unknown" }, BrokerStoreV2.Json).Contains("startupFailure"), "public state contract has no new diagnostic field");
         Console.WriteLine($"ALL {passed} WORKER STARTUP DIAGNOSTIC CHECKS PASSED; fake transport, memory streams and observation pump only; no native/process/network/file writes.");
         return passed;
     }

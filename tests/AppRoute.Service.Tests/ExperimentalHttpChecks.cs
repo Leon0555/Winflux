@@ -24,10 +24,10 @@ internal static class ExperimentalHttpChecks
         };
         foreach (var kind in new[] { ExperimentalProxyKind.HttpConnect, ExperimentalProxyKind.Socks5 })
         {
-            var mapped = ManagedExperimentalWorker.ToPlan(config with { Proxy = config.Proxy with { Kind = kind } }, "S-1-5-18", _ => appId);
+            var mapped = RoutingWorker.ToPlan(config with { Proxy = config.Proxy with { Kind = kind } }, "S-1-5-18", _ => appId);
             Check(mapped.Upstream.Kind == (kind == ExperimentalProxyKind.HttpConnect ? ProxyKind.HttpConnect : ProxyKind.Socks5) && mapped.Upstream.SecretId is null, "managed worker explicitly maps " + kind);
         }
-        try { ManagedExperimentalWorker.ToPlan(config with { Proxy = config.Proxy with { Kind = (ExperimentalProxyKind)99 } }, "S-1-5-18", _ => throw new Exception("resolver must not run")); throw new Exception("bad kind accepted"); }
+        try { RoutingWorker.ToPlan(config with { Proxy = config.Proxy with { Kind = (ExperimentalProxyKind)99 } }, "S-1-5-18", _ => throw new Exception("resolver must not run")); throw new Exception("bad kind accepted"); }
         catch (InvalidDataException) { Check(true, "invalid managed kind rejected before identity resolver"); }
 
         // Real HTTP server and payload sockets, with substitute redirect metadata/control only.
@@ -136,7 +136,7 @@ internal static class ExperimentalHttpChecks
         using (var upstream = Listener())
         using (var control = new ExperimentalHostChecks.HostControl { BlockCall = 4 })
         {
-            var plan = ManagedExperimentalWorker.ToPlan(config with { Proxy = config.Proxy with { Port = Port(upstream) } }, "S-1-5-18", _ => appId);
+            var plan = RoutingWorker.ToPlan(config with { Proxy = config.Proxy with { Port = Port(upstream) } }, "S-1-5-18", _ => appId);
             var io = new ExperimentalHostChecks.HostRedirectIo();
             var host = new ExperimentalIpv4Host(plan, () => control, io, () => new(123, 456)); host.Start();
             try

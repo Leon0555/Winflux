@@ -16,7 +16,7 @@ internal static class ContinuousRunChecks
         foreach(int? duration in new int?[]{null,1,600})
         {
             var intent=new PrivateWorkerRun("Winflux.Experimental.PrivateRun.v1",run,17,123,duration,config);
-            byte[] bytes=JsonSerializer.SerializeToUtf8Bytes(intent,ExperimentalBrokerStore.Json);
+            byte[] bytes=JsonSerializer.SerializeToUtf8Bytes(intent,BrokerStoreV2.Json);
             using var json=JsonDocument.Parse(bytes);
             Check(json.RootElement.TryGetProperty("durationSeconds",out var field) && (duration is null?field.ValueKind==JsonValueKind.Null:field.GetInt32()==duration),"private duration field always present, including explicit null or legacy bound "+duration);
             var parsed=ExperimentalProtocol.Parse<PrivateWorkerRun>(bytes);
@@ -34,7 +34,7 @@ internal static class ContinuousRunChecks
         // No native factory/host can be reached until this production authorization helper returns.
         using(var input=new PendingInput())using(var stop=ExperimentalHostCli.CreateStopSource(null))
         {
-            Task authorization=ManagedExperimentalWorker.ReadStartAuthorizationAsync(input,run,stop.Token);
+            Task authorization=RoutingWorker.ReadStartAuthorizationAsync(input,run,stop.Token);
             Check(!authorization.IsCompleted && !stop.IsCancellationRequested,"continuous preauthorization remains pending on original private channel without policy authorization");
             input.End();bool eof=false;try{await authorization;}catch(EndOfStreamException){eof=true;}
             Check(eof,"preauthorization EOF exits before application resolution/native policy work");
@@ -42,23 +42,23 @@ internal static class ContinuousRunChecks
         foreach(var command in new[]{new WorkerCommand("start",run,null,null),new WorkerCommand("stop",run,null,null),new WorkerCommand("start",Guid.NewGuid(),null,null),new WorkerCommand("start",run,600,null)})
         {
             using var frame=new MemoryStream();await BrokerPrivateFrames.WriteAsync(frame,command);frame.Position=0;bool authorized=true;
-            try{await ManagedExperimentalWorker.ReadStartAuthorizationAsync(frame,run,CancellationToken.None);}catch(InvalidDataException){authorized=false;}
+            try{await RoutingWorker.ReadStartAuthorizationAsync(frame,run,CancellationToken.None);}catch(InvalidDataException){authorized=false;}
             Check(authorized==(command.Kind=="start"&&command.RunId==run&&command.DurationSeconds is null),"private start authorization remains exact and cannot smuggle duration/control changes");
         }
         using(var invalid=new MemoryStream())using(var stop=ExperimentalHostCli.CreateStopSource(null))
         {
             await BrokerPrivateFrames.WriteAsync(invalid,new WorkerCommand("stop",Guid.NewGuid(),null,null));invalid.Position=0;int unknown=0;
-            await ManagedExperimentalWorker.ReadCooperativeStopAsync(invalid,run,stop.Cancel,()=>{unknown++;return Task.CompletedTask;});
+            await RoutingWorker.ReadCooperativeStopAsync(invalid,run,stop.Cancel,()=>{unknown++;return Task.CompletedTask;});
             Check(unknown==1&&stop.IsCancellationRequested,"invalid private command still marks unknown and cancels a continuous run");
         }
 
-        byte[] Request(string operation,object payload)=>JsonSerializer.SerializeToUtf8Bytes(new ExperimentalRequest{Version=new(2,0),RequestId=Guid.NewGuid(),Operation=operation,Payload=JsonSerializer.SerializeToElement(payload,ExperimentalBrokerStore.Json)},ExperimentalBrokerStore.Json);
+        byte[] Request(string operation,object payload)=>JsonSerializer.SerializeToUtf8Bytes(new ExperimentalRequest{Version=new(2,0),RequestId=Guid.NewGuid(),Operation=operation,Payload=JsonSerializer.SerializeToElement(payload,BrokerStoreV2.Json)},BrokerStoreV2.Json);
         string scratch=Path.GetFullPath(Path.Combine("tests","AppRoute.Service.Tests",".scratch"));string root=Path.Combine(scratch,"continuous-"+Guid.NewGuid());Directory.CreateDirectory(root);int serial=0;
         try
         {
             foreach(var trial in new[]{(Duration:(int?)null,Eof:false),(Duration:(int?)null,Eof:true),(Duration:(int?)600,Eof:false)})
             {
-                var store=new ExperimentalBrokerStore(Path.Combine(root,$"state-{++serial}.db"));var runtime=new Runtime();var broker=new ExperimentalBroker(owner,store,runtime,observationDelay:_=>Task.CompletedTask);
+                var store=new BrokerStoreV2(Path.Combine(root,$"state-{++serial}.db"));var runtime=new Runtime();var broker=new BrokerV2(owner,store,runtime,observationDelay:_=>Task.CompletedTask);
                 ExperimentalResponse Call(string operation,object payload)=>broker.Handle(Request(operation,payload),owner);
                 Call("save",new ExperimentalSavePayload{ExpectedSavedRevision=0,Configuration=config});
                 foreach(object bad in new object[]{new{expectedSavedRevision=1},new{expectedSavedRevision=1,durationSeconds=0},new{expectedSavedRevision=1,durationSeconds=601},new{expectedSavedRevision=1,durationSeconds="600"}})
@@ -67,15 +67,15 @@ internal static class ContinuousRunChecks
                 Check(start.Success,"explicit continuous or 600-second start accepted");
                 await runtime.Ready.Task.WaitAsync(TimeSpan.FromSeconds(5));
                 var child=runtime.Child??throw new InvalidDataException("Ready worker absent.");
-                var state=Call("get_state",new{}).Payload!.Value.Deserialize<ExperimentalState>(ExperimentalBrokerStore.Json)!;
+                var state=Call("get_state",new{}).Payload!.Value.Deserialize<ExperimentalState>(BrokerStoreV2.Json)!;
                 Check(state.State==ExperimentalRunState.Running&&runtime.Start!.DurationSeconds==trial.Duration&&!runtime.Child!.Completion.IsCompleted&&runtime.Child.Stops==0,"nullable mode reaches same original worker and runs until Stop; observation threshold does not cancel it");
                 var persisted=new PrivateWorkerRun("Winflux.Experimental.PrivateRun.v1",state.RunId!.Value,17,123,trial.Duration,config);
-                byte[] bytes=JsonSerializer.SerializeToUtf8Bytes(persisted,ExperimentalBrokerStore.Json);store.ArchiveRecoveryIntent(persisted.RunId,bytes);
+                byte[] bytes=JsonSerializer.SerializeToUtf8Bytes(persisted,BrokerStoreV2.Json);store.ArchiveRecoveryIntent(persisted.RunId,bytes);
                 Check(ExperimentalProtocol.Parse<PrivateWorkerRun>(bytes).DurationSeconds==trial.Duration,"bounded history accepts both old finite and continuous intent with exact mode");
-                if(trial.Eof){using var eof=new MemoryStream();int unknown=0;await ManagedExperimentalWorker.ReadCooperativeStopAsync(eof,state.RunId.Value,child.RequestStop,()=>{unknown++;return Task.CompletedTask;});Check(unknown==0,"postauthorization EOF takes existing cooperative cancellation path");}
+                if(trial.Eof){using var eof=new MemoryStream();int unknown=0;await RoutingWorker.ReadCooperativeStopAsync(eof,state.RunId.Value,child.RequestStop,()=>{unknown++;return Task.CompletedTask;});Check(unknown==0,"postauthorization EOF takes existing cooperative cancellation path");}
                 else Check(Call("stop",new ExperimentalStopPayload{RunId=state.RunId}).Success,"correct manual Stop accepted in continuous/timed mode");
                 await runtime.Cleaned.Task.WaitAsync(TimeSpan.FromSeconds(5));await broker.ShutdownAsync();
-                state=Call("get_state",new{}).Payload!.Value.Deserialize<ExperimentalState>(ExperimentalBrokerStore.Json)!;
+                state=Call("get_state",new{}).Payload!.Value.Deserialize<ExperimentalState>(BrokerStoreV2.Json)!;
                 Check(state.State==ExperimentalRunState.Stopped&&runtime.Unloads==1&&child.Disposed&&state.SavedRevision==1,"manual Stop/EOF completes original terminal/exit, owned cleanup and preserves saved config");
             }
         }

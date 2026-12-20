@@ -53,7 +53,7 @@ public static class UpstreamConnector
     internal static Task<UpstreamTunnel> ConnectDailyAsync(DailyUpstream upstream, string destinationHost, int destinationPort,
         TimeSpan timeout, CancellationToken token, Action<Socket>? trackSocket = null,
         WfpRedirectRecords? records = null, IRedirectSocketIo? io = null)
-        => ConnectCoreAsync(DailyLogin.Endpoint(upstream), destinationHost, destinationPort, DailyLogin.Open(upstream),
+        => ConnectCoreAsync(ProxyCredentialProtection.Endpoint(upstream), destinationHost, destinationPort, ProxyCredentialProtection.Open(upstream),
             timeout, token, records, io, trackSocket, resolveDailyEndpoint: true);
 
     internal static Task<UpstreamTunnel> ConnectDailyAsync(Proxy proxy, string destinationHost, int destinationPort,

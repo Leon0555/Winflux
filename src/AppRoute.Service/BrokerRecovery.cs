@@ -163,17 +163,17 @@ internal sealed partial class WindowsBrokerRuntime
             throw new BrokerRecoveryException(checking);
         }
     });
-    private static ExperimentalBrokerStore OpenRecoveryStore(BrokerInstallation install, ExperimentalState target)
+    private static BrokerStoreV2 OpenRecoveryStore(BrokerInstallation install, ExperimentalState target)
     {
         string path = Path.Combine(install.DataDirectory, "experiment.db");
         if (!File.Exists(path))
             throw new BrokerRecoveryException("recovery_database_missing");
         BrokerInstallation.AssertProtected(path, false, false);
-        var store = new ExperimentalBrokerStore(path);
+        var store = new BrokerStoreV2(path);
         store.BindOwner(install.OwnerSid);
         var state = store.Read();
         if (state.RunId != target.RunId || state.SavedRevision != target.SavedRevision ||
-            JsonSerializer.Serialize(state.SavedConfiguration, ExperimentalBrokerStore.Json) != JsonSerializer.Serialize(target.SavedConfiguration, ExperimentalBrokerStore.Json))
+            JsonSerializer.Serialize(state.SavedConfiguration, BrokerStoreV2.Json) != JsonSerializer.Serialize(target.SavedConfiguration, BrokerStoreV2.Json))
             throw new BrokerRecoveryException("recovery_saved_state_mismatch");
         return store;
     }

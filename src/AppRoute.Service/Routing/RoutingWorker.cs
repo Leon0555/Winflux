@@ -46,7 +46,7 @@ internal static class BrokerPrivateFrames
     }
     internal static async Task WriteAsync<T>(Stream output, T value)
     {
-        await WriteBodyAsync(output, JsonSerializer.SerializeToUtf8Bytes(value, ExperimentalBrokerStore.Json));
+        await WriteBodyAsync(output, JsonSerializer.SerializeToUtf8Bytes(value, BrokerStoreV2.Json));
     }
     internal static async Task WriteBodyAsync(Stream output, byte[] body)
     {
@@ -60,7 +60,7 @@ internal static class BrokerPrivateFrames
     }
 }
 
-internal static class ManagedExperimentalWorker
+internal static class RoutingWorker
 {
     internal static async Task<int> RunAsync(string runPath)
     {
@@ -126,7 +126,7 @@ internal static class ManagedExperimentalWorker
         if (!string.Equals(Path.GetDirectoryName(runPath), install.DataDirectory, StringComparison.OrdinalIgnoreCase))
             throw new InvalidDataException();
         BrokerInstallation.AssertProtected(runPath, false, false);
-        var start = DailyStore.Parse<DailyPrivateRun>(BrokerInstallation.ReadBounded(runPath));
+        var start = RoutingStore.Parse<DailyPrivateRun>(BrokerInstallation.ReadBounded(runPath));
         if (start.Schema != "Winflux.Daily.PrivateRun.v1" ||
             start.RunId == Guid.Empty || start.InstanceId == Guid.Empty || start.SavedRevision < 1 ||
             Path.GetFileName(runPath) != $"run-{start.RunId:D}.json" ||
@@ -158,7 +158,7 @@ internal static class ManagedExperimentalWorker
             start.SavedRevision,
             start.Configuration,
             install.OwnerSid,
-            new DailyStore(database, install.OwnerSid),
+            new RoutingStore(database, install.OwnerSid),
             WindowsDriverApplicationIds.Resolve,
             Capture: new(start.RunId, start.InstanceId)),
             () => WindowsExperimentalDriverDevice.OpenDaily(true));
@@ -186,7 +186,7 @@ internal static class ManagedExperimentalWorker
                 var current = host.DailyCurrent; // Atomic publication/native snapshot, never mixed generations.
                 var native = daily ? current?.Native : host.NativeObservation;
                 long? observed = native?.Revision is > 0 and <= long.MaxValue ? (long)native.Revision : null;
-                var publication = current?.Publication ?? host.DailyPublication;
+                var publication = current?.Publication ?? host.RoutePublication;
                 bool gateOpen = host.RelayGateOpen;
                 if (kind == "ready" && (!gateOpen || daily && host.DailyPublicationPending))
                     return;
@@ -398,7 +398,7 @@ internal sealed class ManagedBrokerWorker : IBrokerWorker, IDailyPublicationWork
             var record = new PrivateWorkerRun(
                 "Winflux.Experimental.PrivateRun.v1", start.RunId, identity.ProcessId, identity.CreationFileTime,
                 start.DurationSeconds, start.Configuration);
-            file.Write(JsonSerializer.SerializeToUtf8Bytes(record, ExperimentalBrokerStore.Json));
+            file.Write(JsonSerializer.SerializeToUtf8Bytes(record, BrokerStoreV2.Json));
             file.Flush(true);
         }
         BrokerInstallation.AssertProtected(runPath, false, false);
@@ -439,7 +439,7 @@ internal sealed class ManagedBrokerWorker : IBrokerWorker, IDailyPublicationWork
         string runPath = Path.Combine(install.DataDirectory, $"run-{start.RunId:D}.json");
         using (var file = new FileStream(runPath, FileMode.CreateNew, FileAccess.Write, FileShare.None))
         {
-            file.Write(DailyStore.Bytes(start));
+            file.Write(RoutingStore.Bytes(start));
             file.Flush(true);
         }
         BrokerInstallation.AssertProtected(runPath, false, false);

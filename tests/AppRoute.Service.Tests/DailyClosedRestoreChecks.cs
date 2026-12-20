@@ -55,20 +55,20 @@ internal static class DailyClosedRestoreChecks
     }
     private sealed class Fixture:IDailyClosedRestoreEnvironment,IDisposable
     {
-        internal readonly Guid Operation=Guid.NewGuid(),RunId=Guid.NewGuid();internal readonly string Gate,Source,Target,SourceFile,TargetFile;internal readonly DailyStore Store;internal readonly DailyRoutingState Saved;internal readonly DailyClosedConfigurationReadback Expected;internal readonly byte[] Original;internal readonly string[] Args;
-        private readonly DailyMigrationIdentity identity=new(Owner,BrokerInstallation.ExpectedRoot,new string('B',64),new string('A',64));private DailyStartupAdmission? admission;
+        internal readonly Guid Operation=Guid.NewGuid(),RunId=Guid.NewGuid();internal readonly string Gate,Source,Target,SourceFile,TargetFile;internal readonly RoutingStore Store;internal readonly DailyRoutingState Saved;internal readonly DailyClosedConfigurationReadback Expected;internal readonly byte[] Original;internal readonly string[] Args;
+        private readonly DailyMigrationIdentity identity=new(Owner,BrokerInstallation.ExpectedRoot,new string('B',64),new string('A',64));private StartupAdmission? admission;
         internal bool Disabled=true,SourceTrusted=true,RuntimeHeld,FailPostCreate,ChangeIdentityAfterCreate;internal Action? BeforeRuntime;internal int NativeChecks,Entries;
         internal Fixture(string root)
         {
             Gate=Path.Combine(root,"gate");Source=Path.Combine(root,"held","runtime");Target=Path.Combine(root,"installed","runtime");foreach(string path in new[]{Gate,Source,Target})Directory.CreateDirectory(path);
             File.WriteAllBytes(Path.Combine(Gate,"registration.lock"),[]);File.WriteAllText(Path.Combine(Gate,"maintenance.json"),JsonSerializer.Serialize(new{Schema="Winflux.Daily.V3MaintenanceAdmission.v1",State="Maintenance",OperationId=Operation.ToString("N"),Machine="<V3-TEST-HOST>",OwnerSid=Owner,identity.ManifestSha256,identity.InstallMarkerSha256,RecordedUtc=DateTime.UtcNow.ToString("o")}));
-            SourceFile=Path.Combine(Source,"experiment.db");TargetFile=Path.Combine(Target,"experiment.db");Store=DailyStore.CreateOffline(SourceFile,Owner);Guid proxy=Guid.NewGuid();
+            SourceFile=Path.Combine(Source,"experiment.db");TargetFile=Path.Combine(Target,"experiment.db");Store=RoutingStore.CreateOffline(SourceFile,Owner);Guid proxy=Guid.NewGuid();
             var config=new DailyConfiguration{SchemaVersion=3,Upstreams=[new(){Id=proxy,Name="A",Kind=ExperimentalProxyKind.HttpConnect,Ipv4="192.0.2.5",Port=1080}],Rules=[new(){Id=Guid.NewGuid(),Executable=@"C:\Apps\a.exe",Enabled=true,Action=ExperimentalAction.Proxy,UpstreamId=proxy}],Acknowledge=new(){UnmatchedDirect=true,LoopbackExempt=true,MatchedNonTcpBlocked=true,ProxyIpv6Blocked=true,PrivateBypassNotImplemented=true}};
             Saved=Store.Read() with{RunId=RunId,State=ExperimentalRunState.Stopped,SavedRevision=7,SavedConfiguration=config,ReasonCode="daily_stopped"};Store.WriteState(Saved);Original=File.ReadAllBytes(SourceFile);Expected=QuiescenceRuntimeReader.ReadDailyConfiguration(Source,Owner,RunId,(_,_)=>{});
             Args=[DailyClosedRestoreCli.Mode,Operation.ToString("N"),RunId.ToString("D"),identity.ManifestSha256,identity.InstallMarkerSha256,Expected.DatabaseSha256,Expected.ConfigurationSha256,"7"];
         }
         internal (int Code,string Output) Run(string[]? args=null){using var output=new StringWriter();int code=DailyClosedRestoreCli.Run(args??Args,this,output,new StringWriter());return(code,output.ToString());}
-        public IDisposable EnterRegistration(){Entries++;return admission=DailyStartupAdmission.Open(Gate,(_,_)=>{},true);}
+        public IDisposable EnterRegistration(){Entries++;return admission=StartupAdmission.Open(Gate,(_,_)=>{},true);}
         public DailyMigrationIdentity VerifyInstallation()=>ChangeIdentityAfterCreate&&File.Exists(TargetFile)?identity with{InstallMarkerSha256=new string('C',64)}:identity;
         public void VerifyMaintenance(Guid operation,DailyMigrationIdentity id)=>admission!.VerifyMaintenance(operation,id,"<V3-TEST-HOST>");
         public void VerifyDisabled(DailyMigrationIdentity id){if(!Disabled)throw new InvalidDataException();try{using var contender=new FileStream(Path.Combine(Gate,"registration.lock"),FileMode.Open,FileAccess.ReadWrite,FileShare.None);throw new Exception("Lock missing");}catch(IOException){NativeChecks++;}}

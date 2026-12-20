@@ -29,7 +29,7 @@ internal sealed partial class WindowsBrokerRuntime
             current.InstallMarkerSha256, current.ManifestSha256);
         string database = Path.Combine(current.DataDirectory, "experiment.db");
         string? intent = original is null ? null : Path.Combine(current.DataDirectory, $"run-{run:D}.json");
-        byte[]? expected = original is null ? null : DailyStore.Bytes(original);
+        byte[]? expected = original is null ? null : RoutingStore.Bytes(original);
         void VerifyIntent()
         {
             if (intent is null || expected is null)
@@ -63,7 +63,7 @@ internal sealed partial class WindowsBrokerRuntime
             if (Directory.EnumerateDirectories(current.DataDirectory).Any() || !Directory.EnumerateFiles(current.DataDirectory).SequenceEqual(new[] { database }))
                 throw new InvalidDataException("Unexpected runtime/intent before worker recovery.");
             BrokerInstallation.AssertProtected(database, false, false);
-            var state = new DailyStore(database, current.OwnerSid).Read();
+            var state = new RoutingStore(database, current.OwnerSid).Read();
             if (state.RunId != run ||
                 state.SavedRevision != savedRevision ||
                 state.State is not (ExperimentalRunState.Starting or ExperimentalRunState.Unknown) ||

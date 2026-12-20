@@ -17,19 +17,19 @@ internal static class ExperimentalBrokerChecks
         void Reject(Action action, string name) { bool denied = false; try { action(); } catch (Exception e) when (e is UnauthorizedAccessException or InvalidDataException or JsonException) { denied = true; } Check(denied, name); }
         const string owner = "S-1-5-21-101-202-303-1001";
         var config = new ExperimentalConfiguration { SchemaVersion = ExperimentalProtocol.SchemaVersion, Proxy = new() { Kind = ExperimentalProxyKind.Socks5, Ipv4 = "127.0.0.1", Port = 1080 }, Rules = [new() { Executable = @"C:\Fixtures\a.exe", Action = ExperimentalAction.Proxy }], Acknowledge = new() { UnmatchedDirect = true, LoopbackExempt = true, MatchedNonTcpBlocked = true, ProxyIpv6Blocked = true, PrivateBypassNotImplemented = true } };
-        ExperimentalRequest Request(string operation, object payload, Guid? id = null) => new() { Version = new(ExperimentalProtocol.Major, ExperimentalProtocol.Minor), RequestId = id ?? Guid.NewGuid(), Operation = operation, Payload = JsonSerializer.SerializeToElement(payload, ExperimentalBrokerStore.Json) };
-        byte[] Bytes(ExperimentalRequest request) => JsonSerializer.SerializeToUtf8Bytes(request, ExperimentalBrokerStore.Json);
-        ExperimentalResponse Call(ExperimentalBroker broker, string operation, object payload) => broker.Handle(Bytes(Request(operation, payload)), owner);
-        ExperimentalState State(ExperimentalBroker broker)
+        ExperimentalRequest Request(string operation, object payload, Guid? id = null) => new() { Version = new(ExperimentalProtocol.Major, ExperimentalProtocol.Minor), RequestId = id ?? Guid.NewGuid(), Operation = operation, Payload = JsonSerializer.SerializeToElement(payload, BrokerStoreV2.Json) };
+        byte[] Bytes(ExperimentalRequest request) => JsonSerializer.SerializeToUtf8Bytes(request, BrokerStoreV2.Json);
+        ExperimentalResponse Call(BrokerV2 broker, string operation, object payload) => broker.Handle(Bytes(Request(operation, payload)), owner);
+        ExperimentalState State(BrokerV2 broker)
         {
-            var state = Call(broker, "get_state", new { }).Payload!.Value.Deserialize<ExperimentalState>(ExperimentalBrokerStore.Json)!;
+            var state = Call(broker, "get_state", new { }).Payload!.Value.Deserialize<ExperimentalState>(BrokerStoreV2.Json)!;
             if (ExperimentalValidation.ValidateState(state).Count != 0) throw new Exception("Invalid published state."); return state;
         }
         async Task Until(Func<bool> predicate)
         { using var timeout = new CancellationTokenSource(4000); while (!predicate()) await Task.Delay(10, timeout.Token); }
         string root = Path.GetFullPath(Path.Combine("tests", "AppRoute.Service.Tests", ".scratch", "broker-" + Guid.NewGuid())); Directory.CreateDirectory(root);
         int storeId = 0;
-        ExperimentalBrokerStore Store() => new(Path.Combine(root, $"experiment-{++storeId}.db"));
+        BrokerStoreV2 Store() => new(Path.Combine(root, $"experiment-{++storeId}.db"));
         try
         {
             BrokerInstallation.ValidateAcl("S-1-5-18", true, [("S-1-5-18", AccessControlType.Allow, FileSystemRights.FullControl), ("S-1-5-32-544", AccessControlType.Allow, FileSystemRights.FullControl), (owner, AccessControlType.Allow, FileSystemRights.ReadAndExecute)]);
@@ -58,7 +58,7 @@ internal static class ExperimentalBrokerChecks
             var failedAcl = new FakeAcl(originalAcl) { FailTokenWrite = true }; bool pipeReady = false;
             try { BrokerOwnerInspection.Enable(owner, failedAcl); pipeReady = true; } catch (IOException) { }
             Check(!pipeReady && failedAcl.ProcessWrites == 1 && failedAcl.TokenWrites == 1, "self grant failure prevents pipe readiness; no default-DACL/other-object writes");
-            var store = Store(); var runtime = new FakeRuntime(); var broker = new ExperimentalBroker(owner, store, runtime);
+            var store = Store(); var runtime = new FakeRuntime(); var broker = new BrokerV2(owner, store, runtime);
             await broker.InitializeAsync();
             var get = Request("get_state", new { });
             Check(ExperimentalValidation.ValidateResponse(broker.Handle(Bytes(get), owner), get.RequestId).Count == 0, "broker emits current v2 response envelope");
@@ -79,16 +79,16 @@ internal static class ExperimentalBrokerChecks
                 }
                 else
                 {
-                    var prior = new ExperimentalBrokerStore(oldPath); prior.BindOwner(owner);
+                    var prior = new BrokerStoreV2(oldPath); prior.BindOwner(owner);
                     if (oldFormat == 2) prior.SaveState(new() { State = ExperimentalRunState.Idle, SavedRevision = 1, SavedConfiguration = config with { SchemaVersion = 1 } });
                     else
                     {
                         using var db = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = oldPath, Pooling = false }.ToString()); db.Open(); using var cmd = db.CreateCommand();
-                        cmd.CommandText = "UPDATE experiment SET state=$state"; cmd.Parameters.AddWithValue("$state", JsonSerializer.Serialize(new ExperimentalState { State = ExperimentalRunState.Idle, SavedRevision = 1, SavedConfiguration = config }, ExperimentalBrokerStore.Json).Replace("\"kind\":\"Socks5\",", "")); cmd.ExecuteNonQuery();
+                        cmd.CommandText = "UPDATE experiment SET state=$state"; cmd.Parameters.AddWithValue("$state", JsonSerializer.Serialize(new ExperimentalState { State = ExperimentalRunState.Idle, SavedRevision = 1, SavedConfiguration = config }, BrokerStoreV2.Json).Replace("\"kind\":\"Socks5\",", "")); cmd.ExecuteNonQuery();
                     }
                 }
                 byte[] oldBytes = File.ReadAllBytes(oldPath); var refusedRuntime = new FakeRuntime();
-                var refused = new ExperimentalBroker(owner, new(oldPath), refusedRuntime); await refused.InitializeAsync();
+                var refused = new BrokerV2(owner, new(oldPath), refusedRuntime); await refused.InitializeAsync();
                 Check(State(refused) is { State: ExperimentalRunState.Unavailable, ReasonCode: "experimental_store_incompatible" } && Call(refused, "save", new ExperimentalSavePayload { ExpectedSavedRevision = 0, Configuration = config }).Error?.Code == ExperimentalProtocol.Unavailable, "old/missing-format/schema/kind store unavailable without migration");
                 await refused.ShutdownAsync();
                 Check(File.ReadAllBytes(oldPath).SequenceEqual(oldBytes) && Directory.GetFiles(root, "old-*db-*").Length == 0 && refusedRuntime.Loads == 0, "refused store bytes unchanged; no sidecars or runtime work");
@@ -97,15 +97,15 @@ internal static class ExperimentalBrokerChecks
             var save = Request("save", new ExperimentalSavePayload { ExpectedSavedRevision = 0, Configuration = config });
             Check(broker.Handle(Bytes(save), owner).Success && State(broker).SavedRevision == 1, "independent experimental save persists revision");
             Check(broker.Handle(Bytes(save), owner).Success && State(broker).SavedRevision == 1, "save dedup does not duplicate writes");
-            Check(broker.Handle(Bytes(save with { Payload = JsonSerializer.SerializeToElement(new ExperimentalSavePayload { ExpectedSavedRevision = 1, Configuration = config }, ExperimentalBrokerStore.Json) }), owner).Error?.Code == "request_id_conflict", "same ID different body rejected");
+            Check(broker.Handle(Bytes(save with { Payload = JsonSerializer.SerializeToElement(new ExperimentalSavePayload { ExpectedSavedRevision = 1, Configuration = config }, BrokerStoreV2.Json) }), owner).Error?.Code == "request_id_conflict", "same ID different body rejected");
             Check(Call(broker, "save", new ExperimentalSavePayload { ExpectedSavedRevision = 0, Configuration = config }).Error?.Code == "revision_conflict", "save revision conflict preserves draft");
             string extra = Encoding.UTF8.GetString(Bytes(save)).TrimEnd('}') + ",\"ownerSid\":\"spoof\"}";
             Check(broker.Handle(Encoding.UTF8.GetBytes(extra), owner).Error?.Code == "invalid_request", "client owner SID and unknown fields rejected");
             Check(Call(broker, "save", new ExperimentalSavePayload { ExpectedSavedRevision = 1, Configuration = config with { Rules = [new() { Executable = @"C:\a\..\b.exe", Action = ExperimentalAction.Proxy }] } }).Error?.Code == "invalid_request", "path aliases rejected without native execution");
             var start = Request("start", new ExperimentalStartPayload { ExpectedSavedRevision = 1, DurationSeconds = 120 });
-            Guid run = broker.Handle(Bytes(start), owner).Payload!.Value.Deserialize<ExperimentalAccepted>(ExperimentalBrokerStore.Json)!.RunId;
+            Guid run = broker.Handle(Bytes(start), owner).Payload!.Value.Deserialize<ExperimentalAccepted>(BrokerStoreV2.Json)!.RunId;
             await Until(() => runtime.Workers.Count == 1); var worker = runtime.Workers[0];
-            Check(broker.Handle(Bytes(start), owner).Payload!.Value.Deserialize<ExperimentalAccepted>(ExperimentalBrokerStore.Json)!.RunId == run && runtime.Loads == 1, "accepted start dedup never redispatches");
+            Check(broker.Handle(Bytes(start), owner).Payload!.Value.Deserialize<ExperimentalAccepted>(BrokerStoreV2.Json)!.RunId == run && runtime.Loads == 1, "accepted start dedup never redispatches");
             Check(Call(broker, "save", new ExperimentalSavePayload { ExpectedSavedRevision = 1, Configuration = config with { Proxy = config.Proxy with { Port = 1081 } } }).Success && runtime.Starts[0].Configuration.Proxy.Port == 1080 && State(broker).AppliedSavedRevision == 1, "running draft save never changes immutable run snapshot");
             worker.Ready(7); await Until(() => State(broker).State == ExperimentalRunState.Running);
             Check(State(broker) is { SavedRevision: 2, AppliedSavedRevision: 1, ObservedNativeRevision: 7 }, "worker native observation independent of saved/applied revisions");
@@ -115,25 +115,25 @@ internal static class ExperimentalBrokerChecks
             Check(Call(broker, "start", new ExperimentalStartPayload { ExpectedSavedRevision = 2, DurationSeconds = 1 }).Success, "new run accepted after normal cleanup");
             await Until(() => runtime.Workers.Count == 2); runtime.Workers[1].Ready(1); runtime.Workers[1].NormalExit(); await Until(() => runtime.Workers[1].Disposed); await broker.ShutdownAsync();
             Check(runtime.Loads == 2 && runtime.Unloads == 2, "each confirmed new session uses fresh load/unload");
-            var restart = new ExperimentalBroker(owner, store, new FakeRuntime());
+            var restart = new BrokerV2(owner, store, new FakeRuntime());
             Check(restart.Handle(Bytes(save), owner).Success && State(restart).SavedRevision == 2, "saved configuration/revision/dedup recover across restart");
-            string httpPath = Path.Combine(root, "http-v2.db"); var http = new ExperimentalBroker(owner, new(httpPath), new FakeRuntime());
+            string httpPath = Path.Combine(root, "http-v2.db"); var http = new BrokerV2(owner, new(httpPath), new FakeRuntime());
             Check(Call(http, "save", new ExperimentalSavePayload { ExpectedSavedRevision = 0, Configuration = config with { Proxy = config.Proxy with { Kind = ExperimentalProxyKind.HttpConnect } } }).Success, "v2 HTTP configuration persists");
-            var httpRestart = new ExperimentalBroker(owner, new(httpPath), new FakeRuntime());
+            var httpRestart = new BrokerV2(owner, new(httpPath), new FakeRuntime());
             Check(State(httpRestart).SavedConfiguration?.Proxy.Kind == ExperimentalProxyKind.HttpConnect, "new store object restart preserves explicit HTTP kind");
 
             var queued = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously); Func<Task>? scheduled = null;
-            var beforeRuntime = new FakeRuntime(); var before = new ExperimentalBroker(owner, Store(), beforeRuntime, dispatchRuntime: callback => { scheduled = callback; return queued.Task; });
+            var beforeRuntime = new FakeRuntime(); var before = new BrokerV2(owner, Store(), beforeRuntime, dispatchRuntime: callback => { scheduled = callback; return queued.Task; });
             Call(before, "save", new ExperimentalSavePayload { ExpectedSavedRevision = 0, Configuration = config });
-            Guid preRun = Call(before, "start", new ExperimentalStartPayload { ExpectedSavedRevision = 1, DurationSeconds = 1 }).Payload!.Value.Deserialize<ExperimentalAccepted>(ExperimentalBrokerStore.Json)!.RunId;
+            Guid preRun = Call(before, "start", new ExperimentalStartPayload { ExpectedSavedRevision = 1, DurationSeconds = 1 }).Payload!.Value.Deserialize<ExperimentalAccepted>(BrokerStoreV2.Json)!.RunId;
             Call(before, "stop", new ExperimentalStopPayload { RunId = preRun }); await scheduled!(); queued.SetResult(); await before.ShutdownAsync();
             Check(beforeRuntime.Loads == 0 && beforeRuntime.Workers.Count == 0 && State(before).State == ExperimentalRunState.Stopped, "stop before queued dispatch touches no native/worker objects");
 
             foreach (bool uncertain in new[] { false, true })
             {
-                var loading = new FakeRuntime { BlockLoad = true }; var pending = new ExperimentalBroker(owner, Store(), loading, uncertain ? TimeSpan.FromMilliseconds(80) : TimeSpan.FromSeconds(3));
+                var loading = new FakeRuntime { BlockLoad = true }; var pending = new BrokerV2(owner, Store(), loading, uncertain ? TimeSpan.FromMilliseconds(80) : TimeSpan.FromSeconds(3));
                 Call(pending, "save", new ExperimentalSavePayload { ExpectedSavedRevision = 0, Configuration = config });
-                Guid pendingRun = Call(pending, "start", new ExperimentalStartPayload { ExpectedSavedRevision = 1, DurationSeconds = 1 }).Payload!.Value.Deserialize<ExperimentalAccepted>(ExperimentalBrokerStore.Json)!.RunId;
+                Guid pendingRun = Call(pending, "start", new ExperimentalStartPayload { ExpectedSavedRevision = 1, DurationSeconds = 1 }).Payload!.Value.Deserialize<ExperimentalAccepted>(BrokerStoreV2.Json)!.RunId;
                 await loading.Entered.Task;
                 try
                 {
@@ -151,20 +151,20 @@ internal static class ExperimentalBrokerChecks
                 }
                 finally { loading.Release.TrySetResult(); await pending.ShutdownAsync(); }
             }
-            var unknownStore = Store(); var original = new ExperimentalBroker(owner, unknownStore, new FakeRuntime(), dispatchRuntime: _ => Task.CompletedTask);
+            var unknownStore = Store(); var original = new BrokerV2(owner, unknownStore, new FakeRuntime(), dispatchRuntime: _ => Task.CompletedTask);
             Call(original, "save", new ExperimentalSavePayload { ExpectedSavedRevision = 0, Configuration = config }); var oldStart = Request("start", new ExperimentalStartPayload { ExpectedSavedRevision = 1, DurationSeconds = 1 }); original.Handle(Bytes(oldStart), owner);
-            var recoveredRuntime = new FakeRuntime(); var recovered = new ExperimentalBroker(owner, unknownStore, recoveredRuntime); await recovered.InitializeAsync();
+            var recoveredRuntime = new FakeRuntime(); var recovered = new BrokerV2(owner, unknownStore, recoveredRuntime); await recovered.InitializeAsync();
             Check(State(recovered).State == ExperimentalRunState.Unknown && recovered.Handle(Bytes(oldStart), owner).Success && recoveredRuntime.Loads == 0, "restart retains dedup but quarantines runtime intent without replay");
-            var existingRuntime = new FakeRuntime { Existing = true }; var existing = new ExperimentalBroker(owner, Store(), existingRuntime); await existing.InitializeAsync();
+            var existingRuntime = new FakeRuntime { Existing = true }; var existing = new BrokerV2(owner, Store(), existingRuntime); await existing.InitializeAsync();
             Check(State(existing).State == ExperimentalRunState.Unknown && existingRuntime.Unloads == 0 && existingRuntime.Loads == 0, "existing unknown driver/worker never adopted/unloaded");
 
             foreach (bool blockLaunch in new[] { false, true })
             {
                 bool failStateWrites = false;
                 int failedStateWrites = 0;
-                var failingStore = new ExperimentalBrokerStore(Path.Combine(root, $"failed-state-{blockLaunch}.db"), () => { if (failStateWrites) { Interlocked.Increment(ref failedStateWrites); throw new IOException("injected state persistence failure"); } });
+                var failingStore = new BrokerStoreV2(Path.Combine(root, $"failed-state-{blockLaunch}.db"), () => { if (failStateWrites) { Interlocked.Increment(ref failedStateWrites); throw new IOException("injected state persistence failure"); } });
                 var retained = new FakeRuntime { BlockLoad = !blockLaunch, BlockLaunch = blockLaunch };
-                var retainedBroker = new ExperimentalBroker(owner, failingStore, retained, TimeSpan.FromMilliseconds(80));
+                var retainedBroker = new BrokerV2(owner, failingStore, retained, TimeSpan.FromMilliseconds(80));
                 Call(retainedBroker, "save", new ExperimentalSavePayload { ExpectedSavedRevision = 0, Configuration = config });
                 Call(retainedBroker, "start", new ExperimentalStartPayload { ExpectedSavedRevision = 1, DurationSeconds = 1 });
                 if (blockLaunch) await retained.LaunchEntered.Task; else await retained.Entered.Task;
@@ -201,7 +201,7 @@ internal static class ExperimentalBrokerChecks
             foreach (Guid? target in new Guid?[] { privateRun, null, Guid.NewGuid() })
             {
                 using var frame = new MemoryStream(); if (target is { } runId) await BrokerPrivateFrames.WriteAsync(frame, new WorkerCommand("stop", runId, null, null)); frame.Position = 0;
-                await ManagedExperimentalWorker.ReadCooperativeStopAsync(frame, privateRun, () => stops++, () => { unknowns++; return Task.CompletedTask; });
+                await RoutingWorker.ReadCooperativeStopAsync(frame, privateRun, () => stops++, () => { unknowns++; return Task.CompletedTask; });
             }
             Check(stops == 3 && unknowns == 1, "typed private stop/EOF close gate; stale private run marks Unknown");
             Reject(() => ManagedBrokerWorker.ValidateObservation(new("ready", privateRun, null, true, false, false, false), privateRun), "missing native observation never publishes Running");

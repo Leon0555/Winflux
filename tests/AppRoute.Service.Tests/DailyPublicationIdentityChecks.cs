@@ -15,13 +15,13 @@ internal static class DailyPublicationIdentityChecks
         var upstream=new DailyUpstream{Id=Guid.NewGuid(),Name="original",Kind=ExperimentalProxyKind.Socks5,Ipv4="192.0.2.5",Port=1080};
         var configuration=new DailyConfiguration{SchemaVersion=3,Upstreams=[upstream],Rules=[new(){Id=Guid.NewGuid(),Executable=@"C:\Apps\a.exe",Enabled=true,Action=ExperimentalAction.Proxy,UpstreamId=upstream.Id}],Acknowledge=new(){UnmatchedDirect=true,LoopbackExempt=true,MatchedNonTcpBlocked=true,ProxyIpv6Blocked=true,PrivateBypassNotImplemented=true}};
         var draft=configuration with{Upstreams=[upstream with{Name="new draft",Port=1081}]};
-        byte[] Request(string op,object payload)=>DailyStore.Bytes(new ExperimentalRequest{Version=new(3,0),RequestId=Guid.NewGuid(),Operation=op,Payload=JsonSerializer.SerializeToElement(payload,DailyStore.Json)});
+        byte[] Request(string op,object payload)=>RoutingStore.Bytes(new ExperimentalRequest{Version=new(3,0),RequestId=Guid.NewGuid(),Operation=op,Payload=JsonSerializer.SerializeToElement(payload,RoutingStore.Json)});
         try
         {
-            async Task<(DailyStore Store,DailyManagedRuntime Runtime,Worker Worker,DailyRoutingState Initial)> Start(string name)
+            async Task<(RoutingStore Store,WorkerRoutingRuntime Runtime,Worker Worker,DailyRoutingState Initial)> Start(string name)
             {
-                string folder=Path.Combine(root,name);Directory.CreateDirectory(folder);var store=DailyStore.CreateOffline(Path.Combine(folder,"experiment.db"),owner);store.WriteState(store.Read() with{SavedRevision=1,SavedConfiguration=configuration});Worker? worker=null;
-                var runtime=new DailyManagedRuntime(new Lifecycle(),(start,observe,_)=>
+                string folder=Path.Combine(root,name);Directory.CreateDirectory(folder);var store=RoutingStore.CreateOffline(Path.Combine(folder,"experiment.db"),owner);store.WriteState(store.Read() with{SavedRevision=1,SavedConfiguration=configuration});Worker? worker=null;
+                var runtime=new WorkerRoutingRuntime(new Lifecycle(),(start,observe,_)=>
                 {
                     var p=Publication(start.RunId,start.InstanceId,1,1,configuration,owner);store.PrepareStart(p);JournalFixture(store,p);
                     worker=new Worker(p,observe);return Task.FromResult<IBrokerWorker>(worker);
@@ -35,10 +35,10 @@ internal static class DailyPublicationIdentityChecks
             }
             var scene=await Start("draft");var proof=scene.Worker.Identity;
             var rejected=scene.Initial with{SavedRevision=2,SavedConfiguration=draft,ApplyPhase=DailyApplyPhase.Rejected,ApplyOperationId=Guid.NewGuid()};scene.Store.WriteState(rejected);
-            byte[] before=DailyStore.Bytes(scene.Store.Read());scene.Worker.Ready();
-            Check(scene.Runtime.NativeGateVerified&&before.SequenceEqual(DailyStore.Bytes(scene.Store.Read())),"old confirmed publication heartbeat survives newer saved draft without mutating state");
-            var attached=new DailyBroker(owner,scene.Store,scene.Runtime,true);
-            var publicState=DailyStore.Parse<DailyRoutingState>(Encoding.UTF8.GetBytes(attached.Handle(Request("get_state",new{}),owner).Payload!.Value.GetRawText()));
+            byte[] before=RoutingStore.Bytes(scene.Store.Read());scene.Worker.Ready();
+            Check(scene.Runtime.NativeGateVerified&&before.SequenceEqual(RoutingStore.Bytes(scene.Store.Read())),"old confirmed publication heartbeat survives newer saved draft without mutating state");
+            var attached=new RoutingBroker(owner,scene.Store,scene.Runtime,true);
+            var publicState=RoutingStore.Parse<DailyRoutingState>(Encoding.UTF8.GetBytes(attached.Handle(Request("get_state",new{}),owner).Payload!.Value.GetRawText()));
             Check(publicState.State==ExperimentalRunState.Running&&publicState.SavedRevision==2&&publicState.ActiveSavedRevision==1&&publicState.ActivePublicationId==proof.PublicationId&&publicState.ActiveConfiguration!.Upstreams[0].Port==1080,"public state keeps new draft distinct from original active configuration");
             Check(attached.Handle(Request("apply",new DailyApplyPayload{RunId=proof.RunId,ExpectedSavedRevision=2,ExpectedActiveSavedRevision=1,ExpectedPublicationId=proof.PublicationId,Configuration=draft}),owner).Error?.Code=="online_apply_unvalidated"&&scene.Store.Read().SavedRevision==2,"formal Apply gate remains before any new dispatch/save");
             foreach(var invalid in new[]{proof with{RunId=Guid.NewGuid()},proof with{InstanceId=Guid.NewGuid()},proof with{PublicationId=Guid.NewGuid()},proof with{NativeRevision=2},proof with{SavedRevision=2},proof with{ListenerPort=12346}})
@@ -55,7 +55,7 @@ internal static class DailyPublicationIdentityChecks
             var changed=await Start("stale");var oldProof=changed.Worker.Identity;var p2=Publication(oldProof.RunId,oldProof.InstanceId,2,2,draft,owner);
             var newer=changed.Initial with{SavedRevision=2,SavedConfiguration=draft,ActiveSavedRevision=2,ActiveConfiguration=draft,ActivePublicationId=p2.Token,NativeRevision=2};
             // Only persisted fixture rows: no native Stage/Apply call, transport or network exists.
-            Guid fixtureRequest=Guid.NewGuid();changed.Store.Commit(fixtureRequest,"identity-fixture",new(){Version=new(3,0),RequestId=fixtureRequest,Success=true,Payload=JsonSerializer.SerializeToElement(new{},DailyStore.Json)},newer,p2,changed.Initial);JournalFixture(changed.Store,p2);
+            Guid fixtureRequest=Guid.NewGuid();changed.Store.Commit(fixtureRequest,"identity-fixture",new(){Version=new(3,0),RequestId=fixtureRequest,Success=true,Payload=JsonSerializer.SerializeToElement(new{},RoutingStore.Json)},newer,p2,changed.Initial);JournalFixture(changed.Store,p2);
             Reject(()=>changed.Store.VerifyReady(oldProof),"journalled old token cannot authorize a different current active publication");
             Reject(()=>changed.Store.VerifyTerminal(oldProof,oldProof),"retained terminal cannot bypass a different still-present active identity");
             var applying=newer with{State=ExperimentalRunState.Unknown,ActiveSavedRevision=null,ActiveConfiguration=null,ActivePublicationId=null,NativeRevision=null,ApplyPhase=DailyApplyPhase.Applying,ApplyOperationId=Guid.NewGuid()};changed.Store.WriteState(applying);
@@ -68,18 +68,18 @@ internal static class DailyPublicationIdentityChecks
             changed.Store.WriteState(newer);
             Reject(changed.Worker.Ready,"real runtime observer latches stale old-token readiness as failed");
             Check(!changed.Runtime.NativeGateVerified,"old worker readiness cannot keep a newer public active healthy");
-            var staleBroker=new DailyBroker(owner,changed.Store,changed.Runtime,true);var response=staleBroker.Handle(Request("get_state",new{}),owner);var cleared=DailyStore.Parse<DailyRoutingState>(Encoding.UTF8.GetBytes(response.Payload!.Value.GetRawText()));
+            var staleBroker=new RoutingBroker(owner,changed.Store,changed.Runtime,true);var response=staleBroker.Handle(Request("get_state",new{}),owner);var cleared=RoutingStore.Parse<DailyRoutingState>(Encoding.UTF8.GetBytes(response.Payload!.Value.GetRawText()));
             Check(cleared.State!=ExperimentalRunState.Running&&cleared.ActivePublicationId is null,"get_state clears active on original runtime identity loss instead of accepting stale token");await staleBroker.Pending.WaitAsync(TimeSpan.FromSeconds(3));
         }
         finally{if(!Path.GetFullPath(root).StartsWith(scratch+Path.DirectorySeparatorChar,StringComparison.OrdinalIgnoreCase))throw new InvalidDataException();Directory.Delete(root,true);}
         Console.WriteLine($"ALL {passed} PUBLICATION IDENTITY CHECKS PASSED; project-local SQLite and controlled original runtime callbacks only; no transport/Stage/SCM/process/network execution.");
     }
-    private static DailyPublication Publication(Guid run,Guid instance,long saved,ulong native,DailyConfiguration config,string owner)
+    private static RoutePublication Publication(Guid run,Guid instance,long saved,ulong native,DailyConfiguration config,string owner)
     {
         var identity=new SecurityIdentifier(owner);byte[] sid=new byte[identity.BinaryLength];identity.GetBinaryForm(sid,0);var app=DriverApplicationId.FromNativeBlob(Encoding.Unicode.GetBytes(@"\device\harddiskvolume3\fixture.exe"+'\0'));
         return new(run,instance,Guid.NewGuid(),native,saved,config,sid,new(77,88,12345,0),_=>app);
     }
-    private static void JournalFixture(DailyStore store,DailyPublication p)
+    private static void JournalFixture(RoutingStore store,RoutePublication p)
     {
         var stage=new DriverRequest(DriverCommand.Stage,1,p.NativeRevision-1,p.NativeRevision,p.Policy,p.Token);store.Journal(p.Token,stage,DailyDriverWire.Encode(stage));var activate=new DriverRequest(DriverCommand.Activate,2,p.NativeRevision-1,p.NativeRevision);store.Journal(p.Token,activate,DailyDriverWire.Encode(activate));
     }
@@ -88,7 +88,7 @@ internal static class DailyPublicationIdentityChecks
         public Task<bool> HasUnknownExistingObjectsAsync()=>Task.FromResult(false);public Task LoadFreshDriverAsync()=>Task.CompletedTask;public Task UnloadOwnedDriverAsync()=>Task.CompletedTask;
         public Task<IBrokerWorker> LaunchAsync(BrokerWorkerStart start,Action<BrokerWorkerObservation> observe,CancellationToken stop)=>throw new NotSupportedException();
     }
-    private sealed class Worker(DailyPublication p,Action<BrokerWorkerObservation> observe):IBrokerWorker
+    private sealed class Worker(RoutePublication p,Action<BrokerWorkerObservation> observe):IBrokerWorker
     {
         private readonly TaskCompletionSource first=new(TaskCreationOptions.RunContinuationsAsynchronously),exit=new(TaskCreationOptions.RunContinuationsAsynchronously);
         internal bool HoldExit;internal TaskCompletionSource TerminalSeen=new(TaskCreationOptions.RunContinuationsAsynchronously);

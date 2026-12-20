@@ -21,22 +21,22 @@ internal static class DailyExpectedPublicationChecks
                 await f.Runtime.Completion.WaitAsync(TimeSpan.FromSeconds(3));var deadline=System.Diagnostics.Stopwatch.StartNew();
                 while(deadline.Elapsed<TimeSpan.FromSeconds(3)&&f.Get().State!=(confirmed?ExperimentalRunState.Stopped:ExperimentalRunState.Unknown))await Task.Delay(10);
                 var result=f.Fresh();Check(confirmed?result is{State:ExperimentalRunState.Stopped,ApplyPhase:DailyApplyPhase.None,ApplyOperationId:null}:result is{State:ExperimentalRunState.Unknown,ApplyPhase:DailyApplyPhase.Unknown}&&result.ApplyOperationId==active.ApplyOperationId,"original completion clears Apply markers only after confirmed normal cleanup");
-                Check(result.RunId==active.RunId&&result.SavedRevision==active.SavedRevision&&DailyStore.Bytes(result.SavedConfiguration).SequenceEqual(DailyStore.Bytes(active.SavedConfiguration)),"natural completion preserves saved configuration and run identity");
+                Check(result.RunId==active.RunId&&result.SavedRevision==active.SavedRevision&&RoutingStore.Bytes(result.SavedConfiguration).SequenceEqual(RoutingStore.Bytes(active.SavedConfiguration)),"natural completion preserves saved configuration and run identity");
             }
             using(var f=await Fixture.Start(Path.Combine(root,"twenty-apply-limit"),15,true))
             {
                 var prior=f.Worker.Initial;var refusal=f.Apply();await f.Worker.Dispatched.Task.WaitAsync(TimeSpan.FromSeconds(3));
                 f.Worker.Reply("RejectedUnchanged");await Task.Delay(30);f.Worker.Ready(prior);await f.Broker.Pending.WaitAsync(TimeSpan.FromSeconds(3));
-                int sends=f.Worker.Sends;Check(f.Fresh().ApplyPhase==DailyApplyPhase.Rejected&&DailyStore.Bytes(refusal).SequenceEqual(DailyStore.Bytes(f.Broker.Handle(f.LastRequest!,Fixture.Owner)))&&f.Worker.Sends==sends,"rejected operation and identical retry keep old active without spending a successful generation");
+                int sends=f.Worker.Sends;Check(f.Fresh().ApplyPhase==DailyApplyPhase.Rejected&&RoutingStore.Bytes(refusal).SequenceEqual(RoutingStore.Bytes(f.Broker.Handle(f.LastRequest!,Fixture.Owner)))&&f.Worker.Sends==sends,"rejected operation and identical retry keep old active without spending a successful generation");
                 for(int applied=1;applied<=20;applied++)
                 {
                     Check(f.Apply().Success,"ordinary paired Apply remains accepted through success number "+applied);
                     await f.Worker.Dispatched.Task.WaitAsync(TimeSpan.FromSeconds(3));f.Worker.Reply("NativeReadback");f.Worker.CandidateReady();await f.Broker.Pending.WaitAsync(TimeSpan.FromSeconds(3));
                     Check(f.Fresh().ApplyPhase==DailyApplyPhase.Confirmed&&f.Fresh().NativeRevision==applied+1,"success count advances active native generation exactly once");
                 }
-                var twentieth=f.Fresh();byte[] saved=DailyStore.Bytes(twentieth);sends=f.Worker.Sends;
-                var denied=f.Apply();Check(!denied.Success&&saved.SequenceEqual(DailyStore.Bytes(f.Fresh()))&&f.Worker.Sends==sends&&f.Runtime.NativeGateVerified,"21st successful-Apply attempt is refused before saved/active changes or original worker dispatch");
-                Check(DailyStore.Bytes(denied).SequenceEqual(DailyStore.Bytes(f.Broker.Handle(f.LastRequest!,Fixture.Owner)))&&f.Worker.Sends==sends,"limit refusal replay does not spend quota or dispatch");
+                var twentieth=f.Fresh();byte[] saved=RoutingStore.Bytes(twentieth);sends=f.Worker.Sends;
+                var denied=f.Apply();Check(!denied.Success&&saved.SequenceEqual(RoutingStore.Bytes(f.Fresh()))&&f.Worker.Sends==sends&&f.Runtime.NativeGateVerified,"21st successful-Apply attempt is refused before saved/active changes or original worker dispatch");
+                Check(RoutingStore.Bytes(denied).SequenceEqual(RoutingStore.Bytes(f.Broker.Handle(f.LastRequest!,Fixture.Owner)))&&f.Worker.Sends==sends,"limit refusal replay does not spend quota or dispatch");
                 f.Worker.NormalStop=true;Check(f.Broker.Handle(f.Request("stop",new ExperimentalStopPayload{RunId=twentieth.RunId!.Value}),Fixture.Owner).Success,"limit does not prevent ordinary Stop");await f.Broker.Pending.WaitAsync(TimeSpan.FromSeconds(3));
                 Check(f.Fresh().State==ExperimentalRunState.Stopped,"twentieth-generation run closes through normal Stop");
                 Check(f.Broker.Handle(f.Request("start",new ExperimentalStartPayload{ExpectedSavedRevision=f.Fresh().SavedRevision,DurationSeconds=null}),Fixture.Owner).Success,"same broker accepts a fresh run after verified Stop");await f.Broker.Pending.WaitAsync(TimeSpan.FromSeconds(3));
@@ -56,11 +56,11 @@ internal static class DailyExpectedPublicationChecks
                     f.Worker.Capabilities=7;bool refused=false;try{f.Worker.Ready(f.Worker.CandidateIdentity);}catch(InvalidDataException){refused=true;}
                     Check(refused&&!f.Runtime.FormalApplyVerified&&!f.Runtime.NativeGateVerified,"same-run worker capability downgrade loses health and formal admission");
                 }
-                else Check(response.Error?.Code=="online_apply_unvalidated"&&f.Worker.Sends==0&&DailyStore.Bytes(before).SequenceEqual(DailyStore.Bytes(f.Fresh())),"old pair refusal preserves saved/active bytes and never dispatches private publication");
+                else Check(response.Error?.Code=="online_apply_unvalidated"&&f.Worker.Sends==0&&RoutingStore.Bytes(before).SequenceEqual(RoutingStore.Bytes(f.Fresh())),"old pair refusal preserves saved/active bytes and never dispatches private publication");
             }
             using(var f=await Fixture.Start(Path.Combine(root,"invalid-apply")))
             {
-                var before=f.Fresh();var draft=f.Draft(1087);var original=DailyStore.Bytes(before);
+                var before=f.Fresh();var draft=f.Draft(1087);var original=RoutingStore.Bytes(before);
                 DailyConfiguration[] invalid=[draft with{Upstreams=draft.Upstreams.Select(p=>p with{Port=0}).ToArray()},draft with{Rules=[draft.Rules[0] with{UpstreamId=Guid.NewGuid()}]},draft with{Rules=[draft.Rules[0],draft.Rules[0]]},draft with{Rules=[draft.Rules[0] with{Executable="relative.exe"}]},draft with{Rules=[draft.Rules[0] with{Enabled=false}]}];
                 var payload=new DailyApplyPayload{RunId=before.RunId!.Value,ExpectedSavedRevision=before.SavedRevision,ExpectedActiveSavedRevision=before.ActiveSavedRevision!.Value,ExpectedPublicationId=before.ActivePublicationId!.Value,Configuration=draft};
                 var requests=invalid.Select(c=>(f.ApplyRequest(before,c),"invalid_request")).ToList();
@@ -70,8 +70,8 @@ internal static class DailyExpectedPublicationChecks
                 foreach(var(request,code)in requests)
                 {
                     var response=f.Broker.Handle(request,Fixture.Owner);var replay=f.Broker.Handle(request,Fixture.Owner);
-                    Check(!response.Success&&response.Error?.Code==code&&response.Payload is null&&DailyRoutingValidation.ValidateResponse(response,response.RequestId).Count==0&&DailyStore.Bytes(response).SequenceEqual(DailyStore.Bytes(replay)),"invalid Apply returns a contract-valid explicit rejection and same-request replay, never Accepted");
-                    Check(original.SequenceEqual(DailyStore.Bytes(f.Fresh()))&&original.SequenceEqual(DailyStore.Bytes(f.Get()))&&f.Worker.Sends==0&&f.Runtime.NativeGateVerified&&draft.Upstreams[0].Port==1087,"validation/preparation/conflict refusal preserves exact saved and active revisions, executable path and healthy original worker");
+                    Check(!response.Success&&response.Error?.Code==code&&response.Payload is null&&DailyRoutingValidation.ValidateResponse(response,response.RequestId).Count==0&&RoutingStore.Bytes(response).SequenceEqual(RoutingStore.Bytes(replay)),"invalid Apply returns a contract-valid explicit rejection and same-request replay, never Accepted");
+                    Check(original.SequenceEqual(RoutingStore.Bytes(f.Fresh()))&&original.SequenceEqual(RoutingStore.Bytes(f.Get()))&&f.Worker.Sends==0&&f.Runtime.NativeGateVerified&&draft.Upstreams[0].Port==1087,"validation/preparation/conflict refusal preserves exact saved and active revisions, executable path and healthy original worker");
                 }
                 f.Worker.NormalStop=true;await f.Broker.ShutdownAsync().WaitAsync(TimeSpan.FromSeconds(3));
                 Check(f.Store.Read().State==ExperimentalRunState.Stopped&&f.Worker.Disposed,"invalid requests leave ordinary original Stop and resource disposal available");
@@ -80,22 +80,22 @@ internal static class DailyExpectedPublicationChecks
             {
                 using var f=await Fixture.Start(Path.Combine(root,"order-"+readyFirst));var original=f.Worker.Initial;
                 var response=f.Apply();var command=await f.Worker.Dispatched.Task.WaitAsync(TimeSpan.FromSeconds(3));var replay=f.Broker.Handle(f.LastRequest!,Fixture.Owner);
-                Check(response.Success&&DailyStore.Bytes(response).SequenceEqual(DailyStore.Bytes(replay))&&f.Worker.Sends==1,"real broker acceptance is persisted/idempotent and dispatches once");
+                Check(response.Success&&RoutingStore.Bytes(response).SequenceEqual(RoutingStore.Bytes(replay))&&f.Worker.Sends==1,"real broker acceptance is persisted/idempotent and dispatches once");
                 Check(!f.Runtime.NativeGateVerified&&f.Store.Read().ApplyPhase==DailyApplyPhase.Applying&&f.Store.Read().ActivePublicationId is null,"registration clears health and separates accepted saved from active");
                 var accepted=f.Fresh();bool pendingReads=true;
                 for(int poll=0;poll<3;poll++){var pending=f.Get();pendingReads&=pending.State==ExperimentalRunState.Unknown&&pending.ApplyPhase==DailyApplyPhase.Applying&&pending.ApplyOperationId==command.Candidate.OperationId&&pending.ActivePublicationId is null;await Task.Delay(10);}
-                Check(pendingReads&&DailyStore.Bytes(accepted).SequenceEqual(DailyStore.Bytes(f.Fresh()))&&!f.Broker.Pending.IsCompleted,"short public polling preserves Applying and accepted database bytes before either publication proof");
+                Check(pendingReads&&RoutingStore.Bytes(accepted).SequenceEqual(RoutingStore.Bytes(f.Fresh()))&&!f.Broker.Pending.IsCompleted,"short public polling preserves Applying and accepted database bytes before either publication proof");
                 if(readyFirst)f.Worker.CandidateReady();else f.Worker.Reply("NativeReadback");
                 await Task.Delay(30);Check(!f.Broker.Pending.IsCompleted&&!f.Runtime.NativeGateVerified&&f.Store.Read().ActivePublicationId is null,"one half of ready/reply cannot confirm or restore active");
-                var half=f.Get();Check(half.State==ExperimentalRunState.Unknown&&half.ApplyPhase==DailyApplyPhase.Applying&&half.ApplyOperationId==command.Candidate.OperationId&&DailyStore.Bytes(accepted).SequenceEqual(DailyStore.Bytes(f.Fresh())),"public polling after either single proof neither fabricates active nor poisons CompleteApply CAS");
+                var half=f.Get();Check(half.State==ExperimentalRunState.Unknown&&half.ApplyPhase==DailyApplyPhase.Applying&&half.ApplyOperationId==command.Candidate.OperationId&&RoutingStore.Bytes(accepted).SequenceEqual(RoutingStore.Bytes(f.Fresh())),"public polling after either single proof neither fabricates active nor poisons CompleteApply CAS");
                 f.Worker.Ready(original);Check(!f.Runtime.NativeGateVerified,"late original heartbeat while applying cannot refresh candidate health");
                 if(readyFirst)f.Worker.Reply("NativeReadback");else f.Worker.CandidateReady();
                 await f.Broker.Pending.WaitAsync(TimeSpan.FromSeconds(3));var state=f.Store.Read();
                 Check(state.State==ExperimentalRunState.Running&&state.ApplyPhase==DailyApplyPhase.Confirmed&&state.ApplyOperationId==command.Candidate.OperationId&&state.ActivePublicationId==command.Candidate.PublicationId&&state.NativeRevision==2&&state.ActiveSavedRevision==2,"either legal ordering confirms exact registered operation and complete native tuple");
-                Check(f.Runtime.NativeGateVerified&&f.Fresh().ActivePublicationId==state.ActivePublicationId&&DailyStore.Bytes(f.Fresh()).SequenceEqual(DailyStore.Bytes(state)),"new SQLite connection independently reads complete persisted confirmation");
+                Check(f.Runtime.NativeGateVerified&&f.Fresh().ActivePublicationId==state.ActivePublicationId&&RoutingStore.Bytes(f.Fresh()).SequenceEqual(RoutingStore.Bytes(state)),"new SQLite connection independently reads complete persisted confirmation");
                 f.Worker.Ready(original);Check(f.Runtime.NativeGateVerified&&f.Get().ActivePublicationId==state.ActivePublicationId,"retired old heartbeat does not overwrite or invalidate current publication");
-                var guard=new DailyBroker(Fixture.Owner,f.Store,f.Runtime,true);var saved=DailyStore.Bytes(f.Store.Read());
-                var refusal=guard.Handle(f.ApplyRequest(state,state.SavedConfiguration!),Fixture.Owner);Check(refusal.Error?.Code=="online_apply_unvalidated"&&saved.SequenceEqual(DailyStore.Bytes(f.Store.Read()))&&f.Worker.Sends==1,"real native adapter formal gate still rejects before prepare/save/dispatch");
+                var guard=new RoutingBroker(Fixture.Owner,f.Store,f.Runtime,true);var saved=RoutingStore.Bytes(f.Store.Read());
+                var refusal=guard.Handle(f.ApplyRequest(state,state.SavedConfiguration!),Fixture.Owner);Check(refusal.Error?.Code=="online_apply_unvalidated"&&saved.SequenceEqual(RoutingStore.Bytes(f.Store.Read()))&&f.Worker.Sends==1,"real native adapter formal gate still rejects before prepare/save/dispatch");
                 if(!readyFirst){f.Worker.NormalStop=true;await f.Broker.ShutdownAsync().WaitAsync(TimeSpan.FromSeconds(3));Check(f.Fresh().State==ExperimentalRunState.Stopped&&f.Fresh().ActivePublicationId is null&&f.Worker.Disposed,"confirmed second-generation terminal passes original cleanup and persisted Stopped");}
                 if(readyFirst)
                 {
@@ -118,13 +118,13 @@ internal static class DailyExpectedPublicationChecks
                     var command=await f.Worker.Dispatched.Task.WaitAsync(TimeSpan.FromSeconds(3));var r=command.Candidate;
                     var sid=new SecurityIdentifier(Fixture.Owner);byte[] bytes=new byte[sid.BinaryLength];sid.GetBinaryForm(bytes,0);
                     var app=DriverApplicationId.FromNativeBlob(Encoding.Unicode.GetBytes(@"\device\harddiskvolume3\fixture.exe"+'\0'));
-                    var p=new DailyPublication(r.RunId,r.InstanceId,r.PublicationId,r.NativeRevision,r.SavedRevision,r.Configuration,bytes,new(77,88,12345,0),_=>app);
+                    var p=new RoutePublication(r.RunId,r.InstanceId,r.PublicationId,r.NativeRevision,r.SavedRevision,r.Configuration,bytes,new(77,88,12345,0),_=>app);
                     var enabled=draft.Rules.Where(rule=>rule.Enabled).ToArray();
                     Check(p.StageBytes.SequenceEqual(r.StageTemplate)&&p.Ordinals.Select(o=>o.RuleId).SequenceEqual(enabled.Select(rule=>rule.Id))&&p.Policy.Rules.Select(rule=>rule.Action).SequenceEqual(enabled.Select(rule=>rule.Action switch{ExperimentalAction.Proxy=>DriverRuleAction.Proxy,ExperimentalAction.Direct=>DriverRuleAction.Direct,_=>DriverRuleAction.Block})),"candidate Stage preserves enabled first-match order and actions without sorting or disabled ordinals");
                     bool nonProxyRefused=false;try{p.Resolve((uint)Array.FindIndex(enabled,rule=>rule.Action!=ExperimentalAction.Proxy));}catch(InvalidDataException){nonProxyRefused=true;}
                     Check(nonProxyRefused&&enabled.Where(rule=>rule.Action==ExperimentalAction.Proxy).All(rule=>p.Resolve((uint)Array.IndexOf(enabled,rule)).RuleId==rule.Id),"relay maps only Proxy ordinals; ordered Direct/Block entries cannot become proxy fallbacks");
                     f.Worker.CandidateReady();f.Worker.Reply("NativeReadback");await f.Broker.Pending.WaitAsync(TimeSpan.FromSeconds(3));var confirmed=f.Fresh();
-                    Check(confirmed.ApplyPhase==DailyApplyPhase.Confirmed&&confirmed.RunId==before.RunId&&confirmed.NativeRevision==before.NativeRevision+1&&DailyStore.Bytes(confirmed.ActiveConfiguration).SequenceEqual(DailyStore.Bytes(draft)),"confirmed rule generation independently reads exact order/actions/disabled settings from SQLite");
+                    Check(confirmed.ApplyPhase==DailyApplyPhase.Confirmed&&confirmed.RunId==before.RunId&&confirmed.NativeRevision==before.NativeRevision+1&&RoutingStore.Bytes(confirmed.ActiveConfiguration).SequenceEqual(RoutingStore.Bytes(draft)),"confirmed rule generation independently reads exact order/actions/disabled settings from SQLite");
                 }
             }
             using(var f=await Fixture.Start(Path.Combine(root,"draft")))
@@ -204,9 +204,9 @@ internal static class DailyExpectedPublicationChecks
             }
             using(var f=await Fixture.Start(Path.Combine(root,"cas")))
             {
-                _=f.Apply();await f.Worker.Dispatched.Task.WaitAsync(TimeSpan.FromSeconds(3));var changed=f.Store.Read() with{ApplyOperationId=Guid.NewGuid()};f.Store.WriteState(changed);byte[] before=DailyStore.Bytes(changed);
+                _=f.Apply();await f.Worker.Dispatched.Task.WaitAsync(TimeSpan.FromSeconds(3));var changed=f.Store.Read() with{ApplyOperationId=Guid.NewGuid()};f.Store.WriteState(changed);byte[] before=RoutingStore.Bytes(changed);
                 bool refused=false;try{f.Worker.CandidateReady();}catch(InvalidDataException){refused=true;}f.Worker.Reply("NativeReadback");await f.Broker.Pending.WaitAsync(TimeSpan.FromSeconds(4));
-                Check(refused&&before.SequenceEqual(DailyStore.Bytes(f.Fresh()))&&f.Get().ActivePublicationId is null,"operation CAS loss rejects candidate and preserves newer database state without stale overwrite");
+                Check(refused&&before.SequenceEqual(RoutingStore.Bytes(f.Fresh()))&&f.Get().ActivePublicationId is null,"operation CAS loss rejects candidate and preserves newer database state without stale overwrite");
             }
             using(var f=await Fixture.Start(Path.Combine(root,"journal")))
             {
@@ -255,8 +255,8 @@ internal static class DailyExpectedPublicationChecks
             ExperimentalResponse Send(byte[] input)=>f.Broker.Handle(input,Fixture.Owner);
             void Reopen()
             {
-                f.Store=new DailyStore(f.Pathname,Fixture.Owner);
-                f.Broker=new DailyBroker(Fixture.Owner,f.Store,f.Runtime);
+                f.Store=new RoutingStore(f.Pathname,Fixture.Owner);
+                f.Broker=new RoutingBroker(Fixture.Owner,f.Store,f.Runtime);
             }
             async Task WaitFor(ExperimentalRunState state)
             {
@@ -297,17 +297,17 @@ internal static class DailyExpectedPublicationChecks
             Check(result.Success,"stop at 4096 reaches the worker instead of failing with "+result.Error?.Code);
             await WaitFor(ExperimentalRunState.Stopped);
             Reopen();
-            var state=DailyStore.Bytes(f.Store.Read());
+            var state=RoutingStore.Bytes(f.Store.Read());
             foreach(var pair in new[]{(oldStop,oldReply),(conflict,refusal),(oldSave,saved),(start,accepted),(stop,result)})
-                Check(DailyStore.Bytes(Send(pair.Item1)).SequenceEqual(DailyStore.Bytes(pair.Item2)),"exact replay after reopen, "+DailyStore.Parse<ExperimentalRequest>(pair.Item1).Operation);
-            var different=DailyStore.Parse<ExperimentalRequest>(oldSave) with{Payload=JsonSerializer.SerializeToElement(new DailySavePayload(4093,config),DailyStore.Json)};
-            Check(Send(DailyStore.Bytes(different)).Error?.Code=="request_id_conflict","old request id with changed payload cannot execute");
-            Check(Receipts()==4097&&state.SequenceEqual(DailyStore.Bytes(f.Store.Read())),"replays preserve state and do not consume receipts");
+                Check(RoutingStore.Bytes(Send(pair.Item1)).SequenceEqual(RoutingStore.Bytes(pair.Item2)),"exact replay after reopen, "+RoutingStore.Parse<ExperimentalRequest>(pair.Item1).Operation);
+            var different=RoutingStore.Parse<ExperimentalRequest>(oldSave) with{Payload=JsonSerializer.SerializeToElement(new DailySavePayload(4093,config),RoutingStore.Json)};
+            Check(Send(RoutingStore.Bytes(different)).Error?.Code=="request_id_conflict","old request id with changed payload cannot execute");
+            Check(Receipts()==4097&&state.SequenceEqual(RoutingStore.Bytes(f.Store.Read())),"replays preserve state and do not consume receipts");
             Check(Send(f.Request("save",new DailySavePayload(4093,config))).Success&&Send(Start(4094)).Success,"normal save and fresh start after reopening");
             await WaitFor(ExperimentalRunState.Running);
             var current=f.Store.Read();
-            Check(Send(stop).Success&&current.RunId!=DailyStore.Parse<ExperimentalStopPayload>(Encoding.UTF8.GetBytes(DailyStore.Parse<ExperimentalRequest>(stop).Payload.GetRawText())).RunId&&
-                DailyStore.Bytes(current).SequenceEqual(DailyStore.Bytes(f.Store.Read())),"old stop cannot stop a new run");
+            Check(Send(stop).Success&&current.RunId!=RoutingStore.Parse<ExperimentalStopPayload>(Encoding.UTF8.GetBytes(RoutingStore.Parse<ExperimentalRequest>(stop).Payload.GetRawText())).RunId&&
+                RoutingStore.Bytes(current).SequenceEqual(RoutingStore.Bytes(f.Store.Read())),"old stop cannot stop a new run");
             f.Worker.NormalStop=true;
             Check(Send(Stop()).Success,"subsequent stop succeeds");
             await WaitFor(ExperimentalRunState.Stopped);
@@ -343,27 +343,27 @@ internal static class DailyExpectedPublicationChecks
         {
             using(var f=await Fixture.Start(Path.Combine(root,"rotation"),15,true))
             {
-                byte[] configuration=DailyStore.Bytes(f.Store.Read().SavedConfiguration);var history=new Queue<object[]>();byte[]? lastStart=null;bool bounded=true;
+                byte[] configuration=RoutingStore.Bytes(f.Store.Read().SavedConfiguration);var history=new Queue<object[]>();byte[]? lastStart=null;bool bounded=true;
                 for(int run=0;run<270;run++)
                 {
-                    var rows=Rows(f);bounded&=rows.Count==1&&DailyStore.Bytes(f.Store.Read().SavedConfiguration).SequenceEqual(configuration);history.Enqueue(rows.Single());if(history.Count>256)history.Dequeue();
+                    var rows=Rows(f);bounded&=rows.Count==1&&RoutingStore.Bytes(f.Store.Read().SavedConfiguration).SequenceEqual(configuration);history.Enqueue(rows.Single());if(history.Count>256)history.Dequeue();
                     await Stop(f);if(run<269)lastStart=await Start(f);
                 }
                 Check(bounded&&history.Count==256,"270 ordinary confirmed Start/Stop runs keep one publication and preserve nonempty saved configuration");
                 // Recreate an old-format journal from actual earlier accepted runs, not invented Start receipts.
                 Replace(f,history);Check(Rows(f).Count==256,"old database fixture contains 256 genuinely prepared ordered historical runs");
-                var stopped=f.Store.Read();byte[] original=DailyStore.Bytes(stopped);Guid duplicate=DailyStore.Parse<ExperimentalRequest>(lastStart!).RequestId,newRun=Guid.NewGuid();
-                var priorRequest=DailyStore.Parse<ExperimentalRequest>(lastStart!);string fingerprint=Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(priorRequest.Operation+"\n"+priorRequest.Payload.GetRawText())));byte[] priorReceipt=DailyStore.Bytes(f.Store.Lookup(duplicate,fingerprint)!);
+                var stopped=f.Store.Read();byte[] original=RoutingStore.Bytes(stopped);Guid duplicate=RoutingStore.Parse<ExperimentalRequest>(lastStart!).RequestId,newRun=Guid.NewGuid();
+                var priorRequest=RoutingStore.Parse<ExperimentalRequest>(lastStart!);string fingerprint=Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(priorRequest.Operation+"\n"+priorRequest.Payload.GetRawText())));byte[] priorReceipt=RoutingStore.Bytes(f.Store.Lookup(duplicate,fingerprint)!);
                 bool rolledBack=false;
-                try{f.Store.Commit(duplicate,"duplicate",new(){Version=new(3,0),RequestId=duplicate,Success=true,Payload=JsonSerializer.SerializeToElement(new ExperimentalAccepted(newRun),DailyStore.Json)},stopped with{State=ExperimentalRunState.Starting,RunId=newRun},previous:stopped);}catch(SqliteException){rolledBack=true;}
-                Check(rolledBack&&Rows(f).Count==256&&original.SequenceEqual(DailyStore.Bytes(f.Store.Read())),"failure after reclaim rolls back deletes and accepted-Start state in the original transaction");
+                try{f.Store.Commit(duplicate,"duplicate",new(){Version=new(3,0),RequestId=duplicate,Success=true,Payload=JsonSerializer.SerializeToElement(new ExperimentalAccepted(newRun),RoutingStore.Json)},stopped with{State=ExperimentalRunState.Starting,RunId=newRun},previous:stopped);}catch(SqliteException){rolledBack=true;}
+                Check(rolledBack&&Rows(f).Count==256&&original.SequenceEqual(RoutingStore.Bytes(f.Store.Read())),"failure after reclaim rolls back deletes and accepted-Start state in the original transaction");
                 bool cas=false;try{f.Store.Commit(Guid.NewGuid(),"stale",new(){Version=new(3,0),RequestId=Guid.NewGuid(),Success=false},stopped with{State=ExperimentalRunState.Starting,RunId=newRun},previous:stopped with{ReasonCode="stale"});}catch(ExperimentalBrokerException){cas=true;}
                 Check(cas&&Rows(f).Count==256,"stale state CAS cannot reclaim any publication");
-                var request=await Start(f);var running=f.Store.Read();Check(Rows(f).Count==1&&running.RunId!=stopped.RunId&&configuration.SequenceEqual(DailyStore.Bytes(running.SavedConfiguration)),"next actual Start reclaims the proved legacy chain before full-table PrepareStart without losing configuration");
+                var request=await Start(f);var running=f.Store.Read();Check(Rows(f).Count==1&&running.RunId!=stopped.RunId&&configuration.SequenceEqual(RoutingStore.Bytes(running.SavedConfiguration)),"next actual Start reclaims the proved legacy chain before full-table PrepareStart without losing configuration");
                 var replay=f.Broker.Handle(request,Fixture.Owner);Check(replay.Success&&Rows(f).Count==1&&running.RunId==f.Store.Read().RunId,"accepted Start replay does not create another run or repeat cleanup");
-                _=new DailyStore(f.Pathname,Fixture.Owner).Read();_ = new DailyBroker(Fixture.Owner,f.Store,f.Runtime,true);
+                _=new RoutingStore(f.Pathname,Fixture.Owner).Read();_ = new RoutingBroker(Fixture.Owner,f.Store,f.Runtime,true);
                 Check(Rows(f).Count==1&&running.RunId==f.Store.Read().RunId,"reopening a window/store or attaching broker leaves the current run publication intact");
-                Check(priorReceipt.SequenceEqual(DailyStore.Bytes(f.Store.Lookup(duplicate,fingerprint)!)),"historical request idempotency receipt remains exact after publication reclamation");
+                Check(priorReceipt.SequenceEqual(RoutingStore.Bytes(f.Store.Lookup(duplicate,fingerprint)!)),"historical request idempotency receipt remains exact after publication reclamation");
             }
             foreach(string gap in new[]{"no-intent","no-receipt","noncontiguous"})
             using(var f=await Fixture.Start(Path.Combine(root,gap),15,true))
@@ -373,15 +373,15 @@ internal static class DailyExpectedPublicationChecks
                 byte[] stage=((byte[])foreign[7]).ToArray();DailyDriverWire.TokenBytes(token).CopyTo(stage,33176);foreign[7]=stage;
                 if(gap=="no-intent")foreign[7]=DBNull.Value;
                 if(gap!="no-receipt")
-                {Guid id=Guid.NewGuid();var state=f.Store.Read();f.Store.Commit(id,"stop-shaped",new(){Version=new(3,0),RequestId=id,Success=true,Payload=JsonSerializer.SerializeToElement(new ExperimentalAccepted(run),DailyStore.Json)},state,previous:state);}
+                {Guid id=Guid.NewGuid();var state=f.Store.Read();f.Store.Commit(id,"stop-shaped",new(){Version=new(3,0),RequestId=id,Success=true,Payload=JsonSerializer.SerializeToElement(new ExperimentalAccepted(run),RoutingStore.Json)},state,previous:state);}
                 var values=new List<object[]>{foreign,original};
                 if(gap=="noncontiguous"){var tail=foreign.ToArray();tail[0]=Guid.NewGuid().ToString("D");values.Add(tail);}
                 Replace(f,values);await Stop(f);await Start(f);
                 Check(Rows(f).Any(r=>(string)r[1]==run.ToString("D"))&&Rows(f).Count==values.Count,"missing actual start intent, absent receipt or noncontiguous chain preserves foreign run: "+gap);
                 var live=f.Store.Read();int count=Rows(f).Count;
                 var unknown=live with{State=ExperimentalRunState.Unknown,ActiveConfiguration=null,ActivePublicationId=null,ActiveSavedRevision=null,NativeRevision=null,ApplyPhase=DailyApplyPhase.None,ApplyOperationId=null,ReasonCode="fixture_unknown"};f.Store.WriteState(unknown);
-                var guard=new DailyBroker(Fixture.Owner,f.Store,f.Runtime,true);var denied=guard.Handle(f.Request("start",new ExperimentalStartPayload{ExpectedSavedRevision=unknown.SavedRevision,DurationSeconds=null}),Fixture.Owner);
-                Check(!denied.Success&&Rows(f).Count==count&&DailyStore.Bytes(f.Store.Read().SavedConfiguration).SequenceEqual(DailyStore.Bytes(live.SavedConfiguration)),"Unknown refuses Start and preserves all publication evidence and configuration");
+                var guard=new RoutingBroker(Fixture.Owner,f.Store,f.Runtime,true);var denied=guard.Handle(f.Request("start",new ExperimentalStartPayload{ExpectedSavedRevision=unknown.SavedRevision,DurationSeconds=null}),Fixture.Owner);
+                Check(!denied.Success&&Rows(f).Count==count&&RoutingStore.Bytes(f.Store.Read().SavedConfiguration).SequenceEqual(RoutingStore.Bytes(live.SavedConfiguration)),"Unknown refuses Start and preserves all publication evidence and configuration");
             }
         }
         finally{if(!Path.GetFullPath(root).StartsWith(scratch+Path.DirectorySeparatorChar,StringComparison.OrdinalIgnoreCase))throw new InvalidDataException();for(int attempt=0;;attempt++){try{Directory.Delete(root,true);break;}catch(IOException)when(attempt<39){await Task.Delay(25);}}}
@@ -389,10 +389,10 @@ internal static class DailyExpectedPublicationChecks
     }
     private sealed class Fixture:IDisposable
     {
-        internal const string Owner="S-1-5-21-101-202-303-1001";internal DailyStore Store=null!;internal string Pathname="";internal DailyManagedRuntime Runtime=null!;internal DailyBroker Broker=null!;internal Worker Worker=null!;internal byte[]? LastRequest;
+        internal const string Owner="S-1-5-21-101-202-303-1001";internal RoutingStore Store=null!;internal string Pathname="";internal WorkerRoutingRuntime Runtime=null!;internal RoutingBroker Broker=null!;internal Worker Worker=null!;internal byte[]? LastRequest;
         internal static async Task<Fixture> Start(string folder,uint? capabilities=null,bool production=false)
         {
-            Directory.CreateDirectory(folder);var f=new Fixture{Pathname=Path.Combine(folder,"experiment.db")};f.Store=DailyStore.CreateOffline(f.Pathname,Owner);
+            Directory.CreateDirectory(folder);var f=new Fixture{Pathname=Path.Combine(folder,"experiment.db")};f.Store=RoutingStore.CreateOffline(f.Pathname,Owner);
             var upstream=new DailyUpstream{Id=Guid.NewGuid(),Name="original",Kind=ExperimentalProxyKind.Socks5,Ipv4="192.0.2.5",Port=1080};
             var config=new DailyConfiguration{SchemaVersion=3,Upstreams=[upstream],Rules=[new(){Id=Guid.NewGuid(),Executable=@"C:\Apps\a.exe",Enabled=true,Action=ExperimentalAction.Proxy,UpstreamId=upstream.Id}],Acknowledge=new(){UnmatchedDirect=true,LoopbackExempt=true,MatchedNonTcpBlocked=true,ProxyIpv6Blocked=true,PrivateBypassNotImplemented=true}};
             f.Store.WriteState(f.Store.Read() with{SavedRevision=1,SavedConfiguration=config});
@@ -400,33 +400,33 @@ internal static class DailyExpectedPublicationChecks
             var sid=new SecurityIdentifier(Owner);byte[] bytes=new byte[sid.BinaryLength];sid.GetBinaryForm(bytes,0);
             f.Runtime=new(new Lifecycle(),(start,observe,_)=>
             {
-                var p=new DailyPublication(start.RunId,start.InstanceId,Guid.NewGuid(),1,start.SavedRevision,start.Configuration,bytes,new(77,88,12345,0),_=>app);f.Store.PrepareStart(p);Journal(f.Store,p);
+                var p=new RoutePublication(start.RunId,start.InstanceId,Guid.NewGuid(),1,start.SavedRevision,start.Configuration,bytes,new(77,88,12345,0),_=>app);f.Store.PrepareStart(p);Journal(f.Store,p);
                 f.Worker=new(f.Store,p,observe){Capabilities=capabilities};return Task.FromResult<IBrokerWorker>(f.Worker);
             },f.Store.VerifyReady,()=>{},()=>new(50,100),f.Store.VerifyTerminal,publications:new(f.Store,Owner,_=>app));
             f.Broker=new(Owner,f.Store,production?f.Runtime:new ControlledAdapter(f.Runtime));
             var result=f.Broker.Handle(f.Request("start",new ExperimentalStartPayload{ExpectedSavedRevision=1,DurationSeconds=null}),Owner);if(!result.Success)throw new Exception("start");await f.Broker.Pending.WaitAsync(TimeSpan.FromSeconds(3));return f;
         }
-        internal byte[] Request(string op,object value)=>DailyStore.Bytes(new ExperimentalRequest{Version=new(3,0),RequestId=Guid.NewGuid(),Operation=op,Payload=JsonSerializer.SerializeToElement(value,DailyStore.Json)});
+        internal byte[] Request(string op,object value)=>RoutingStore.Bytes(new ExperimentalRequest{Version=new(3,0),RequestId=Guid.NewGuid(),Operation=op,Payload=JsonSerializer.SerializeToElement(value,RoutingStore.Json)});
         internal DailyConfiguration Draft(int port)=>(Store.Read().SavedConfiguration!) with{Upstreams=Store.Read().SavedConfiguration!.Upstreams.Select(p=>p with{Port=port}).ToArray()};
         internal byte[] ApplyRequest(DailyRoutingState state,DailyConfiguration config)=>Request("apply",new DailyApplyPayload{RunId=state.RunId!.Value,ExpectedSavedRevision=state.SavedRevision,ExpectedActiveSavedRevision=state.ActiveSavedRevision!.Value,ExpectedPublicationId=state.ActivePublicationId!.Value,Configuration=config});
         internal ExperimentalResponse Apply(){Worker.Dispatched=new(TaskCreationOptions.RunContinuationsAsynchronously);LastRequest=ApplyRequest(Store.Read(),Draft(1081));return Broker.Handle(LastRequest,Owner);}
-        internal DailyRoutingState Get()=>DailyStore.Parse<DailyRoutingState>(Encoding.UTF8.GetBytes(Broker.Handle(Request("get_state",new{}),Owner).Payload!.Value.GetRawText()));
-        internal DailyRoutingState Fresh()=>new DailyStore(Pathname,Owner).Read();
+        internal DailyRoutingState Get()=>RoutingStore.Parse<DailyRoutingState>(Encoding.UTF8.GetBytes(Broker.Handle(Request("get_state",new{}),Owner).Payload!.Value.GetRawText()));
+        internal DailyRoutingState Fresh()=>new RoutingStore(Pathname,Owner).Read();
         public void Dispose(){Worker.Result.TrySetResult(Worker.Command is{} c?DailyWorkerPublication.Reply(c,"Unknown"):null!);Worker.FinishUnknown();}
     }
     // Test-only IDailyRunRuntime substitute: no production flag or CLI can select this adapter.
-    internal sealed class ControlledAdapter(DailyManagedRuntime original):IDailyRunRuntime
+    internal sealed class ControlledAdapter(WorkerRoutingRuntime original):IRunRuntime
     {
         public bool NativeGateVerified=>original.NativeGateVerified;public bool IsNativeLinked=>false;public Task<bool> Completion=>original.Completion;
         public Task<DailyRuntimeIdentity> StartAsync(Guid run,long saved,DailyConfiguration c,int? duration)=>original.StartAsync(run,saved,c,duration);
         public Task<bool> VerifyStoppedAsync()=>original.VerifyStoppedAsync();public Task<bool> StopAsync()=>original.StopAsync();
-        public DailyPublication Prepare(DailyConfiguration c,DailyRoutingState s,long r)=>original.Prepare(c,s,r);
-        public Task<DailyPublishOutcome> PublishAsync(DailyPublication p,DailyRoutingState s,Func<bool> stop)=>original.PublishAsync(p,s,stop);
-        public void AbandonPrepared(DailyPublication p)=>original.AbandonPrepared(p);
+        public RoutePublication Prepare(DailyConfiguration c,DailyRoutingState s,long r)=>original.Prepare(c,s,r);
+        public Task<PublishOutcome> PublishAsync(RoutePublication p,DailyRoutingState s,Func<bool> stop)=>original.PublishAsync(p,s,stop);
+        public void AbandonPrepared(RoutePublication p)=>original.AbandonPrepared(p);
     }
-    private static void Journal(DailyStore store,DailyPublication p)
+    private static void Journal(RoutingStore store,RoutePublication p)
     {var stage=new DriverRequest(DriverCommand.Stage,1,p.NativeRevision-1,p.NativeRevision,p.Policy,p.Token);store.Journal(p.Token,stage,DailyDriverWire.Encode(stage));var activate=new DriverRequest(DriverCommand.Activate,2,p.NativeRevision-1,p.NativeRevision);store.Journal(p.Token,activate,DailyDriverWire.Encode(activate));}
-    private sealed class Worker(DailyStore store,DailyPublication initial,Action<BrokerWorkerObservation> observe):IBrokerWorker,IDailyPublicationWorker
+    private sealed class Worker(RoutingStore store,RoutePublication initial,Action<BrokerWorkerObservation> observe):IBrokerWorker,IDailyPublicationWorker
     {
         internal uint? Capabilities;
         internal DailyRuntimeIdentity Initial=>new(initial.RunId,initial.InstanceId,initial.Token,initial.SavedRevision,1,12345);
@@ -445,7 +445,7 @@ internal static class DailyExpectedPublicationChecks
             if(!SkipJournal)
             {
                 var r=Command.Candidate;var sid=new SecurityIdentifier(Fixture.Owner);byte[] bytes=new byte[sid.BinaryLength];sid.GetBinaryForm(bytes,0);var app=DriverApplicationId.FromNativeBlob(Encoding.Unicode.GetBytes(@"\device\harddiskvolume3\fixture.exe"+'\0'));
-                var p=new DailyPublication(r.RunId,r.InstanceId,r.PublicationId,r.NativeRevision,r.SavedRevision,r.Configuration,bytes,new(77,88,12345,0),_=>app);Journal(store,p);
+                var p=new RoutePublication(r.RunId,r.InstanceId,r.PublicationId,r.NativeRevision,r.SavedRevision,r.Configuration,bytes,new(77,88,12345,0),_=>app);Journal(store,p);
             }
             Dispatched.TrySetResult(Command);return Result.Task;
         }

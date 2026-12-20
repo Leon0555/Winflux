@@ -9,14 +9,14 @@ using AppRoute.Desktop;
 internal static class EditorChecks
 {
     const string Owner="S-1-5-21-101-202-303-1001";
-    internal sealed class Transport(DailyBroker broker):IBrokerTransport
+    internal sealed class Transport(RoutingBroker broker):IBrokerTransport
     {
         public bool LoseSaveReply;
         public int Saves;
         public bool FailNextApply;
         public int Applies;
         public async Task<byte[]> Exchange(byte[] request){
-            var op=DailyStore.Parse<ExperimentalRequest>(request).Operation;
+            var op=RoutingStore.Parse<ExperimentalRequest>(request).Operation;
             if(op=="apply"){
                 Applies++;
                 if(FailNextApply){FailNextApply=false;throw new IOException();}
@@ -27,12 +27,12 @@ internal static class EditorChecks
                 Saves++;
                 if(LoseSaveReply){LoseSaveReply=false;throw new IOException();}
             }
-            return DailyStore.Bytes(result);
+            return RoutingStore.Bytes(result);
         }
     }
 
     static void CheckRouteHistory(DailyRoutingState first,DailyRoute route,Guid run,Guid instance,Action<bool,string> check){
-        var ring=new DailyRecentConnections();
+        var ring=new RecentConnections();
         ring.Attach(run,instance);
         var old=route.Upstream;
         var original=first.ActiveConfiguration!;
@@ -132,8 +132,8 @@ internal static class EditorChecks
         Directory.CreateDirectory(root);
         string file=Path.Combine(root,"astryx-"+Guid.NewGuid()+".db");
         try{
-            var store=DailyStore.CreateOffline(file,Owner);
-            var transport=new Transport(new DailyBroker(Owner,store,probe:new DailyUpstreamProbe(DailyUpstreamProbeChecks.ReadMarker)));
+            var store=RoutingStore.CreateOffline(file,Owner);
+            var transport=new Transport(new RoutingBroker(Owner,store,probe:new UpstreamProbe(DailyUpstreamProbeChecks.ReadMarker)));
             var editor=new ServiceEditor(new RoutingClient(transport));
             void Check(bool ok,string name){if(!ok)throw new Exception(name);Console.WriteLine("PASS "+name);}
             await TestUpdates(Check);
@@ -174,7 +174,7 @@ internal static class EditorChecks
                 editor.Execute(new("daily.save",Guid.NewGuid(),revision,config,confirmed));
             Check((await Save("0",draft)).status=="consent"&&store.Read().SavedRevision==0,"first save requires confirmation");
             Check((await Save("0",draft,true)).revision=="1","two proxies + real executable saved");
-            var state=new DailyStore(file,Owner).Read();
+            var state=new RoutingStore(file,Owner).Read();
             Check(state.SavedConfiguration!.Rules.Single().Id.ToString()==rule.id&&state.SavedConfiguration.Acknowledge.LoopbackExempt,"persisted identity and consent");
             foreach(var p in draft.proxies){
                 using var deadline=new CancellationTokenSource(TimeSpan.FromSeconds(5));
@@ -191,27 +191,27 @@ internal static class EditorChecks
             Check((await Save("2",new([http],changed.rules))).status=="invalid","referenced proxy deletion refused");
             Check((await Save("2",new([http],[rule with{route="direct"}]))).revision=="3","direct and deletion");
             Check((await Save("3",new([http],[rule with{route="block"}]))).revision=="4","block");
-            Check((await Save("4",new([],[]))).revision=="5"&&new DailyStore(file,Owner).Read().SavedConfiguration!.Rules.Count==0,"empty configuration and reload");
+            Check((await Save("4",new([],[]))).revision=="5"&&new RoutingStore(file,Owner).Read().SavedConfiguration!.Rules.Count==0,"empty configuration and reload");
             var initial=new ServiceSnapshot.Config([http,socks],[rule with{app=@"C:\Apps\a.exe"}]);
             Check((await Save("5",initial)).status=="saved","control fixture");
-            var badPathRuntime=new DailyAttributedRuntime(store,Owner,new DailyRecentConnections(),()=>true,
+            var badPathRuntime=new AppRoutingRuntime(store,Owner,new RecentConnections(),()=>true,
                 (_,_,_)=>throw new InvalidOperationException("Unexpected bridge creation"),
                 _=>throw new FileNotFoundException("Fixture program was moved"));
-            var movedBroker=new DailyBroker(Owner,store,badPathRuntime);
+            var movedBroker=new RoutingBroker(Owner,store,badPathRuntime);
             var movedControl=new ServiceControl(new RoutingClient(new Transport(movedBroker)));
             var refused=await movedControl.Execute(new("daily.start",Guid.NewGuid(),"6"));
             Check(refused.status=="startPath"&&badPathRuntime.Fresh&&store.Read().State==ExperimentalRunState.Stopped,
                 "path refusal survives service serialization and desktop response validation");
             var lifecycle=new DailyApplyIntegrationChecks.Lifecycle();
             DailyApplyIntegrationChecks.Worker? worker=null;
-            var runtime=new DailyManagedRuntime(lifecycle,(start,observe,_)=>{
+            var runtime=new WorkerRoutingRuntime(lifecycle,(start,observe,_)=>{
                 worker=new(start,store,observe,null,false,15u);
                 return Task.FromResult<IBrokerWorker>(worker);
             },store.VerifyReady,()=>{
                 if(worker is null||!worker.ConfirmedNormalExit||!worker.Native.Disposed||worker.Host.OpenSocketCount!=0)throw new InvalidDataException();
             },()=>new(50,100),store.VerifyTerminal,publications:new(store,Owner,DailyApplyIntegrationChecks.Resolve));
-            var recent=new DailyRecentConnections();
-            var broker=new DailyBroker(Owner,store,runtime,recent:recent);
+            var recent=new RecentConnections();
+            var broker=new RoutingBroker(Owner,store,runtime,recent:recent);
             var controller=new ServiceControl(new RoutingClient(new Transport(broker)));
             try{
                 var start=await controller.Execute(new("daily.start",Guid.NewGuid(),"6"));

@@ -15,7 +15,7 @@ internal static class DailyReadySamplingChecks
             try
             {
                 var first=await f.Router.ReadObservationAsync(f.Output).WaitAsync(TimeSpan.FromSeconds(4));Check(first.Kind=="ready"&&first.GateOpen,"original first readiness uses valid open gate");
-                var command=f.Prepare(1081);var reply=f.Router.Register(DailyStore.Bytes(command),out _);await BrokerPrivateFrames.WriteAsync(f.Input,command);
+                var command=f.Prepare(1081);var reply=f.Router.Register(RoutingStore.Bytes(command),out _);await BrokerPrivateFrames.WriteAsync(f.Input,command);
                 var observe=f.Router.ReadObservationAsync(f.Output);await blocked!.Entered.Task.WaitAsync(TimeSpan.FromSeconds(3));
                 Check(f.Host.DailyCurrent!.Publication.NativeRevision==2&&f.Native.Activations==2,"native substitute ACK/query completed and current tuple is second generation before reply write");
                 await Task.Delay(1200); // Existing one-second heartbeat has queued behind original reply writer.
