@@ -310,14 +310,16 @@ namespace Winflux.Setup
                 using (var self = Process.GetCurrentProcess())
                 {
                     var token = Native.ReadEndpoint(self.Handle);
-                    if (args.Length == 0) Launch(token, false);
+                    if (args.Length == 0)
+                        Launch(token, false);
                     else if (args.Length == 1 && args[0] == "--check-peer")
                         Launch(token, true);
                     else if (args.Length == 2 && args[0] == "--worker" && IsOperation(args[1]))
                         Worker(token, args[1], false);
                     else if (args.Length == 2 && args[0] == "--fixture-worker" && IsOperation(args[1]))
                         Worker(token, args[1], true);
-                    else throw new InvalidDataException("Unexpected probe arguments.");
+                    else
+                        throw new InvalidDataException("Unexpected probe arguments.");
                 }
                 return 0;
             }
@@ -345,7 +347,8 @@ namespace Winflux.Setup
                 Verb = fixture ? "" : "runas"
             }))
             {
-                if (child == null) throw new IOException("Windows did not return the elevated process.");
+                if (child == null)
+                    throw new IOException("Windows did not return the elevated process.");
                 Wait(pipe.WaitForConnectionAsync());
                 if (child.HasExited || Native.ClientPid(pipe.SafePipeHandle) != (uint)child.Id)
                     throw new UnauthorizedAccessException("The connected worker is not the launched process returned by Windows.");
@@ -365,8 +368,10 @@ namespace Winflux.Setup
 
         static void Worker(Endpoint execution, string operation, bool fixture)
         {
-            if (fixture) RequireOwner(execution);
-            else RequireExecution(execution);
+            if (fixture)
+                RequireOwner(execution);
+            else
+                RequireExecution(execution);
             using (var pipe = new NamedPipeClientStream(".", PipePrefix + operation, PipeDirection.InOut,
                    PipeOptions.Asynchronous, TokenImpersonationLevel.Identification))
             {
@@ -388,7 +393,8 @@ namespace Winflux.Setup
                             request != BuildRequest(operation, Environment.MachineName))
                             throw new UnauthorizedAccessException("Unexpected fixture process identity or request.");
                     }
-                    else ValidateBinding(owner, execution, request, operation, Environment.MachineName);
+                    else
+                        ValidateBinding(owner, execution, request, operation, Environment.MachineName);
                     if (!Native.IsLive(parent) || Native.ServerPid(pipe.SafePipeHandle) != parentPid)
                         throw new UnauthorizedAccessException("The initiating process changed or ended.");
                     Send(pipe, string.Join("\n", operation, owner.Sid, execution.Sid, Manifest, fixture ? "fixture" : "read-only"));
@@ -429,20 +435,31 @@ namespace Winflux.Setup
                 throw new UnauthorizedAccessException("The initiating session or sealed package identity does not match.");
         }
 
-        static bool IsOperation(string text) { return Regex.IsMatch(text ?? "", @"\A[0-9a-f]{32}\z"); }
-        static bool IsOwnerSid(string sid) { return Regex.IsMatch(sid ?? "", @"\AS-1-(?:5-21|12-1)-(?:[0-9]+-){3}[0-9]+\z"); }
+        static bool IsOperation(string text)
+        {
+            return Regex.IsMatch(text ?? "", @"\A[0-9a-f]{32}\z");
+        }
+        static bool IsOwnerSid(string sid)
+        {
+            return Regex.IsMatch(sid ?? "", @"\AS-1-(?:5-21|12-1)-(?:[0-9]+-){3}[0-9]+\z");
+        }
         static string BuildRequest(string operation, string machine)
         {
             if (!IsOperation(operation) || string.IsNullOrWhiteSpace(machine) || machine.Length > 63 ||
-                machine.IndexOfAny(new[] { '\r', '\n' }) >= 0) throw new InvalidDataException("Bad binding request.");
+                machine.IndexOfAny(new[] { '\r', '\n' }) >= 0)
+                throw new InvalidDataException("Bad binding request.");
             return string.Join("\n", operation, machine.ToUpperInvariant(), Manifest, Broker, Driver);
         }
-        static string ImagePath() { return Path.GetFullPath(Assembly.GetExecutingAssembly().Location); }
+        static string ImagePath()
+        {
+            return Path.GetFullPath(Assembly.GetExecutingAssembly().Location);
+        }
 
         static void Send(Stream stream, string text)
         {
             byte[] body = WireText.GetBytes(text);
-            if (body.Length == 0 || body.Length > 512) throw new InvalidDataException("Frame length out of range.");
+            if (body.Length == 0 || body.Length > 512)
+                throw new InvalidDataException("Frame length out of range.");
             byte[] frame = new byte[4 + body.Length];
             Array.Copy(BitConverter.GetBytes(body.Length), frame, 4);
             Array.Copy(body, 0, frame, 4, body.Length);
@@ -455,7 +472,8 @@ namespace Winflux.Setup
             var header = new byte[4];
             ReadExact(stream, header, timer);
             int size = BitConverter.ToInt32(header, 0);
-            if (size < 1 || size > 512) throw new InvalidDataException("Frame length out of range.");
+            if (size < 1 || size > 512)
+                throw new InvalidDataException("Frame length out of range.");
             var body = new byte[size];
             ReadExact(stream, body, timer);
             return WireText.GetString(body);
@@ -467,17 +485,20 @@ namespace Winflux.Setup
             while (offset < bytes.Length)
             {
                 int remaining = IoTimeoutMs - (int)timer.ElapsedMilliseconds;
-                if (remaining <= 0) throw new TimeoutException("Timed out reading the handoff pipe.");
+                if (remaining <= 0)
+                    throw new TimeoutException("Timed out reading the handoff pipe.");
                 Task<int> read = stream.ReadAsync(bytes, offset, bytes.Length - offset);
                 Wait(read, remaining);
-                if (read.Result == 0) throw new EndOfStreamException("Handoff pipe closed early.");
+                if (read.Result == 0)
+                    throw new EndOfStreamException("Handoff pipe closed early.");
                 offset += read.Result;
             }
         }
 
         static void Wait(Task pending, int milliseconds = IoTimeoutMs)
         {
-            if (!pending.Wait(milliseconds)) throw new TimeoutException("Handoff pipe did not respond.");
+            if (!pending.Wait(milliseconds))
+                throw new TimeoutException("Handoff pipe did not respond.");
         }
 
         static void SelfCheck()
@@ -488,16 +509,46 @@ namespace Winflux.Setup
             var execution = new Endpoint("S-1-5-21-100-200-300-1002", 1, 0x3000, true, true, true);
             ValidateBinding(owner, execution, request, operation, "LAB");
             ValidateBinding(owner, new Endpoint(owner.Sid, 1, 0x3000, true, true, true), request, operation, "LAB");
-            Reject(delegate { ValidateBinding(execution, execution, request, operation, "LAB"); });
-            Reject(delegate { ValidateBinding(owner, owner, request, operation, "LAB"); });
-            Reject(delegate { ValidateBinding(owner, new Endpoint(execution.Sid, 1, 0x3000, true, false, true), request, operation, "LAB"); });
-            Reject(delegate { ValidateBinding(owner, new Endpoint(execution.Sid, 2, 0x3000, true, true, true), request, operation, "LAB"); });
-            Reject(delegate { ValidateBinding(owner, execution, request, operation, "OTHER"); });
-            Reject(delegate { ValidateBinding(owner, execution, request.Replace(Manifest, new string('A', 64)), operation, "LAB"); });
-            Reject(delegate { ValidateBinding(owner, execution, request.Replace(Broker, new string('B', 64)), operation, "LAB"); });
-            Reject(delegate { ValidateBinding(owner, execution, request.Replace(Driver, new string('C', 64)), operation, "LAB"); });
-            Reject(delegate { ValidateBinding(owner, execution, request + "\n" + execution.Sid, operation, "LAB"); });
-            Reject(delegate { ValidateBinding(owner, execution, request, new string('a', 32), "LAB"); });
+            Reject(delegate
+            {
+                ValidateBinding(execution, execution, request, operation, "LAB");
+            });
+            Reject(delegate
+            {
+                ValidateBinding(owner, owner, request, operation, "LAB");
+            });
+            Reject(delegate
+            {
+                ValidateBinding(owner, new Endpoint(execution.Sid, 1, 0x3000, true, false, true), request, operation, "LAB");
+            });
+            Reject(delegate
+            {
+                ValidateBinding(owner, new Endpoint(execution.Sid, 2, 0x3000, true, true, true), request, operation, "LAB");
+            });
+            Reject(delegate
+            {
+                ValidateBinding(owner, execution, request, operation, "OTHER");
+            });
+            Reject(delegate
+            {
+                ValidateBinding(owner, execution, request.Replace(Manifest, new string('A', 64)), operation, "LAB");
+            });
+            Reject(delegate
+            {
+                ValidateBinding(owner, execution, request.Replace(Broker, new string('B', 64)), operation, "LAB");
+            });
+            Reject(delegate
+            {
+                ValidateBinding(owner, execution, request.Replace(Driver, new string('C', 64)), operation, "LAB");
+            });
+            Reject(delegate
+            {
+                ValidateBinding(owner, execution, request + "\n" + execution.Sid, operation, "LAB");
+            });
+            Reject(delegate
+            {
+                ValidateBinding(owner, execution, request, new string('a', 32), "LAB");
+            });
 
             // Run a real local kernel pipe, independently of the simulated identity cases.
             using (var self = Process.GetCurrentProcess())
@@ -511,21 +562,32 @@ namespace Winflux.Setup
                     Native.ServerPid(client.SafePipeHandle) != (uint)self.Id)
                     throw new InvalidDataException("Kernel pipe peer IDs did not match.");
                 Send(client, request);
-                if (Receive(pipe) != request) throw new IOException("Pipe request did not round-trip.");
+                if (Receive(pipe) != request)
+                    throw new IOException("Pipe request did not round-trip.");
                 Send(pipe, "receipt");
-                if (Receive(client) != "receipt") throw new IOException("Pipe receipt did not round-trip.");
+                if (Receive(client) != "receipt")
+                    throw new IOException("Pipe receipt did not round-trip.");
             }
 
             using (var invalid = new MemoryStream(BitConverter.GetBytes(513)))
-                Reject(delegate { Receive(invalid); });
+                Reject(delegate
+                {
+                    Receive(invalid);
+                });
             using (var truncated = new MemoryStream(BitConverter.GetBytes(32)))
-                Reject(delegate { Receive(truncated); });
+                Reject(delegate
+                {
+                    Receive(truncated);
+                });
             Console.WriteLine("PASS: same/different SID table, 12 rejected bindings/frames, and real local kernel pipe round-trip.");
         }
 
         static void Reject(Action action)
         {
-            try { action(); }
+            try
+            {
+                action();
+            }
             catch (UnauthorizedAccessException) { return; }
             catch (InvalidDataException) { return; }
             catch (EndOfStreamException) { return; }
@@ -561,9 +623,11 @@ namespace Winflux.Setup
         internal static Endpoint ReadEndpoint(IntPtr process)
         {
             ushort processMachine, nativeMachine;
-            if (!IsWow64Process2(process, out processMachine, out nativeMachine)) throw new Win32Exception();
+            if (!IsWow64Process2(process, out processMachine, out nativeMachine))
+                throw new Win32Exception();
             SafeAccessTokenHandle token;
-            if (!OpenProcessToken(process, 8, out token)) throw new Win32Exception();
+            if (!OpenProcessToken(process, 8, out token))
+                throw new Win32Exception();
             using (token)
             using (var identity = new WindowsIdentity(token.DangerousGetHandle()))
             {
@@ -591,7 +655,8 @@ namespace Winflux.Setup
             {
                 int count = Marshal.ReadInt32(data);
                 int first = IntPtr.Size, stride = 2 * IntPtr.Size;
-                if (count < 1 || count > (bytes - first) / stride) return false;
+                if (count < 1 || count > (bytes - first) / stride)
+                    return false;
                 for (int i = 0; i < count; i++)
                 {
                     int offset = first + i * stride;
@@ -608,7 +673,10 @@ namespace Winflux.Setup
         static uint UIntToken(SafeAccessTokenHandle token, int kind)
         {
             IntPtr data = TokenData(token, kind);
-            try { return unchecked((uint)Marshal.ReadInt32(data)); }
+            try
+            {
+                return unchecked((uint)Marshal.ReadInt32(data));
+            }
             finally { Marshal.FreeHGlobal(data); }
         }
 
@@ -621,9 +689,11 @@ namespace Winflux.Setup
         static IntPtr TokenData(SafeAccessTokenHandle token, int kind, out int length)
         {
             GetTokenInformation(token, kind, IntPtr.Zero, 0, out length);
-            if (length < 4 || length > 65536) throw new Win32Exception();
+            if (length < 4 || length > 65536)
+                throw new Win32Exception();
             IntPtr buffer = Marshal.AllocHGlobal(length);
-            if (GetTokenInformation(token, kind, buffer, length, out length)) return buffer;
+            if (GetTokenInformation(token, kind, buffer, length, out length))
+                return buffer;
             int error = Marshal.GetLastWin32Error();
             Marshal.FreeHGlobal(buffer);
             throw new Win32Exception(error);
@@ -632,7 +702,8 @@ namespace Winflux.Setup
         internal static NamedPipeServerStream Listen(string name, string owner, bool allowAdministrators)
         {
             string sddl = "D:P(A;;GA;;;" + new SecurityIdentifier(owner).Value + ")(A;;GA;;;SY)";
-            if (allowAdministrators) sddl += "(A;;GRGW;;;BA)";
+            if (allowAdministrators)
+                sddl += "(A;;GRGW;;;BA)";
             IntPtr descriptor;
             uint length;
             if (!ConvertStringSecurityDescriptorToSecurityDescriptor(sddl, 1, out descriptor, out length))
@@ -648,7 +719,10 @@ namespace Winflux.Setup
                     handle.Dispose();
                     throw new Win32Exception(error);
                 }
-                try { return new NamedPipeServerStream(PipeDirection.InOut, true, false, handle); }
+                try
+                {
+                    return new NamedPipeServerStream(PipeDirection.InOut, true, false, handle);
+                }
                 catch { handle.Dispose(); throw; }
             }
             finally { LocalFree(descriptor); }
@@ -657,7 +731,8 @@ namespace Winflux.Setup
         internal static SafeProcessHandle OpenPeer(uint pid)
         {
             var handle = OpenProcess(QueryLimitedInformation | Synchronize, false, pid);
-            if (!handle.IsInvalid) return handle;
+            if (!handle.IsInvalid)
+                return handle;
             int error = Marshal.GetLastWin32Error();
             handle.Dispose();
             throw new Win32Exception(error);
@@ -666,7 +741,8 @@ namespace Winflux.Setup
         internal static SafeProcessHandle OpenPeerForToken(uint pid)
         {
             var handle = OpenProcess(QueryLimitedInformation | Synchronize, false, pid);
-            if (!handle.IsInvalid) return handle;
+            if (!handle.IsInvalid)
+                return handle;
             int error = Marshal.GetLastWin32Error();
             handle.Dispose();
             throw new Win32Exception(error);
@@ -676,7 +752,8 @@ namespace Winflux.Setup
         {
             var path = new StringBuilder(32768);
             int length = path.Capacity;
-            if (!QueryFullProcessImageName(process, 0, path, ref length)) throw new Win32Exception();
+            if (!QueryFullProcessImageName(process, 0, path, ref length))
+                throw new Win32Exception();
             return Path.GetFullPath(path.ToString());
         }
 
@@ -686,19 +763,24 @@ namespace Winflux.Setup
                 return Path.GetFullPath(process.MainModule.FileName);
         }
 
-        internal static bool IsLive(SafeProcessHandle process) { return WaitForSingleObject(process, 0) == 258; }
+        internal static bool IsLive(SafeProcessHandle process)
+        {
+            return WaitForSingleObject(process, 0) == 258;
+        }
 
         internal static uint ClientPid(SafePipeHandle pipe)
         {
             uint pid;
-            if (!GetNamedPipeClientProcessId(pipe, out pid) || pid == 0) throw new Win32Exception();
+            if (!GetNamedPipeClientProcessId(pipe, out pid) || pid == 0)
+                throw new Win32Exception();
             return pid;
         }
 
         internal static uint ServerPid(SafePipeHandle pipe)
         {
             uint pid;
-            if (!GetNamedPipeServerProcessId(pipe, out pid) || pid == 0) throw new Win32Exception();
+            if (!GetNamedPipeServerProcessId(pipe, out pid) || pid == 0)
+                throw new Win32Exception();
             return pid;
         }
 

@@ -59,7 +59,10 @@ internal readonly struct WinDivertAddress
         Buffer = buffer;
     }
 
-    internal byte[] Buffer { get; }
+    internal byte[] Buffer
+    {
+        get;
+    }
     internal long Timestamp => BinaryPrimitives.ReadInt64LittleEndian(Buffer);
     internal DivertEvent Event => (DivertEvent)Buffer[EventOffset];
     private byte Flags => Buffer[FlagsOffset];

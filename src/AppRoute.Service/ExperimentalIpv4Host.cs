@@ -474,11 +474,11 @@ public sealed class ExperimentalIpv4Host
         finally
         {
             lock (owned)
-            foreach (var socket in owned)
-            {
-                socket.Dispose();
-                sockets.TryRemove(socket, out _);
-            }
+                foreach (var socket in owned)
+                {
+                    socket.Dispose();
+                    sockets.TryRemove(socket, out _);
+                }
         }
     }
 }

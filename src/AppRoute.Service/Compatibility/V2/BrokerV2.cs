@@ -401,11 +401,11 @@ internal sealed class BrokerV2
         finally
         {
             lock (sync)
-            if (ReferenceEquals(pendingRestart, cancellation))
-            {
-                recovering = false;
-                pendingRestart = null;
-            }
+                if (ReferenceEquals(pendingRestart, cancellation))
+                {
+                    recovering = false;
+                    pendingRestart = null;
+                }
         }
     }
     private void Change(ExperimentalState next)
@@ -484,12 +484,12 @@ internal sealed class BrokerV2
         catch
         {
             lock (sync)
-            if (state.State != ExperimentalRunState.Unknown)
-                Change(state with
-                {
-                    State = ExperimentalRunState.Unknown,
-                    ReasonCode = "stop_channel_unknown"
-                });
+                if (state.State != ExperimentalRunState.Unknown)
+                    Change(state with
+                    {
+                        State = ExperimentalRunState.Unknown,
+                        ReasonCode = "stop_channel_unknown"
+                    });
         }
     }
     private async Task<T> ObserveOriginal<T>(Guid run, string phase, Func<Task<T>> begin)
