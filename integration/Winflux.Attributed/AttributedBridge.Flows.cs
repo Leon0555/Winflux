@@ -27,26 +27,27 @@ internal sealed partial class AttributedBridge
 
     private void Forward()
     {
-        byte[] f = new byte[65535], addr = new byte[80];
-        while (WinDivertRecv(network, f, (uint)f.Length, out uint size, addr))
+        byte[] f = new byte[65535];
+        var address = new WinDivertAddress(new byte[WinDivertAddress.Size]);
+        while (WinDivertRecv(network, f, (uint)f.Length, out uint size, address.Buffer))
         {
             int off = 4 * (f[0] & 15);
-            if (size < off + 20 || off < 20 || (f[0] >> 4) != 4 || f[9] != 6 || (addr[10] & 3) != 2)
+            if (size < off + 20 || off < 20 || (f[0] >> 4) != 4 || f[9] != 6 || !address.IsOutboundCapture)
                 throw new InvalidDataException("Unexpected IPv4 TCP packet.");
-            var result = Translate(f, off, addr);
+            var result = Translate(f, off, address);
             if (result == ExperimentalAction.Block)
                 continue;
-            if (result == ExperimentalAction.Proxy && !WinDivertHelperCalcChecksums(f, size, addr, 0))
+            if (result == ExperimentalAction.Proxy && !WinDivertHelperCalcChecksums(f, size, address.Buffer, 0))
                 throw new Win32Exception(Marshal.GetLastPInvokeError());
-            if (!WinDivertSend(network, f, size, out uint sent, addr) || sent != size)
+            if (!WinDivertSend(network, f, size, out uint sent, address.Buffer) || sent != size)
                 throw new Win32Exception(Marshal.GetLastPInvokeError());
         }
     }
 
-    private ExperimentalAction Translate(byte[] f, int off, byte[] addr)
+    private ExperimentalAction Translate(byte[] f, int off, WinDivertAddress address)
     {
         var key = Tuple4.FromPacket(f, off);
-        if ((addr[10] & 4) != 0)
+        if (address.IsLoopback)
         {
             lock (active)
             {
@@ -56,8 +57,7 @@ internal sealed partial class AttributedBridge
                 BinaryPrimitives.WriteUInt32BigEndian(f.AsSpan(16), reply.Key.Local);
                 BinaryPrimitives.WriteUInt16BigEndian(f.AsSpan(off), reply.Key.Destination);
                 BinaryPrimitives.WriteUInt16BigEndian(f.AsSpan(off + 2), reply.Key.Source);
-                addr[10] &= 0xf9;
-                BitConverter.TryWriteBytes(addr.AsSpan(16), reply.Route);
+                address.RestoreInboundRoute(reply.Route);
                 return ExperimentalAction.Proxy;
             }
         }
@@ -74,8 +74,8 @@ internal sealed partial class AttributedBridge
                 if (flow != null)
                     lock (active)
                         Retire(flow);
-                var sample = Find(key, BitConverter.ToInt64(addr), previous);
-                sample ??= LookupMissing(key, BitConverter.ToInt64(addr), previous);
+                var sample = Find(key, address.Timestamp, previous);
+                sample ??= LookupMissing(key, address.Timestamp, previous);
                 if (sample == null)
                     return ExperimentalAction.Block;
                 var decision = Decide(sample, key);
@@ -100,7 +100,7 @@ internal sealed partial class AttributedBridge
                             lease.ExclusiveAddressUse = true;
                             lease.Bind(new IPEndPoint(IPAddress.Loopback, 0));
                             flow.Alias = (ushort)((IPEndPoint)lease.LocalEndPoint!).Port;
-                            flow.Route = BitConverter.ToUInt64(addr, 16);
+                            flow.Route = address.NetworkRoute;
                             flow.Lease = lease;
                             aliases.Add(flow.Alias, flow);
                         }

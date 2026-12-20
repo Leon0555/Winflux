@@ -13,6 +13,14 @@ using AppRoute.Contracts;
 using AppRoute.Service;
 using Microsoft.Data.Sqlite;
 
+#if WINFLUX_ATTRIBUTED
+if (args is ["--windivert-address-only"])
+{
+    WinDivertAddressChecks.Run();
+    return;
+}
+#endif
+
 #if ASTRYX_CHECKS
 if (args is ["--proxy-login-only"]) { await ProxyLoginChecks.RunAsync(); return; }
 if (args is ["--astryx-editor-only"]) { await EditorChecks.RunAsync(); return; }

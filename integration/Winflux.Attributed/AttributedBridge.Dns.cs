@@ -70,10 +70,10 @@ internal sealed partial class AttributedBridge
                 string endpoints = string.Join(" or ", ProtectedDns.Hosts.Keys.Select(server => $"remoteAddr == {server}"));
                 string addresses = string.Join(" or ", ProtectedDns.Hosts.Keys.Select(server => $"ip.DstAddr == {server}"));
                 string owners = $"protocol == 17 and remotePort == 53 and ({endpoints})";
-                Start(3, $"event == CONNECT and {owners}");
-                Start(2, owners);
+                Start(DivertLayer.Socket, $"event == CONNECT and {owners}");
+                Start(DivertLayer.Flow, owners);
                 GetSystemTimePreciseAsFileTime(out observingSince);
-                Start(0, $"outbound and !loopback and ip and udp and udp.DstPort == 53 and ({addresses})");
+                Start(DivertLayer.Network, $"outbound and !loopback and ip and udp and udp.DstPort == 53 and ({addresses})");
                 tcp.blocks.CapturingDns = true;
             }
             catch
@@ -83,16 +83,19 @@ internal sealed partial class AttributedBridge
             }
         }
 
-        private void Start(int layer, string filter)
+        private void Start(DivertLayer layer, string filter)
         {
-            var handle = Open(filter, layer, 16UL | (layer == 0 ? 0UL : 5UL));
-            if (layer == 0)
+            var flags = DivertOpenFlags.NoInstall;
+            if (layer != DivertLayer.Network)
+                flags |= DivertOpenFlags.ObserveOnly;
+            var handle = Open(filter, layer, flags);
+            if (layer == DivertLayer.Network)
                 udp = handle;
             var reader = new Thread(() =>
             {
                 try
                 {
-                    if (layer == 0)
+                    if (layer == DivertLayer.Network)
                         ReadPackets();
                     else
                         ReadOwners(handle, layer);
@@ -103,7 +106,7 @@ internal sealed partial class AttributedBridge
             })
             {
                 IsBackground = true,
-                Name = "Winflux DNS layer " + layer
+                Name = "Winflux DNS layer " + (int)layer
             };
             try
             {
@@ -117,19 +120,19 @@ internal sealed partial class AttributedBridge
             observers.Add((handle, reader));
         }
 
-        private void ReadOwners(nint handle, int layer)
+        private void ReadOwners(nint handle, DivertLayer layer)
         {
-            byte[] addr = new byte[80];
-            var table = layer == 2 ? flows : connects;
-            while (WinDivertRecv(handle, null, 0, out _, addr))
+            var address = new WinDivertAddress(new byte[WinDivertAddress.Size]);
+            var table = layer == DivertLayer.Flow ? flows : connects;
+            while (WinDivertRecv(handle, null, 0, out _, address.Buffer))
             {
-                var key = Tuple4.FromSocket(addr);
-                long stamp = BitConverter.ToInt64(addr, 0);
-                int pid = BitConverter.ToInt32(addr, 32);
-                ulong endpoint = BitConverter.ToUInt64(addr, 16);
-                if (key.Source == 0 || pid <= 0 || endpoint == 0 || (addr[10] & 16) != 0)
+                var key = Tuple4.FromSocket(address.Buffer);
+                long stamp = address.Timestamp;
+                int pid = address.ProcessId;
+                ulong endpoint = address.EndpointId;
+                if (key.Source == 0 || pid <= 0 || endpoint == 0 || address.IsIPv6)
                     continue;
-                if (layer == 2 && addr[9] == 2)
+                if (layer == DivertLayer.Flow && address.Event == DivertEvent.FlowDeleted)
                 {
                     if (flows.TryGetValue(key, out var live) && live.Endpoint == endpoint && live.At <= stamp)
                     {
@@ -140,7 +143,7 @@ internal sealed partial class AttributedBridge
                     }
                     continue;
                 }
-                if (layer == 2 ? addr[9] != 1 : addr[9] != 4)
+                if (address.Event != (layer == DivertLayer.Flow ? DivertEvent.FlowEstablished : DivertEvent.SocketConnect))
                     continue;
                 // Reinjection of an already released direct packet can report PID 4.
                 if (pid <= 4)
@@ -199,7 +202,7 @@ internal sealed partial class AttributedBridge
 
         private void ReadPackets()
         {
-            byte[] data = new byte[65535], address = new byte[80];
+            byte[] data = new byte[65535], address = new byte[WinDivertAddress.Size];
             while (WinDivertRecv(udp, data, (uint)data.Length, out var size, address))
             {
                 int seq = Interlocked.Increment(ref seen);
@@ -230,9 +233,10 @@ internal sealed partial class AttributedBridge
 
         private async Task ProcessQuery(byte[] data, byte[] meta)
         {
+            var address = new WinDivertAddress(meta);
             int off = data.Length < 20 ? -1 : (data[0] & 15) * 4;
             if (off < 20 || data.Length < off + 8 || data[0] >> 4 != 4 || data[9] != 17 ||
-                (meta[10] & 0x1f) != 2 || (DnsMessage.Word(data, 6) & 0xbfff) != 0 ||
+                !address.IsDnsQuery || (DnsMessage.Word(data, 6) & 0xbfff) != 0 ||
                 DnsMessage.Word(data, 2) != data.Length || DnsMessage.Word(data, off + 4) != data.Length - off)
             {
                 Record("invalid", 0);
@@ -240,7 +244,7 @@ internal sealed partial class AttributedBridge
             }
             var key = Tuple4.FromPacket(data, off);
             long started = Stopwatch.GetTimestamp();
-            long at = BitConverter.ToInt64(meta, 0);
+            long at = address.Timestamp;
             if (await Owner(key, at) is not { } live || !Current(key, live))
             {
                 Record("unknown", 0);
@@ -301,11 +305,10 @@ internal sealed partial class AttributedBridge
             BinaryPrimitives.WriteUInt16BigEndian(frame.AsSpan(22), key.Source);
             BinaryPrimitives.WriteUInt16BigEndian(frame.AsSpan(24), (ushort)(frame.Length - 20));
             answer.CopyTo(frame, 28);
-            byte[] inbound = new byte[80];
-            meta.AsSpan(16, 8).CopyTo(inbound.AsSpan(16));
-            if (!WinDivertHelperCalcChecksums(frame, (uint)frame.Length, inbound, 0) || (inbound[10] & 0x1f) != 0)
+            var inbound = address.CreateDnsReply();
+            if (!WinDivertHelperCalcChecksums(frame, (uint)frame.Length, inbound.Buffer, 0) || !inbound.IsDnsReply)
                 throw new IOException("inbound framing");
-            Send(frame, inbound);
+            Send(frame, inbound.Buffer);
             Record("time", (long)Stopwatch.GetElapsedTime(started).TotalMilliseconds);
         }
 

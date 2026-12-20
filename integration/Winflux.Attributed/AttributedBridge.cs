@@ -66,10 +66,11 @@ internal sealed partial class AttributedBridge : IAttributedBridge
         forwarder = new Thread(() => Run(Forward)) { IsBackground = true, Name = "Winflux IPv4 relay" };
         try
         {
-            sockets = Open("(event == CONNECT or event == 7) and protocol == 6", 3, 1 | 4, firstOpen: true);
+            sockets = Open($"(event == CONNECT or event == {(byte)DivertEvent.SocketClose}) and protocol == 6",
+                DivertLayer.Socket, DivertOpenFlags.ObserveOnly, firstOpen: true);
             observer.Start();
             network = Open("outbound and ip and tcp and (!loopback or (ip.SrcAddr == 127.0.0.1 and " +
-                $"ip.DstAddr == 127.0.0.1 and tcp.SrcPort == {relayPort}))", 0, 0);
+                $"ip.DstAddr == 127.0.0.1 and tcp.SrcPort == {relayPort}))", DivertLayer.Network, DivertOpenFlags.None);
             forwarder.Start();
             sweep = new Timer(_ => Sweep(), null, 1000, 1000);
         }
@@ -80,12 +81,12 @@ internal sealed partial class AttributedBridge : IAttributedBridge
         }
     }
 
-    private static IntPtr Open(string filter, int layer, ulong flags, bool firstOpen = false)
+    private static IntPtr Open(string filter, DivertLayer layer, DivertOpenFlags flags, bool firstOpen = false)
     {
 #if WINFLUX_OWNER_TRIAL
-        flags|=16; // Standalone VM trial may only use an already loaded driver.
+        flags |= DivertOpenFlags.NoInstall; // Standalone VM trial may only use an already loaded driver.
 #endif
-        var handle = WinDivertOpen(filter, layer, 0, flags);
+        var handle = WinDivertOpen(filter, (int)layer, 0, (ulong)flags);
         if (handle == IntPtr.Zero || handle == new IntPtr(-1))
         {
             int error = Marshal.GetLastPInvokeError();
@@ -114,8 +115,12 @@ internal sealed partial class AttributedBridge : IAttributedBridge
 
     private readonly record struct Tuple4(uint Local, ushort Source, uint Remote, ushort Destination)
     {
-        internal static Tuple4 FromSocket(byte[] addr) => new(BitConverter.ToUInt32(addr, 36), BitConverter.ToUInt16(addr, 68),
-            BitConverter.ToUInt32(addr, 52), BitConverter.ToUInt16(addr, 70));
+        internal static Tuple4 FromSocket(byte[] buffer)
+        {
+            var address = new WinDivertAddress(buffer);
+            return new(address.LocalIPv4, address.LocalPort, address.RemoteIPv4, address.RemotePort);
+        }
+
         internal static Tuple4 FromPacket(byte[] f, int off) => new(BinaryPrimitives.ReadUInt32BigEndian(f.AsSpan(12)),
             BinaryPrimitives.ReadUInt16BigEndian(f.AsSpan(off)), BinaryPrimitives.ReadUInt32BigEndian(f.AsSpan(16)),
             BinaryPrimitives.ReadUInt16BigEndian(f.AsSpan(off + 2)));
@@ -142,21 +147,21 @@ internal sealed partial class AttributedBridge : IAttributedBridge
 
     private void Observe()
     {
-        byte[] addr = new byte[80];
-        while (WinDivertRecv(sockets, null, 0, out _, addr))
+        var address = new WinDivertAddress(new byte[WinDivertAddress.Size]);
+        while (WinDivertRecv(sockets, null, 0, out _, address.Buffer))
         {
-            if ((addr[10] & 16) != 0)
+            if (address.IsIPv6)
                 continue; // IPv6 is outside this adapter.
-            var key = Tuple4.FromSocket(addr);
+            var key = Tuple4.FromSocket(address.Buffer);
             if (key.Source == 0 || key.Destination == 0 || key.Remote >> 24 == 127 || key.Remote == 0)
                 continue;
-            long at = BitConverter.ToInt64(addr, 0);
-            ulong endpoint = BitConverter.ToUInt64(addr, 16);
-            int pid = BitConverter.ToInt32(addr, 32);
+            long at = address.Timestamp;
+            ulong endpoint = address.EndpointId;
+            int pid = address.ProcessId;
             lock (events)
             {
                 events.TryGetValue(key, out var old);
-                if (addr[9] == 7)
+                if (address.Event == DivertEvent.SocketClose)
                 {
                     if (old == null)
                         events[key] = new Connection(at, endpoint, pid) { Closed = Stopwatch.GetTimestamp() };
