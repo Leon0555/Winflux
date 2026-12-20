@@ -102,10 +102,10 @@ const path=require('node:path'),fs=require('node:fs'),assert=require('node:asser
    await reply('unavailable');await has('暂时无法检查更新')
    await click('检查更新');await reply('current');await has('已是最新版本')
    assert.equal(await p.locator('.releaseLink').count(),0)
-   await click('检查更新');await reply('available','1.0.0-rc.2')
+   await click('检查更新');await reply('available','1.0.0-rc.10')
    const icon=p.locator('.releaseLink')
    await icon.waitFor()
-   assert.equal(await icon.getAttribute('aria-label'),'发现新版 1.0.0-rc.2，前往 GitHub 下载')
+   assert.equal(await icon.getAttribute('aria-label'),'发现新版 1.0.0-rc.10，前往 GitHub 下载')
    assert.deepEqual(y,await p.locator('.runStatus').boundingBox())
    const inspect=async()=>{
      const state=await p.evaluate(()=>{

@@ -34,6 +34,9 @@ namespace Winflux.Setup
         const string Rc2PreviewManifest = "1DBB43411926341EC6D2B12633BD5269503901CC4410C5A3B48C621B0F84FF52";
         const string Rc2PreviewPackage = "6B209E32553A6D73BC12FEDFDE9D18999186F0CF458B8F13E58706ECA087D370";
 
+        const string Rc2Manifest = "5EDDB9F12765A257D3C6B5911B4501D5A74367E9AFD4EF4158985B4ABA63AFA9";
+        const string Rc2Package = "713341787D01EFF98EA8A9A2C0F24F9473A3E1B95172BAFD8AEA98F6261BDC8E";
+
         // Bind each supported predecessor to both its complete payload and its cached installer.
         // A saved configuration receipt alone is not authority to overwrite an installation.
         static bool CanUpgrade(string manifest, string cache)
@@ -46,7 +49,8 @@ namespace Winflux.Setup
                 (manifest == Dec18R4Manifest && cache == Dec18R4Package) ||
                 (manifest == Rc1Manifest && cache == Rc1Package) ||
                 (manifest == Rc1LocalManifest && cache == Rc1LocalPackage) ||
-                (manifest == Rc2PreviewManifest && cache == Rc2PreviewPackage);
+                (manifest == Rc2PreviewManifest && cache == Rc2PreviewPackage) ||
+                (manifest == Rc2Manifest && cache == Rc2Package);
         }
         static void CheckUpgradePolicy()
         {
@@ -57,7 +61,9 @@ namespace Winflux.Setup
                 CanUpgrade(Dec18R3Manifest, Dec18R3Package) &&
                 CanUpgrade(Dec18R4Manifest, Dec18R4Package) &&
                 CanUpgrade(Rc1Manifest, Rc1Package) && CanUpgrade(Rc1LocalManifest, Rc1LocalPackage) &&
-                CanUpgrade(Rc2PreviewManifest, Rc2PreviewPackage) &&
+                CanUpgrade(Rc2PreviewManifest, Rc2PreviewPackage) && CanUpgrade(Rc2Manifest, Rc2Package) &&
+                !CanUpgrade(Rc2PreviewManifest, Rc2Package) && !CanUpgrade(Rc2Manifest, Rc2PreviewPackage) &&
+                !CanUpgrade(Rc2Manifest, new string('0', 64)) &&
                 !CanUpgrade(Rc2PreviewManifest, Rc1Package) && !CanUpgrade(Rc1LocalManifest, Rc2PreviewPackage) &&
                 !CanUpgrade(Rc1Manifest, Rc1LocalPackage) && !CanUpgrade(Rc1LocalManifest, Rc1Package) &&
                 !CanUpgrade(Rc1Manifest, Dec18R4Package) && !CanUpgrade(Dec18R4Manifest, Rc1Package) &&
