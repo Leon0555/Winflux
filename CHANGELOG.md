@@ -1,5 +1,17 @@
 # 更新日志
 
+## [1.0.0-rc.3](https://github.com/Leon0555/Winflux/releases/tag/v1.0.0-rc.3) · 2026-12-20
+
+### 维护更新
+
+RC3 保持现有界面和代理行为。使用 RC1 或 RC2 的用户可以直接覆盖升级，保留代理、应用规则和启动偏好。已使用构建号 `2026.12.20.3` 的用户无需重复安装。
+
+本次复核了不同应用同时使用不同代理、运行中换线、应用更新后沿用原线路，以及关闭窗口后在托盘中继续运行。手动换线仍需点击「应用」，已有连接沿用原线路。
+
+**已知兼容性问题**　网易 UU 加速 Steam 商店时，Edge 可能无法打开部分网页，Winflux 也可能没有新的 Edge 握手记录。本版补充了[排查步骤](docs/guide.md#网易-uu-加速器)，尚未解决同时使用时的冲突。
+
+[下载 Windows 11 x64 安装包](https://github.com/Leon0555/Winflux/releases/download/v1.0.0-rc.3/Winflux-1.0.0-rc.3-win11-x64-setup.exe) · [覆盖升级](docs/guide.md#覆盖升级)
+
 ## [1.0.0-rc.2](https://github.com/Leon0555/Winflux/releases/tag/v1.0.0-rc.2) · 2026-12-20
 
 ### 应用升级后，规则自动跟随
