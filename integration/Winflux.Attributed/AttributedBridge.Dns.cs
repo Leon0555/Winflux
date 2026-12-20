@@ -76,7 +76,11 @@ internal sealed partial class AttributedBridge
                 Start(0, $"outbound and !loopback and ip and udp and udp.DstPort == 53 and ({addresses})");
                 tcp.blocks.CapturingDns = true;
             }
-            catch { Dispose(); throw; }
+            catch
+            {
+                Dispose();
+                throw;
+            }
         }
 
         private void Start(int layer, string filter)
@@ -105,7 +109,11 @@ internal sealed partial class AttributedBridge
             {
                 reader.Start();
             }
-            catch { WinDivertClose(handle); throw; }
+            catch
+            {
+                WinDivertClose(handle);
+                throw;
+            }
             observers.Add((handle, reader));
         }
 
@@ -209,7 +217,11 @@ internal sealed partial class AttributedBridge
                         await ProcessQuery(payload, meta);
                     }
                     catch (OperationCanceledException) when (stop.IsCancellationRequested) { }
-                    catch (Exception) { if (Volatile.Read(ref closing) == 0) tcp.failed.TrySetResult(); }
+                    catch (Exception)
+                    {
+                        if (Volatile.Read(ref closing) == 0)
+                            tcp.failed.TrySetResult();
+                    }
                 });
                 tasks.TryAdd(seq, work);
                 _ = work.ContinueWith(t => tasks.TryRemove(seq, out _), TaskScheduler.Default);

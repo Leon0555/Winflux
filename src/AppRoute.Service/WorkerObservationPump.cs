@@ -32,7 +32,11 @@ internal static class WorkerObservationPump
                 {
                     message = await read();
                 }
-                catch (Exception error) { diagnostic?.Record(DailyStopPhase.WorkerFrameRead, DailyStopResult.Fail, error: error); throw; }
+                catch (Exception error)
+                {
+                    diagnostic?.Record(DailyStopPhase.WorkerFrameRead, DailyStopResult.Fail, error: error);
+                    throw;
+                }
                 if (message.Kind == "terminal")
                     diagnostic?.Record(DailyStopPhase.WorkerTerminal, DailyStopResult.Observed, worker: message);
                 if (message.Kind == "unknown")
@@ -49,8 +53,22 @@ internal static class WorkerObservationPump
                     break;
             }
         }
-        catch (Exception error) { diagnostic?.Record(DailyStopPhase.WorkerPumpResult, DailyStopResult.Fail, error: error); Unknown(); }
-        finally { try { DailyStopTrace.Call(diagnostic, DailyStopPhase.WorkerInputClose, closeInput); } catch (Exception) { Unknown(); } }
+        catch (Exception error)
+        {
+            diagnostic?.Record(DailyStopPhase.WorkerPumpResult, DailyStopResult.Fail, error: error);
+            Unknown();
+        }
+        finally
+        {
+            try
+            {
+                DailyStopTrace.Call(diagnostic, DailyStopPhase.WorkerInputClose, closeInput);
+            }
+            catch (Exception)
+            {
+                Unknown();
+            }
+        }
         // Even a throwing publisher or Close cannot skip this original process wait.
         int exit = await waitOriginalExit();
         diagnostic?.Record(DailyStopPhase.WorkerPumpExit, DailyStopResult.Observed, exit);

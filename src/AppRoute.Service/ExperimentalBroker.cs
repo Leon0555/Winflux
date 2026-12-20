@@ -61,7 +61,13 @@ internal sealed class ExperimentalBroker
     private bool storeUsable;
     private bool recovering;
     private CancellationTokenSource? pendingRestart;
-    internal ExperimentalBroker(string ownerSid, ExperimentalBrokerStore store, IBrokerRuntime runtime, TimeSpan? observationTimeout = null, Func<Func<Task>, Task>? dispatchRuntime = null, Func<TimeSpan, Task>? observationDelay = null)
+    internal ExperimentalBroker(
+        string ownerSid,
+        ExperimentalBrokerStore store,
+        IBrokerRuntime runtime,
+        TimeSpan? observationTimeout = null,
+        Func<Func<Task>, Task>? dispatchRuntime = null,
+        Func<TimeSpan, Task>? observationDelay = null)
     {
         owner = ownerSid;
         this.store = store;
@@ -116,14 +122,17 @@ internal sealed class ExperimentalBroker
         {
             unknown = await probe;
         }
-        catch { unknown = true; }
+        catch
+        {
+            unknown = true;
+        }
         lock (sync)
-        if (unknown)
-            Change(state with
-            {
-                State = ExperimentalRunState.Unknown,
-                ReasonCode = "existing_objects_unknown"
-            });
+            if (unknown)
+                Change(state with
+                {
+                    State = ExperimentalRunState.Unknown,
+                    ReasonCode = "existing_objects_unknown"
+                });
     }
     private static async Task ObserveProbe(Task<bool> probe)
     {
@@ -212,7 +221,11 @@ internal sealed class ExperimentalBroker
                             ReasonCode = "preparing"
                         };
                         response = Ok(id, new ExperimentalAccepted(run));
-                        dispatch = () => { runStop = new(); work = dispatchRuntime(() => RunAsync(new(run, start.DurationSeconds, snapshot), runStop.Token)); };
+                        dispatch = () =>
+                        {
+                            runStop = new();
+                            work = dispatchRuntime(() => RunAsync(new(run, start.DurationSeconds, snapshot), runStop.Token));
+                        };
                         break;
                     case ExperimentalProtocol.Stop:
                         var stop = Payload<ExperimentalStopPayload>(request);
@@ -241,7 +254,8 @@ internal sealed class ExperimentalBroker
                             };
                             break;
                         }
-                        if (state.RunId != stop.RunId || state.State is not (ExperimentalRunState.Starting or ExperimentalRunState.Running or ExperimentalRunState.Stopping))
+                        if (state.RunId != stop.RunId ||
+                            state.State is not (ExperimentalRunState.Starting or ExperimentalRunState.Running or ExperimentalRunState.Stopping))
                             throw new ExperimentalBrokerException(ExperimentalProtocol.RunConflict);
                         if (stop.RunId is not { } stopRun)
                             throw new ExperimentalBrokerException(ExperimentalProtocol.RunConflict);
@@ -251,7 +265,12 @@ internal sealed class ExperimentalBroker
                             ReasonCode = "stop_requested"
                         };
                         response = Ok(id, new ExperimentalAccepted(stopRun));
-                        dispatch = () => { runStop?.Cancel(); if (worker is { } current) _ = StopWorkerObserved(current, stopRun); };
+                        dispatch = () =>
+                        {
+                            runStop?.Cancel();
+                            if (worker is { } current)
+                                _ = StopWorkerObserved(current, stopRun);
+                        };
                         break;
                     default:
                         throw new ExperimentalBrokerException(ExperimentalProtocol.InvalidRequest);
@@ -261,15 +280,32 @@ internal sealed class ExperimentalBroker
                 {
                     store.Commit(owner, id, fingerprint, response, next);
                 }
-                catch { state = state with { State = ExperimentalRunState.Unknown, ReasonCode = "mutation_persistence_unknown" }; throw new ExperimentalBrokerException(ExperimentalProtocol.OutcomeUnknown); }
+                catch
+                {
+                    state = state with
+                    {
+                        State = ExperimentalRunState.Unknown,
+                        ReasonCode = "mutation_persistence_unknown"
+                    };
+                    throw new ExperimentalBrokerException(ExperimentalProtocol.OutcomeUnknown);
+                }
                 state = next;
                 dispatch?.Invoke();
                 return response;
             }
         }
-        catch (ExperimentalBrokerException e) { return Error(id, e.Code); }
-        catch (Exception e) when (e is JsonException or InvalidDataException or ArgumentException or OverflowException) { return Error(id, ExperimentalProtocol.InvalidRequest); }
-        catch (Exception) { return Error(id, ExperimentalProtocol.InternalError); }
+        catch (ExperimentalBrokerException e)
+        {
+            return Error(id, e.Code);
+        }
+        catch (Exception e) when (e is JsonException or InvalidDataException or ArgumentException or OverflowException)
+        {
+            return Error(id, ExperimentalProtocol.InvalidRequest);
+        }
+        catch (Exception)
+        {
+            return Error(id, ExperimentalProtocol.InternalError);
+        }
     }
     private static T Payload<T>(ExperimentalRequest request) => ExperimentalProtocol.Parse<T>(Encoding.UTF8.GetBytes(request.Payload.GetRawText()));
     // Called only after atomic accepted intent commit, under sync. Never replace the old task.
@@ -338,9 +374,39 @@ internal sealed class ExperimentalBroker
             }
             await RunAsync(restart, cancellation.Token);
         }
-        catch (BrokerRecoveryException error) { lock (sync) Change(state with { State = ExperimentalRunState.Unknown, ReasonCode = error.Reason }); }
-        catch (Exception) { lock (sync) { try { Change(state with { State = ExperimentalRunState.Unknown, ReasonCode = "recovery_unconfirmed" }); } catch (Exception) { } } }
-        finally { lock (sync) if (ReferenceEquals(pendingRestart, cancellation)) { recovering = false; pendingRestart = null; } }
+        catch (BrokerRecoveryException error)
+        {
+            lock (sync)
+                Change(state with
+                {
+                    State = ExperimentalRunState.Unknown,
+                    ReasonCode = error.Reason
+                });
+        }
+        catch (Exception)
+        {
+            lock (sync)
+            {
+                try
+                {
+                    Change(state with
+                    {
+                        State = ExperimentalRunState.Unknown,
+                        ReasonCode = "recovery_unconfirmed"
+                    });
+                }
+                catch (Exception) { }
+            }
+        }
+        finally
+        {
+            lock (sync)
+            if (ReferenceEquals(pendingRestart, cancellation))
+            {
+                recovering = false;
+                pendingRestart = null;
+            }
+        }
     }
     private void Change(ExperimentalState next)
     {
@@ -349,7 +415,15 @@ internal sealed class ExperimentalBroker
         {
             store.SaveState(next);
         }
-        catch { state = next with { State = ExperimentalRunState.Unknown, ReasonCode = "state_persistence_failed" }; throw; }
+        catch
+        {
+            state = next with
+            {
+                State = ExperimentalRunState.Unknown,
+                ReasonCode = "state_persistence_failed"
+            };
+            throw;
+        }
     }
     private void Observe(BrokerWorkerObservation value)
     {
@@ -361,7 +435,11 @@ internal sealed class ExperimentalBroker
             {
                 ManagedBrokerWorker.ValidateObservation(value, value.RunId);
             }
-            catch (InvalidDataException) { Unknown("invalid_worker_observation"); return; }
+            catch (InvalidDataException)
+            {
+                Unknown("invalid_worker_observation");
+                return;
+            }
             if (value.ObservedNativeRevision is > 0)
                 Change(state with
                 {
@@ -390,7 +468,11 @@ internal sealed class ExperimentalBroker
                 ReasonCode = reason
             });
         }
-        finally { if (worker is { } current && state.RunId is { } run) _ = StopWorkerObserved(current, run); }
+        finally
+        {
+            if (worker is { } current && state.RunId is { } run)
+                _ = StopWorkerObserved(current, run);
+        }
     }
     private async Task StopWorkerObserved(IBrokerWorker current, Guid run)
     {
@@ -399,7 +481,16 @@ internal sealed class ExperimentalBroker
         {
             await current.SendStopAsync(run);
         }
-        catch { lock (sync) if (state.State != ExperimentalRunState.Unknown) Change(state with { State = ExperimentalRunState.Unknown, ReasonCode = "stop_channel_unknown" }); }
+        catch
+        {
+            lock (sync)
+            if (state.State != ExperimentalRunState.Unknown)
+                Change(state with
+                {
+                    State = ExperimentalRunState.Unknown,
+                    ReasonCode = "stop_channel_unknown"
+                });
+        }
     }
     private async Task<T> ObserveOriginal<T>(Guid run, string phase, Func<Task<T>> begin)
     {
@@ -435,16 +526,19 @@ internal sealed class ExperimentalBroker
         {
             result = await original;
         } // Observation threshold is not a failure/cancellation deadline.
-        catch (OperationCanceledException) { throw; } // Preserve caller Stop/prelaunch cancellation.
+        catch (OperationCanceledException)
+        {
+            throw;
+        } // Preserve caller Stop/prelaunch cancellation.
         catch
         {
             lock (sync)
-            if (state.RunId == run && state.State != ExperimentalRunState.Unknown)
-                try
-                {
-                    Unknown(phase + "_failed");
-                }
-                catch (Exception) { }
+                if (state.RunId == run && state.State != ExperimentalRunState.Unknown)
+                    try
+                    {
+                        Unknown(phase + "_failed");
+                    }
+                    catch (Exception) { }
             throw;
         }
         Progress("_completed");
@@ -468,10 +562,14 @@ internal sealed class ExperimentalBroker
                     return;
                 }
             }
-            await ObserveOriginal(start.RunId, "driver_load", () => Task.Run(async () => { await runtime.LoadFreshDriverAsync(); return true; }));
+            await ObserveOriginal(start.RunId, "driver_load", () => Task.Run(async () =>
+            {
+                await runtime.LoadFreshDriverAsync();
+                return true;
+            }));
             lock (sync)
-            if (state.State == ExperimentalRunState.Unknown)
-                return;
+                if (state.State == ExperimentalRunState.Unknown)
+                    return;
             if (stopBeforeLaunch.IsCancellationRequested)
             {
                 await FinishOwnedDriverWithoutWorker(start.RunId);
@@ -484,8 +582,8 @@ internal sealed class ExperimentalBroker
             catch (OperationCanceledException) when (stopBeforeLaunch.IsCancellationRequested)
             {
                 lock (sync)
-                if (state.State == ExperimentalRunState.Unknown)
-                    return;
+                    if (state.State == ExperimentalRunState.Unknown)
+                        return;
                 await FinishOwnedDriverWithoutWorker(start.RunId);
                 return;
             }
@@ -498,15 +596,26 @@ internal sealed class ExperimentalBroker
             if (!stopBeforeLaunch.IsCancellationRequested)
             {
                 lock (sync)
-                if (state.State == ExperimentalRunState.Unknown)
-                    runStop?.Cancel();
+                    if (state.State == ExperimentalRunState.Unknown)
+                        runStop?.Cancel();
                 try
                 {
-                    await ObserveOriginal(start.RunId, "worker_authorize", async () => { await current.AuthorizeStartAsync(start.RunId, stopBeforeLaunch); return true; });
+                    await ObserveOriginal(start.RunId, "worker_authorize", async () =>
+                    {
+                        await current.AuthorizeStartAsync(start.RunId, stopBeforeLaunch);
+                        return true;
+                    });
                 }
-                catch (OperationCanceledException) when (stopBeforeLaunch.IsCancellationRequested) { await StopWorkerObserved(current, start.RunId); }
+                catch (OperationCanceledException) when (stopBeforeLaunch.IsCancellationRequested)
+                {
+                    await StopWorkerObserved(current, start.RunId);
+                }
             }
-            await ObserveOriginal(start.RunId, "worker_observation", async () => { await current.FirstObservation; return true; });
+            await ObserveOriginal(start.RunId, "worker_observation", async () =>
+            {
+                await current.FirstObservation;
+                return true;
+            });
             await current.Completion; // Remain attached to exact original worker even after Unknown.
             lock (sync)
             {
@@ -525,16 +634,31 @@ internal sealed class ExperimentalBroker
             }
             // A trusted terminal + actual original exit proves cleanup eligibility even when a
             // separate real error keeps public state quarantined. Never replay or clear that error.
-            await ObserveOriginal(start.RunId, "driver_unload", () => Task.Run(async () => { await runtime.UnloadOwnedDriverAsync(); return true; }));
+            await ObserveOriginal(start.RunId, "driver_unload", () => Task.Run(async () =>
+            {
+                await runtime.UnloadOwnedDriverAsync();
+                return true;
+            }));
             lock (sync)
-            if (state.State != ExperimentalRunState.Unknown)
-                Change(state with
-                {
-                    State = ExperimentalRunState.Stopped,
-                    ReasonCode = "normal_worker_exit_driver_stopped"
-                });
+                if (state.State != ExperimentalRunState.Unknown)
+                    Change(state with
+                    {
+                        State = ExperimentalRunState.Stopped,
+                        ReasonCode = "normal_worker_exit_driver_stopped"
+                    });
         }
-        catch (Exception) { lock (sync) { if (state.State != ExperimentalRunState.Unknown) try { Unknown("runtime_failure_unknown"); } catch (Exception) { } } }
+        catch (Exception)
+        {
+            lock (sync)
+            {
+                if (state.State != ExperimentalRunState.Unknown)
+                    try
+                    {
+                        Unknown("runtime_failure_unknown");
+                    }
+                    catch (Exception) { }
+            }
+        }
         finally
         {
             if (current is not null)
@@ -543,23 +667,37 @@ internal sealed class ExperimentalBroker
                 {
                     await current.DisposeAsync();
                 } // Never releases a still-running original process.
-                catch { lock (sync) { try { Unknown("worker_dispose_unknown"); } catch (Exception) { } } }
+                catch
+                {
+                    lock (sync)
+                    {
+                        try
+                        {
+                            Unknown("worker_dispose_unknown");
+                        }
+                        catch (Exception) { }
+                    }
+                }
             }
             lock (sync)
-            if (ReferenceEquals(worker, current))
-                worker = null;
+                if (ReferenceEquals(worker, current))
+                    worker = null;
         }
     }
     private async Task FinishOwnedDriverWithoutWorker(Guid run)
     {
-        await ObserveOriginal(run, "driver_unload", () => Task.Run(async () => { await runtime.UnloadOwnedDriverAsync(); return true; }));
+        await ObserveOriginal(run, "driver_unload", () => Task.Run(async () =>
+        {
+            await runtime.UnloadOwnedDriverAsync();
+            return true;
+        }));
         lock (sync)
-        if (state.State != ExperimentalRunState.Unknown)
-            Change(state with
-            {
-                State = ExperimentalRunState.Stopped,
-                ReasonCode = "stopped_before_worker_launch"
-            });
+            if (state.State != ExperimentalRunState.Unknown)
+                Change(state with
+                {
+                    State = ExperimentalRunState.Stopped,
+                    ReasonCode = "stopped_before_worker_launch"
+                });
     }
     internal async Task ShutdownAsync()
     {
@@ -580,10 +718,29 @@ internal sealed class ExperimentalBroker
                         ReasonCode = "broker_stopping"
                     });
             }
-            catch { state = state with { State = ExperimentalRunState.Unknown, ReasonCode = "shutdown_state_persistence_failed" }; }
+            catch
+            {
+                state = state with
+                {
+                    State = ExperimentalRunState.Unknown,
+                    ReasonCode = "shutdown_state_persistence_failed"
+                };
+            }
         }
         await pending;
     }
-    private static ExperimentalResponse Ok(Guid id, object value) => new() { Version = new(ExperimentalProtocol.Major, ExperimentalProtocol.Minor), RequestId = id, Success = true, Payload = JsonSerializer.SerializeToElement(value, ExperimentalBrokerStore.Json) };
-    private static ExperimentalResponse Error(Guid id, string code) => new() { Version = new(ExperimentalProtocol.Major, ExperimentalProtocol.Minor), RequestId = id, Success = false, Error = new(code, "Winflux experimental operation refused; inspect state before retrying.", false) };
+    private static ExperimentalResponse Ok(Guid id, object value) => new()
+    {
+        Version = new(ExperimentalProtocol.Major, ExperimentalProtocol.Minor),
+        RequestId = id,
+        Success = true,
+        Payload = JsonSerializer.SerializeToElement(value, ExperimentalBrokerStore.Json)
+    };
+    private static ExperimentalResponse Error(Guid id, string code) => new()
+    {
+        Version = new(ExperimentalProtocol.Major, ExperimentalProtocol.Minor),
+        RequestId = id,
+        Success = false,
+        Error = new(code, "Winflux experimental operation refused; inspect state before retrying.", false)
+    };
 }

@@ -73,7 +73,11 @@ internal sealed partial class AttributedBridge : IAttributedBridge
             forwarder.Start();
             sweep = new Timer(_ => Sweep(), null, 1000, 1000);
         }
-        catch { Dispose(); throw; }
+        catch
+        {
+            Dispose();
+            throw;
+        }
     }
 
     private static IntPtr Open(string filter, int layer, ulong flags, bool firstOpen = false)
@@ -233,7 +237,10 @@ internal sealed partial class AttributedBridge : IAttributedBridge
         {
             return resolve(sample.Pid, path, key.Peer());
         }
-        catch (InvalidDataException) { return block; } // An invalid path or revoked run never authorizes direct traffic.
+        catch (InvalidDataException)
+        {
+            return block;
+        } // An invalid path or revoked run never authorizes direct traffic.
     }
 
     public void Dispose()

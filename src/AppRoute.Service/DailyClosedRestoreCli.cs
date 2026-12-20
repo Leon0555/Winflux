@@ -4,7 +4,14 @@ using System.Text.Json;
 
 namespace AppRoute.Service;
 
-internal sealed record DailyClosedRestoreRequest(Guid Operation, Guid Run, string Manifest, string Marker, string DatabaseHash, string ConfigurationHash, long SavedRevision);
+internal sealed record DailyClosedRestoreRequest(
+    Guid Operation,
+    Guid Run,
+    string Manifest,
+    string Marker,
+    string DatabaseHash,
+    string ConfigurationHash,
+    long SavedRevision);
 internal sealed record DailyClosedRestorePaths(string SourceRuntime, string TargetRuntime);
 internal interface IDailyClosedRestoreEnvironment
 {
@@ -43,11 +50,14 @@ internal sealed class WindowsDailyClosedRestoreEnvironment : IDailyClosedRestore
         string manifest = Path.Combine(held, "SHA256SUMS"), marker = Path.Combine(held, ".winflux-install-owner.json"), owner = Path.Combine(held, "owner-config.json");
         foreach (string path in new[] { manifest, marker, owner })
             VerifyPath(path, false);
-        if (Convert.ToHexString(SHA256.HashData(BrokerInstallation.ReadBounded(manifest))) != identity.ManifestSha256 || Convert.ToHexString(SHA256.HashData(BrokerInstallation.ReadBounded(marker))) != identity.InstallMarkerSha256)
+        if (Convert.ToHexString(SHA256.HashData(BrokerInstallation.ReadBounded(manifest))) != identity.ManifestSha256 ||
+            Convert.ToHexString(SHA256.HashData(BrokerInstallation.ReadBounded(marker))) != identity.InstallMarkerSha256)
             throw new InvalidDataException("Held package identity differs.");
         var config = AppRoute.Contracts.ExperimentalProtocol.Parse<BrokerInstallConfiguration>(BrokerInstallation.ReadBounded(owner));
         BrokerInstallation.ValidateConfiguration(config);
-        if (config.OwnerSid != identity.OwnerSid || !config.ManifestSha256.Equals(identity.ManifestSha256, StringComparison.OrdinalIgnoreCase) || !config.InstallMarkerSha256.Equals(identity.InstallMarkerSha256, StringComparison.OrdinalIgnoreCase))
+        if (config.OwnerSid != identity.OwnerSid ||
+            !config.ManifestSha256.Equals(identity.ManifestSha256, StringComparison.OrdinalIgnoreCase) ||
+            !config.InstallMarkerSha256.Equals(identity.InstallMarkerSha256, StringComparison.OrdinalIgnoreCase))
             throw new InvalidDataException("Held owner differs.");
         return new(Path.Combine(held, "runtime"), current.Installation.DataDirectory);
     }
@@ -61,14 +71,20 @@ internal static class DailyClosedRestoreCli
     }
     private sealed class Progress
     {
-        internal Phase Phase; internal bool CreationAttempted;
+        internal Phase Phase;
+        internal bool CreationAttempted;
     }
     internal static int Run(string[] args, IDailyClosedRestoreEnvironment? environment = null, TextWriter? output = null, TextWriter? error = null)
     {
         output ??= Console.Out;
         error ??= Console.Error;
         bool Hash(string value) => value.Length == 64 && value.All(Uri.IsHexDigit);
-        if (args is not [Mode, var op, var stopped, var manifest, var marker, var db, var config, var saved] || op.Length != 32 || !op.All(Uri.IsHexDigit) || !Guid.TryParseExact(op, "N", out var operation) || operation == Guid.Empty || stopped.Length != 36 || !Guid.TryParseExact(stopped, "D", out var run) || run == Guid.Empty || !Hash(manifest) || !Hash(marker) || !Hash(db) || !Hash(config) || !long.TryParse(saved, NumberStyles.None, CultureInfo.InvariantCulture, out long revision) || revision < 1)
+        if (args is not [Mode, var op, var stopped, var manifest, var marker, var db, var config, var saved] ||
+            op.Length != 32 || !op.All(Uri.IsHexDigit) || !Guid.TryParseExact(op, "N", out var operation) ||
+            operation == Guid.Empty || stopped.Length != 36 || !Guid.TryParseExact(stopped, "D", out var run) ||
+            run == Guid.Empty || !Hash(manifest) || !Hash(marker) || !Hash(db) || !Hash(config) ||
+            !long.TryParse(saved, NumberStyles.None, CultureInfo.InvariantCulture, out long revision) ||
+            revision < 1)
         {
             error.WriteLine("Winflux closed restore requires operation N, stopped-run D, manifest, marker, database/config SHA256 and positive saved revision; no paths.");
             return 2;
@@ -76,7 +92,12 @@ internal static class DailyClosedRestoreCli
         var progress = new Progress();
         try
         {
-            var receipt = Execute(new(operation, run, manifest.ToUpperInvariant(), marker.ToUpperInvariant(), db.ToUpperInvariant(), config.ToUpperInvariant(), revision), environment ?? new WindowsDailyClosedRestoreEnvironment(), progress);
+            var receipt = Execute(
+                new(
+                operation, run, manifest.ToUpperInvariant(), marker.ToUpperInvariant(), db.ToUpperInvariant(),
+                config.ToUpperInvariant(), revision),
+                environment ?? new WindowsDailyClosedRestoreEnvironment(),
+                progress);
             output.WriteLine(JsonSerializer.Serialize(receipt, ExperimentalQuiescence.Json));
             return 0;
         }
@@ -115,7 +136,9 @@ internal static class DailyClosedRestoreCli
         using var guard = DailyMigrationCli.GuardClosed(source);
         void Match(DailyClosedConfigurationReadback read)
         {
-            if (read.RunId != request.Run || read.SavedRevision != request.SavedRevision || read.ConfigurationSha256 != request.ConfigurationHash || read.DatabaseSha256 != request.DatabaseHash)
+            if (read.RunId != request.Run ||
+                read.SavedRevision != request.SavedRevision ||
+                read.ConfigurationSha256 != request.ConfigurationHash || read.DatabaseSha256 != request.DatabaseHash)
                 throw new InvalidDataException("Closed configuration differs.");
         }
         Match(QuiescenceRuntimeReader.ReadDailyConfiguration(paths.SourceRuntime, identity.OwnerSid, request.Run, env.VerifyPath));
@@ -148,6 +171,8 @@ internal static class DailyClosedRestoreCli
         env.VerifyMaintenance(request.Operation, identity);
         env.VerifyDisabled(identity);
         Match(QuiescenceRuntimeReader.ReadDailyConfiguration(paths.TargetRuntime, identity.OwnerSid, request.Run, env.VerifyPath));
-        return new(Schema, request.Operation.ToString("N"), request.Run, identity.OwnerSid, identity.ManifestSha256, identity.InstallMarkerSha256, request.SavedRevision, request.ConfigurationHash, request.DatabaseHash);
+        return new(
+            Schema, request.Operation.ToString("N"), request.Run, identity.OwnerSid, identity.ManifestSha256,
+            identity.InstallMarkerSha256, request.SavedRevision, request.ConfigurationHash, request.DatabaseHash);
     }
 }

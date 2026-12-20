@@ -13,7 +13,8 @@ namespace AppRoute.Desktop;
 
 internal interface IExperimentalInspector
 {
-    IDisposable Verify(NamedPipeClientStream pipe); void Recheck(NamedPipeClientStream pipe, IDisposable evidence);
+    IDisposable Verify(NamedPipeClientStream pipe);
+    void Recheck(NamedPipeClientStream pipe, IDisposable evidence);
 }
 internal sealed class ExperimentalPipeTransport(IExperimentalInspector inspector, int version = 2) : IExperimentalTransport
 {
@@ -59,7 +60,12 @@ internal sealed class WindowsBrokerInspector(int version = 2) : IExperimentalIns
     const string ServiceName = "AppRoute.Experimental.Broker";
     sealed class Evidence(SafeProcessHandle process, uint pid, long creation, string image, string command) : IDisposable
     {
-        public SafeProcessHandle Process = process; public uint Pid = pid; public long Creation = creation; public string Image = image; public string Command = command; public void Dispose() => Process.Dispose();
+        public SafeProcessHandle Process = process;
+        public uint Pid = pid;
+        public long Creation = creation;
+        public string Image = image;
+        public string Command = command;
+        public void Dispose() => Process.Dispose();
     }
     public IDisposable Verify(NamedPipeClientStream pipe)
     {
@@ -86,13 +92,22 @@ internal sealed class WindowsBrokerInspector(int version = 2) : IExperimentalIns
             Recheck(pipe, evidence);
             return evidence;
         }
-        catch { process.Dispose(); throw; }
+        catch
+        {
+            process.Dispose();
+            throw;
+        }
     }
     public void Recheck(NamedPipeClientStream pipe, IDisposable value)
     {
         var e = (Evidence)value;
         var info = Scm(version);
-        if (PipePid(pipe) != e.Pid || info.pid != e.Pid || info.command != e.Command || !string.Equals(info.image, e.Image, StringComparison.OrdinalIgnoreCase) || WaitForSingleObject(e.Process, 0) != 0x102 || Creation(e.Process) != e.Creation || !string.Equals(ProcessImage(e.Process), e.Image, StringComparison.OrdinalIgnoreCase) || !IsSystem(e.Process))
+        if (PipePid(pipe) != e.Pid ||
+            info.pid != e.Pid || info.command != e.Command ||
+            !string.Equals(info.image, e.Image, StringComparison.OrdinalIgnoreCase) || WaitForSingleObject(e.Process, 0) != 0x102 ||
+            Creation(e.Process) != e.Creation ||
+            !string.Equals(ProcessImage(e.Process), e.Image, StringComparison.OrdinalIgnoreCase) ||
+            !IsSystem(e.Process))
             throw Fail();
         ProtectedTree(Path.GetDirectoryName(e.Image)!);
         ProtectedPath(e.Image, false);
@@ -136,15 +151,26 @@ internal sealed class WindowsBrokerInspector(int version = 2) : IExperimentalIns
                     string root = Canonical(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "WinfluxExperimental"));
                     if (!IsExpectedInstallation(root, image, config))
                         throw Fail();
-                    if (!QueryServiceStatusEx(service, 0, out var status, (uint)Marshal.SizeOf<ServiceStatus>(), out _) || status.type != 0x10 || !AcceptableStatus(status.currentState, status.processId, requireRunning))
+                    if (!QueryServiceStatusEx(service, 0, out var status, (uint)Marshal.SizeOf<ServiceStatus>(), out _) ||
+                        status.type != 0x10 ||
+                        !AcceptableStatus(status.currentState, status.processId, requireRunning))
                         throw Fail();
                     return (status.processId, image, config, cmd, mode);
                 }
-                finally { Marshal.FreeHGlobal(buf); }
+                finally
+                {
+                    Marshal.FreeHGlobal(buf);
+                }
             }
-            finally { CloseServiceHandle(service); }
+            finally
+            {
+                CloseServiceHandle(service);
+            }
         }
-        finally { CloseServiceHandle(manager); }
+        finally
+        {
+            CloseServiceHandle(manager);
+        }
     }
     internal static int ReadTrustedVersion()
     {
@@ -164,9 +190,11 @@ internal sealed class WindowsBrokerInspector(int version = 2) : IExperimentalIns
     internal static bool IsPrivateRuntimeDirectory(string parent, string item)
     {
         string fixedRoot = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "WinfluxExperimental");
-        return string.Equals(parent, fixedRoot, StringComparison.OrdinalIgnoreCase) && string.Equals(item, Path.Combine(fixedRoot, "runtime"), StringComparison.OrdinalIgnoreCase);
+        return string.Equals(parent, fixedRoot, StringComparison.OrdinalIgnoreCase) &&
+            string.Equals(item, Path.Combine(fixedRoot, "runtime"), StringComparison.OrdinalIgnoreCase);
     }
-    internal static bool IsInCodeTree(string root, string path) => string.Equals(root, path, StringComparison.OrdinalIgnoreCase) || path.StartsWith(root.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
+    internal static bool IsInCodeTree(string root, string path) => string.Equals(root, path, StringComparison.OrdinalIgnoreCase) ||
+        path.StartsWith(root.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
     internal static bool DangerousRights(FileSystemRights rights, bool inCodeTree)
     {
         const FileSystemRights replacement = FileSystemRights.Delete | FileSystemRights.DeleteSubdirectoriesAndFiles | FileSystemRights.ChangePermissions | FileSystemRights.TakeOwnership;
@@ -185,7 +213,10 @@ internal sealed class WindowsBrokerInspector(int version = 2) : IExperimentalIns
                 result[i] = Marshal.PtrToStringUni(Marshal.ReadIntPtr(argv, i * IntPtr.Size)) ?? throw Fail();
             return result;
         }
-        finally { LocalFree(argv); }
+        finally
+        {
+            LocalFree(argv);
+        }
     }
     static string Canonical(string path)
     {
@@ -233,7 +264,10 @@ internal sealed class WindowsBrokerInspector(int version = 2) : IExperimentalIns
             foreach (FileSystemAccessRule rule in security.GetAccessRules(true, true, typeof(SecurityIdentifier)))
             {
                 string who = ((SecurityIdentifier)rule.IdentityReference).Value;
-                if (AppliesHere(rule.PropagationFlags) && rule.AccessControlType == AccessControlType.Allow && DangerousRights(rule.FileSystemRights, inCodeTree) && who != "S-1-5-18" && who != "S-1-5-32-544" && who != "S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464")
+                if (AppliesHere(rule.PropagationFlags) &&
+                    rule.AccessControlType == AccessControlType.Allow && DangerousRights(rule.FileSystemRights, inCodeTree) &&
+                    who != "S-1-5-18" && who != "S-1-5-32-544" &&
+                    who != "S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464")
                     throw Fail();
             }
             current = current is DirectoryInfo dir ? dir.Parent : ((FileInfo)current).Directory;
@@ -270,7 +304,10 @@ internal sealed class WindowsBrokerInspector(int version = 2) : IExperimentalIns
     [StructLayout(LayoutKind.Sequential)]
     struct ServiceConfig
     {
-        public uint type, start, error; public IntPtr path, group; public uint tag; public IntPtr dependencies, account, display;
+        public uint type, start, error;
+        public IntPtr path, group;
+        public uint tag;
+        public IntPtr dependencies, account, display;
     }
     [StructLayout(LayoutKind.Sequential)]
     struct ServiceStatus

@@ -13,7 +13,14 @@ internal sealed record ExperimentalQuiescenceReceipt(
     bool WfpManagementObjectsAbsent, string PersistedState, bool ResultKnown,
     IReadOnlyList<QuiescenceRuntimeFile> RuntimeFiles, IReadOnlyList<string> RuntimeDirectories);
 internal sealed record ExperimentalDisabledQuiescenceReceipt(string Schema, uint ExpectedStartType, ExperimentalQuiescenceReceipt Quiescence);
-internal sealed record QuiescenceInstallation(string OwnerSid, string InstallRoot, string Image, string DriverImage, string WorkerMutex, string MarkerHash, string ManifestHash);
+internal sealed record QuiescenceInstallation(
+    string OwnerSid,
+    string InstallRoot,
+    string Image,
+    string DriverImage,
+    string WorkerMutex,
+    string MarkerHash,
+    string ManifestHash);
 internal sealed record QuiescenceNativeEvidence(uint BrokerState, uint DriverState, bool ConfigurationsMatch,
     bool ProcessSnapshotComplete, bool OtherFixedImageProcessPresent, bool AmbiguousProcess,
     bool WorkerMutexAbsent, int EndpointQueryError, uint ProviderResult, uint SublayerResult, IReadOnlyList<uint> CalloutResults,
@@ -66,7 +73,13 @@ internal static class ExperimentalQuiescence
             install.WorkerMutex != @"Global\AppRoute.Experimental.Worker." + install.OwnerSid)
             throw new InvalidDataException("Unconfirmed protected installation.");
         var native = QuiescenceTrace.Call(trace, QuiescencePhase.Native, () => probe.ObserveNative(install));
-        QuiescenceTrace.Call(trace, QuiescencePhase.NativeValidation, () => { if (retired) ValidateRetiredNative(native); else ValidateNative(native); });
+        QuiescenceTrace.Call(trace, QuiescencePhase.NativeValidation, () =>
+        {
+            if (retired)
+                ValidateRetiredNative(native);
+            else
+                ValidateNative(native);
+        });
         var runtime = QuiescenceTrace.Call(trace, QuiescencePhase.Runtime, () => probe.ObserveRuntimeReadOnly(install));
         QuiescenceTrace.Call(trace, QuiescencePhase.RuntimeValidation, () => ValidateRuntime(runtime));
         var receipt = new ExperimentalQuiescenceReceipt(retired ? RetiredSchema : Schema, request, began, DateTimeOffset.UtcNow,
@@ -177,7 +190,15 @@ internal static class ExperimentalQuiescence
         TimeSpan? observerDeadline = null, QuiescenceRunTestHooks? testHooks = null)
         => RunCoreAsync(args, ObservationMode.Retired, probe, output, error, observerDeadline, testHooks);
     internal static Task<int> RunDailyAsync(string[] args, IQuiescenceProbe? probe = null, TextWriter? output = null, TextWriter? error = null)
-        => RunCoreAsync(args, args.FirstOrDefault() == DailyRetiredMode ? ObservationMode.Retired : args.FirstOrDefault() == DailyDisabledMode ? ObservationMode.Disabled : ObservationMode.Demand, probe, output ?? Console.Out, error ?? Console.Error, null, null, true);
+        => RunCoreAsync(
+            args,
+            args.FirstOrDefault() == DailyRetiredMode ? ObservationMode.Retired : args.FirstOrDefault() == DailyDisabledMode ? ObservationMode.Disabled : ObservationMode.Demand,
+            probe,
+            output ?? Console.Out,
+            error ?? Console.Error,
+            null,
+            null,
+            true);
     private static async Task<int> RunCoreAsync(string[] args, ObservationMode observationMode, IQuiescenceProbe? probe, TextWriter output, TextWriter error,
         TimeSpan? observerDeadline, QuiescenceRunTestHooks? testHooks, bool daily = false)
     {
@@ -218,7 +239,9 @@ internal static class ExperimentalQuiescence
                 };
             QuiescenceTrace.Call(trace, QuiescencePhase.ReceiptOutput, () =>
             {
-                string json = disabled ? JsonSerializer.Serialize(new ExperimentalDisabledQuiescenceReceipt(daily ? "Winflux.Daily.DisabledQuiescence.v1" : DisabledSchema, 4, receipt), Json) : JsonSerializer.Serialize(receipt, Json);
+                string json = disabled ? JsonSerializer.Serialize(
+                    new ExperimentalDisabledQuiescenceReceipt(daily ? "Winflux.Daily.DisabledQuiescence.v1" : DisabledSchema, 4, receipt),
+                    Json) : JsonSerializer.Serialize(receipt, Json);
                 if (System.Text.Encoding.UTF8.GetByteCount(json) > 65536)
                     throw new InvalidDataException("Receipt exceeded bound.");
                 output.WriteLine(json);

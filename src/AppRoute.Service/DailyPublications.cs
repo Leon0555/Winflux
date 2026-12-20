@@ -42,7 +42,16 @@ internal sealed class DailyPublication
     internal ExperimentalDriverPolicy Policy => new(owner.ToArray(), rules.ToArray(), relay);
     internal DailyOrdinal[] Ordinals => enabled.Select((r, i) => new DailyOrdinal((uint)i, r.Id, r.Action, r.UpstreamId)).ToArray();
     internal byte[] StageBytes => DailyDriverWire.Encode(new(DriverCommand.Stage, 1, NativeRevision - 1, NativeRevision, Policy, Token));
-    internal DailyPublication(Guid run, Guid instance, Guid token, ulong revision, long saved, DailyConfiguration config, byte[] sid, DriverRelayBinding? binding, Func<string, DriverApplicationId> resolve)
+    internal DailyPublication(
+        Guid run,
+        Guid instance,
+        Guid token,
+        ulong revision,
+        long saved,
+        DailyConfiguration config,
+        byte[] sid,
+        DriverRelayBinding? binding,
+        Func<string, DriverApplicationId> resolve)
     {
         if (run == Guid.Empty || instance == Guid.Empty || token == Guid.Empty || revision == 0 || saved < 1 || DailyRoutingValidation.Validate(config).Count != 0)
             throw new InvalidDataException("Publication identity/configuration.");
@@ -56,7 +65,15 @@ internal sealed class DailyPublication
         upstreams = copy.Upstreams.ToDictionary(p => p.Id);
         owner = sid.ToArray();
         relay = enabled.Any(r => r.Action == ExperimentalAction.Proxy) ? binding : null;
-        rules = enabled.Select(r => new ExperimentalDriverRule(r.Action switch { ExperimentalAction.Proxy => DriverRuleAction.Proxy, ExperimentalAction.Direct => DriverRuleAction.Direct, ExperimentalAction.Block => DriverRuleAction.Block, _ => throw new InvalidDataException() }, resolve(r.Executable))).ToArray();
+        rules = enabled.Select(r => new ExperimentalDriverRule(
+            r.Action switch
+            {
+                ExperimentalAction.Proxy => DriverRuleAction.Proxy,
+                ExperimentalAction.Direct => DriverRuleAction.Direct,
+                ExperimentalAction.Block => DriverRuleAction.Block,
+                _ => throw new InvalidDataException()
+            },
+            resolve(r.Executable))).ToArray();
         RunId = run;
         InstanceId = instance;
         Token = token;
@@ -80,8 +97,18 @@ internal sealed class DailyPublication
 internal sealed class DailyPublications(Guid run, Guid instance)
 {
     internal const int MaximumSuccessfulAppliesPerRun = 20;
-    private readonly object sync = new(); private readonly Dictionary<Guid, DailyPublication> published = new(); private readonly HashSet<Guid> used = new(); private DailyPublication? staged, armed; private bool ended;
-    internal DailyPublication Prepare(DailyConfiguration config, byte[] sid, DriverRelayBinding? relay, long saved, ulong revision, Func<string, DriverApplicationId> resolve)
+    private readonly object sync = new();
+    private readonly Dictionary<Guid, DailyPublication> published = new();
+    private readonly HashSet<Guid> used = new();
+    private DailyPublication? staged, armed;
+    private bool ended;
+    internal DailyPublication Prepare(
+        DailyConfiguration config,
+        byte[] sid,
+        DriverRelayBinding? relay,
+        long saved,
+        ulong revision,
+        Func<string, DriverApplicationId> resolve)
     {
         lock (sync)
         {
@@ -126,16 +153,23 @@ internal sealed class DailyPublications(Guid run, Guid instance)
             if (ended || request.RunId != run || request.InstanceId != instance)
                 throw new InvalidDataException("Original preparation run/instance mismatch.");
             var current = published.Values.OrderByDescending(p => p.NativeRevision).FirstOrDefault();
-            if (request.ExpectedNativeRevision != (current?.NativeRevision ?? 0) || request.ExpectedPublicationId != (current?.Token ?? Guid.Empty) || request.NativeRevision != checked(request.ExpectedNativeRevision + 1))
+            if (request.ExpectedNativeRevision != (current?.NativeRevision ?? 0) ||
+                request.ExpectedPublicationId != (current?.Token ?? Guid.Empty) ||
+                request.NativeRevision != checked(request.ExpectedNativeRevision + 1))
                 throw new InvalidDataException("Preparation is not based on the original current publication.");
             if (current is not null && request.SavedRevision <= current.SavedRevision)
                 throw new InvalidDataException("Candidate saved revision does not advance the original publication.");
-            var value = new DailyPublication(run, instance, request.PublicationId, request.NativeRevision, request.SavedRevision, request.Configuration, sid, relay, resolve);
+            var value = new DailyPublication(
+                run, instance, request.PublicationId, request.NativeRevision, request.SavedRevision,
+                request.Configuration, sid, relay, resolve);
             if (request.StageTemplate is null || !value.StageBytes.SequenceEqual(request.StageTemplate))
                 throw new InvalidDataException("Preparation differs from exact locally reconstructed Stage template.");
             if (staged is not null)
             {
-                if (staged.Token != value.Token || staged.NativeRevision != value.NativeRevision || staged.SavedRevision != value.SavedRevision || !staged.StageBytes.SequenceEqual(value.StageBytes) || !DailyStore.Bytes(staged.Configuration).SequenceEqual(DailyStore.Bytes(value.Configuration)))
+                if (staged.Token != value.Token ||
+                    staged.NativeRevision != value.NativeRevision || staged.SavedRevision != value.SavedRevision ||
+                    !staged.StageBytes.SequenceEqual(value.StageBytes) ||
+                    !DailyStore.Bytes(staged.Configuration).SequenceEqual(DailyStore.Bytes(value.Configuration)))
                     throw new InvalidDataException("Different candidate already prepared.");
                 return staged; // Exact duplicate only; does not spend a second token or publish.
             }
@@ -192,7 +226,14 @@ internal sealed class DailyPublications(Guid run, Guid instance)
         return new(token, revision, BinaryPrimitives.ReadUInt32LittleEndian(bytes.AsSpan(64)), destination);
     }
 }
-internal sealed class DailyTcpRelay(DailyPublications publications, Guid run, Guid instance, IRedirectSocketIo io, Action<Socket>? track = null, DailyRecentConnections? recent = null, DailyRelayCapture? capture = null)
+internal sealed class DailyTcpRelay(
+    DailyPublications publications,
+    Guid run,
+    Guid instance,
+    IRedirectSocketIo io,
+    Action<Socket>? track = null,
+    DailyRecentConnections? recent = null,
+    DailyRelayCapture? capture = null)
 {
     internal async Task RelayAsync(Socket accepted, CancellationToken lifetime)
     {
@@ -233,7 +274,10 @@ internal sealed class DailyTcpRelay(DailyPublications publications, Guid run, Gu
     }
     private static void ValidateAccepted(Socket accepted)
     {
-        if (accepted.AddressFamily != AddressFamily.InterNetwork || accepted.SocketType != SocketType.Stream || accepted.ProtocolType != ProtocolType.Tcp || !accepted.Connected || accepted.LocalEndPoint is not System.Net.IPEndPoint local || !System.Net.IPAddress.IsLoopback(local.Address))
+        if (accepted.AddressFamily != AddressFamily.InterNetwork ||
+            accepted.SocketType != SocketType.Stream || accepted.ProtocolType != ProtocolType.Tcp ||
+            !accepted.Connected ||
+            accepted.LocalEndPoint is not System.Net.IPEndPoint local || !System.Net.IPAddress.IsLoopback(local.Address))
             throw new InvalidDataException("Expected a connected local IPv4 TCP socket.");
     }
     private Task RelayResolvedAsync(Socket accepted, DailyRedirectContext context, DailyRoute route, WfpRedirectRecords? records, CancellationToken lifetime)
@@ -247,7 +291,11 @@ internal sealed class DailyTcpRelay(DailyPublications publications, Guid run, Gu
             DailyEndpoint = route.Upstream,
             ResolveDailyEndpoint = true
         }, io, track);
-        Action<bool>? handshake = (recent is null && capture is null) ? null : success => { recent?.Record(run, instance, route, success); capture?.Record(run, instance, context, success); };
+        Action<bool>? handshake = (recent is null && capture is null) ? null : success =>
+        {
+            recent?.Record(run, instance, route, success);
+            capture?.Record(run, instance, context, success);
+        };
         return records is null ? relay.RelayAttributedAsync(accepted, lifetime, context.Destination, handshake) : relay.RelayAcceptedAsync(accepted, lifetime, new(context.Destination, records), handshake);
     }
 }

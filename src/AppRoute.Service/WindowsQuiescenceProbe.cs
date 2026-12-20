@@ -6,7 +6,12 @@ using Microsoft.Win32.SafeHandles;
 namespace AppRoute.Service;
 
 // All native calls in this adapter are READ-ONLY. Tests never construct/invoke this adapter's probes.
-internal sealed class WindowsQuiescenceProbe(QuiescenceTrace? trace = null, uint expectedStartType = 3, bool retired = false, bool daily = false, bool? dailyRuntime = null) : IQuiescenceProbe
+internal sealed class WindowsQuiescenceProbe(
+    QuiescenceTrace? trace = null,
+    uint expectedStartType = 3,
+    bool retired = false,
+    bool daily = false,
+    bool? dailyRuntime = null) : IQuiescenceProbe
 {
     public QuiescenceInstallation VerifyInstallationReadOnly()
     {
@@ -20,10 +25,29 @@ internal sealed class WindowsQuiescenceProbe(QuiescenceTrace? trace = null, uint
             var absent = BrokerWindowsServices.ObserveFixedServiceAbsence(trace: trace);
             return ObserveResiduals(install, 0, 0, absent.Broker, absent.Driver);
         }
-        using var broker = QuiescenceTrace.Own(trace, QuiescencePhase.ScmBrokerOpen, QuiescencePhase.ScmBrokerDispose, () => BrokerWindowsServices.Open(BrokerInstallation.ServiceName, 1 | 4));
-        using var driver = QuiescenceTrace.Own(trace, QuiescencePhase.ScmDriverOpen, QuiescencePhase.ScmDriverDispose, () => BrokerWindowsServices.Open("AppRoute", 1 | 4));
-        QuiescenceTrace.Call(trace, QuiescencePhase.ScmBrokerConfig, () => BrokerWindowsServices.VerifyConfig(broker.Value, 16, $"\"{install.Image}\" {(daily ? DailyModes.Service : BrokerInstallation.ServiceMode)} \"{Path.Combine(install.InstallRoot, "owner-config.json")}\"", "LocalSystem", expectedStartType));
-        QuiescenceTrace.Call(trace, QuiescencePhase.ScmDriverConfig, () => BrokerWindowsServices.VerifyConfig(driver.Value, 1, install.DriverImage, expectedStartType: expectedStartType));
+        using var broker = QuiescenceTrace.Own(
+            trace,
+            QuiescencePhase.ScmBrokerOpen,
+            QuiescencePhase.ScmBrokerDispose,
+            () => BrokerWindowsServices.Open(BrokerInstallation.ServiceName, 1 | 4));
+        using var driver = QuiescenceTrace.Own(
+            trace,
+            QuiescencePhase.ScmDriverOpen,
+            QuiescencePhase.ScmDriverDispose,
+            () => BrokerWindowsServices.Open("AppRoute", 1 | 4));
+        QuiescenceTrace.Call(
+            trace,
+            QuiescencePhase.ScmBrokerConfig,
+            () => BrokerWindowsServices.VerifyConfig(
+            broker.Value,
+            16,
+            $"\"{install.Image}\" {(daily ? DailyModes.Service : BrokerInstallation.ServiceMode)} \"{Path.Combine(install.InstallRoot, "owner-config.json")}\"",
+            "LocalSystem",
+            expectedStartType));
+        QuiescenceTrace.Call(
+            trace,
+            QuiescencePhase.ScmDriverConfig,
+            () => BrokerWindowsServices.VerifyConfig(driver.Value, 1, install.DriverImage, expectedStartType: expectedStartType));
         var b = QuiescenceTrace.Call(trace, QuiescencePhase.ScmBrokerStatus, () => BrokerWindowsServices.Query(broker.Value));
         var d = QuiescenceTrace.Call(trace, QuiescencePhase.ScmDriverStatus, () => BrokerWindowsServices.Query(driver.Value));
         // SCM documents ProcessId as invalid in SERVICE_STOPPED. Do not interpret that field as
@@ -32,7 +56,12 @@ internal sealed class WindowsQuiescenceProbe(QuiescenceTrace? trace = null, uint
             throw new InvalidDataException("SCM objects are not independently stopped.");
         return ObserveResiduals(install, b.State, d.State);
     }
-    internal QuiescenceNativeEvidence ObserveResiduals(QuiescenceInstallation install, uint brokerState, uint driverState, int? brokerOpenError = null, int? driverOpenError = null)
+    internal QuiescenceNativeEvidence ObserveResiduals(
+        QuiescenceInstallation install,
+        uint brokerState,
+        uint driverState,
+        int? brokerOpenError = null,
+        int? driverOpenError = null)
     {
         QuiescenceTrace.Call(trace, QuiescencePhase.ExactSelfProcess, () => QuiescenceProcessProbe.AssertNoOtherFixedImage(install.Image, trace));
         AssertWorkerMutexAbsent(install.WorkerMutex, trace);
@@ -65,7 +94,20 @@ internal sealed class WindowsQuiescenceProbe(QuiescenceTrace? trace = null, uint
         });
         trace?.NativeResult(QuiescencePhase.DosMapping, unchecked((uint)deviceError));
         var wfp = QuiescenceWfpProbe.ReadExactResults(trace);
-        return new(brokerState, driverState, brokerOpenError is null && driverOpenError is null, true, false, false, true, deviceError, wfp.Provider, wfp.Sublayer, wfp.Callouts, brokerOpenError, driverOpenError);
+        return new(
+            brokerState,
+            driverState,
+            brokerOpenError is null && driverOpenError is null,
+            true,
+            false,
+            false,
+            true,
+            deviceError,
+            wfp.Provider,
+            wfp.Sublayer,
+            wfp.Callouts,
+            brokerOpenError,
+            driverOpenError);
     }
     public QuiescenceRuntimeEvidence ObserveRuntimeReadOnly(QuiescenceInstallation install) =>
         QuiescenceRuntimeReader.Read(Path.Combine(install.InstallRoot, "runtime"), install.OwnerSid,
@@ -100,7 +142,14 @@ internal static class QuiescenceWfpProbe
                 Read(engine, Sublayer, FwpmSubLayerGetByKey, trace, QuiescencePhase.WfpSublayer),
                 Callouts.Select((key, index) => Read(engine, key, FwpmCalloutGetByKey, trace, (QuiescencePhase)((int)QuiescencePhase.WfpCallout0 + index))).ToArray());
         }
-        finally { QuiescenceTrace.Call(trace, QuiescencePhase.WfpClose, () => { if (FwpmEngineClose(engine) != 0) throw new IOException("WFP engine close result unknown."); }); }
+        finally
+        {
+            QuiescenceTrace.Call(trace, QuiescencePhase.WfpClose, () =>
+        {
+            if (FwpmEngineClose(engine) != 0)
+                throw new IOException("WFP engine close result unknown.");
+        });
+        }
     }
     private static uint Read(IntPtr engine, Guid key, GetObject getter, QuiescenceTrace? trace, QuiescencePhase phase)
     {
@@ -113,7 +162,11 @@ internal static class QuiescenceWfpProbe
                 trace?.NativeResult(phase, code);
                 return code;
             }
-            finally { if (memory != IntPtr.Zero) QuiescenceTrace.Call(trace, QuiescencePhase.WfpFree, () => FwpmFreeMemory(ref memory)); }
+            finally
+            {
+                if (memory != IntPtr.Zero)
+                    QuiescenceTrace.Call(trace, QuiescencePhase.WfpFree, () => FwpmFreeMemory(ref memory));
+            }
         });
     }
     [DllImport("fwpuclnt.dll", EntryPoint = "FwpmEngineOpen0", CharSet = CharSet.Unicode, ExactSpelling = true)] private static extern uint FwpmEngineOpen(string? server, uint auth, IntPtr identity, IntPtr session, out IntPtr engine);

@@ -8,7 +8,10 @@ internal sealed record DailyRelayBatch(string Schema, Guid RunId, Guid InstanceI
 internal sealed class DailyRelayCapture(Guid run, Guid instance)
 {
     internal const int Capacity = 64, BatchLimit = 4, MaximumBytes = 2048;
-    private readonly object sync = new(); private readonly Queue<DailyRelayItem> queue = new(); private int lost; private long batch;
+    private readonly object sync = new();
+    private readonly Queue<DailyRelayItem> queue = new();
+    private int lost;
+    private long batch;
     internal void Record(Guid originalRun, Guid originalInstance, DailyRedirectContext context, bool succeeded)
     {
         if (Volatile.Read(ref lost) != 0)
@@ -27,8 +30,14 @@ internal sealed class DailyRelayCapture(Guid run, Guid instance)
             }
             queue.Enqueue(new(context.Token, context.Revision, context.Ordinal, succeeded, DateTimeOffset.UtcNow));
         }
-        catch { Interlocked.Exchange(ref lost, 1); }
-        finally { Monitor.Exit(sync); }
+        catch
+        {
+            Interlocked.Exchange(ref lost, 1);
+        }
+        finally
+        {
+            Monitor.Exit(sync);
+        }
     }
     internal JsonElement Encode(bool ending = false)
     {
@@ -52,7 +61,10 @@ internal sealed class DailyRelayCapture(Guid run, Guid instance)
                         items = copy.ToArray();
                     }
                 }
-                finally { Monitor.Exit(sync); }
+                finally
+                {
+                    Monitor.Exit(sync);
+                }
             }
             if (!healthy)
                 Interlocked.Exchange(ref lost, 1);
@@ -61,23 +73,38 @@ internal sealed class DailyRelayCapture(Guid run, Guid instance)
                 throw new InvalidDataException();
             return result;
         }
-        catch { Interlocked.Exchange(ref lost, 1); return JsonSerializer.SerializeToElement<object?>(null); }
+        catch
+        {
+            Interlocked.Exchange(ref lost, 1);
+            return JsonSerializer.SerializeToElement<object?>(null);
+        }
     }
 }
 internal sealed class DailyRelayReceiver(Guid run, Guid instance, DailyConfiguration initial, DailyRecentConnections recent)
 {
     private sealed record Map(ulong Revision, DailyRule[] Rules, Dictionary<Guid, DailyUpstream> Upstreams, bool Ready);
-    private readonly System.Collections.Concurrent.ConcurrentDictionary<Guid, Map> maps = new(); private readonly DailyConfiguration start = DailyStore.Parse<DailyConfiguration>(DailyStore.Bytes(initial));
-    private IBrokerWorker? owner; private ExperimentalHostProcessIdentity? held; private int listener; private long sequence; private int failed; private bool attached, ended;
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<Guid, Map> maps = new();
+    private readonly DailyConfiguration start = DailyStore.Parse<DailyConfiguration>(DailyStore.Bytes(initial));
+    private IBrokerWorker? owner;
+    private ExperimentalHostProcessIdentity? held;
+    private int listener;
+    private long sequence;
+    private int failed;
+    private bool attached, ended;
     internal void Register(DailyPublication candidate)
     {
         try
         {
             var config = candidate.Configuration;
-            if (!maps.TryAdd(candidate.Token, new(candidate.NativeRevision, config.Rules.Where(r => r.Enabled).ToArray(), config.Upstreams.ToDictionary(p => p.Id), false)))
+            if (!maps.TryAdd(
+                candidate.Token,
+                new(candidate.NativeRevision, config.Rules.Where(r => r.Enabled).ToArray(), config.Upstreams.ToDictionary(p => p.Id), false)))
                 Fail();
         }
-        catch { Fail(); }
+        catch
+        {
+            Fail();
+        }
     }
     internal void Fail()
     {
@@ -92,7 +119,9 @@ internal sealed class DailyRelayReceiver(Guid run, Guid instance, DailyConfigura
         {
             if (ended)
                 throw new InvalidDataException();
-            if (message.Kind is not ("ready" or "terminal") || message.RunId != run || message.Daily is not { } proof || proof.InstanceId != instance || worker is not IDailyPublicationWorker original)
+            if (message.Kind is not ("ready" or "terminal") ||
+                message.RunId != run || message.Daily is not { } proof || proof.InstanceId != instance ||
+                worker is not IDailyPublicationWorker original)
                 throw new InvalidDataException();
             if (owner is null)
             {
@@ -104,7 +133,10 @@ internal sealed class DailyRelayReceiver(Guid run, Guid instance, DailyConfigura
                 if (!maps.TryAdd(proof.PublicationId, new(1, start.Rules.Where(r => r.Enabled).ToArray(), start.Upstreams.ToDictionary(p => p.Id), true)))
                     throw new InvalidDataException();
             }
-            if (!ReferenceEquals(owner, worker) || proof.ListenerPort != listener || message.Kind == "ready" && (worker.Completion.IsCompleted || original.OriginalIdentity != held))
+            if (!ReferenceEquals(owner, worker) ||
+                proof.ListenerPort != listener ||
+                message.Kind == "ready" &&
+                (worker.Completion.IsCompleted || original.OriginalIdentity != held))
                 throw new InvalidDataException();
             if (!maps.TryGetValue(proof.PublicationId, out var current) || current.Revision != (ulong)message.ObservedNativeRevision!.Value)
                 throw new InvalidDataException();
@@ -116,12 +148,18 @@ internal sealed class DailyRelayReceiver(Guid run, Guid instance, DailyConfigura
             if (message.Capture is not { } raw || System.Text.Encoding.UTF8.GetByteCount(raw.GetRawText()) > DailyRelayCapture.MaximumBytes)
                 throw new InvalidDataException();
             var batch = DailyStore.Parse<DailyRelayBatch>(System.Text.Encoding.UTF8.GetBytes(raw.GetRawText()));
-            if (batch.Schema != "Winflux.Daily.RelayBatch.v1" || batch.RunId != run || batch.InstanceId != instance || sequence == long.MaxValue || batch.Sequence != sequence + 1 || !batch.Available || batch.Items is null || batch.Items.Length > DailyRelayCapture.BatchLimit || message.Kind == "terminal" && batch.Items.Length != 0)
+            if (batch.Schema != "Winflux.Daily.RelayBatch.v1" ||
+                batch.RunId != run || batch.InstanceId != instance || sequence == long.MaxValue ||
+                batch.Sequence != sequence + 1 || !batch.Available || batch.Items is null || batch.Items.Length > DailyRelayCapture.BatchLimit ||
+                message.Kind == "terminal" && batch.Items.Length != 0)
                 throw new InvalidDataException();
             var routes = new List<(DailyRoute Route, DailyRelayItem Item)>();
             foreach (var item in batch.Items)
             {
-                if (item is null || item.Token == Guid.Empty || item.ObservedAt == default || item.ObservedAt > DateTimeOffset.UtcNow.AddSeconds(5) || !maps.TryGetValue(item.Token, out var map) || !map.Ready || map.Revision != item.Revision)
+                if (item is null ||
+                    item.Token == Guid.Empty || item.ObservedAt == default ||
+                    item.ObservedAt > DateTimeOffset.UtcNow.AddSeconds(5) || !maps.TryGetValue(item.Token, out var map) ||
+                    !map.Ready || map.Revision != item.Revision)
                     throw new InvalidDataException();
                 routes.Add((DailyPublication.ResolveRule(map.Rules, map.Upstreams, item.Ordinal) with
                 {
@@ -143,6 +181,9 @@ internal sealed class DailyRelayReceiver(Guid run, Guid instance, DailyConfigura
                 recent.Detach(run, instance);
             }
         }
-        catch { Fail(); } // Capture data never changes original readiness, terminal or Stop verdicts.
+        catch
+        {
+            Fail();
+        } // Capture data never changes original readiness, terminal or Stop verdicts.
     }
 }

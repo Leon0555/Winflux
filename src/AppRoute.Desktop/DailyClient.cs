@@ -15,7 +15,13 @@ internal sealed class DailyClient(IExperimentalTransport transport)
     {
         var id = Guid.NewGuid();
         var options = DailyRoutingProtocol.CreateJsonOptions();
-        var request = new ExperimentalRequest { Version = new(DailyRoutingProtocol.Major, DailyRoutingProtocol.Minor), RequestId = id, Operation = operation, Payload = JsonSerializer.SerializeToElement(payload, options) };
+        var request = new ExperimentalRequest
+        {
+            Version = new(DailyRoutingProtocol.Major, DailyRoutingProtocol.Minor),
+            RequestId = id,
+            Operation = operation,
+            Payload = JsonSerializer.SerializeToElement(payload, options)
+        };
         if (DailyRoutingValidation.ValidateRequest(request).Count != 0)
             throw new InvalidDataException("请求配置无效，请检查字段。");
         byte[] outgoing = JsonSerializer.SerializeToUtf8Bytes(request, options);
@@ -24,7 +30,11 @@ internal sealed class DailyClient(IExperimentalTransport transport)
         {
             bytes = await transport.Exchange(outgoing);
         }
-        finally { if (operation == DailyRoutingProtocol.ProtectLogin) System.Security.Cryptography.CryptographicOperations.ZeroMemory(outgoing); }
+        finally
+        {
+            if (operation == DailyRoutingProtocol.ProtectLogin)
+                System.Security.Cryptography.CryptographicOperations.ZeroMemory(outgoing);
+        }
         var response = DailyRoutingProtocol.Parse<ExperimentalResponse>(bytes);
         if (DailyRoutingValidation.ValidateResponse(response, id).Count != 0)
             throw new InvalidDataException("服务响应版本或内容无效。");

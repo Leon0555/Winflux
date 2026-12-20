@@ -71,8 +71,8 @@ namespace Winflux.Setup
                 throw new InvalidDataException();
             files.Add("SHA256SUMS", PackagePins.Manifest);
             foreach (var item in files)
-            using (var stream = Open(item.Key))
-                Verify(stream, item.Value);
+                using (var stream = Open(item.Key))
+                    Verify(stream, item.Value);
             if (Assembly.GetExecutingAssembly().GetManifestResourceNames().Length != files.Count)
                 throw new InvalidDataException("安装包包含未知资源。");
             return files;
@@ -108,7 +108,10 @@ namespace Winflux.Setup
 #endif
                     return 0;
                 }
-                catch { return 12; }
+                catch
+                {
+                    return 12;
+                }
             }
             bool remove = args.Length == 1 && args[0] == "--uninstall";
             if (!remove && args.Length != 0)
@@ -119,7 +122,10 @@ namespace Winflux.Setup
                 {
                     return SetupHandoffProbe.Execute(args, Install.Run, Install.Remove);
                 }
-                catch { return 14; }
+                catch
+                {
+                    return 14;
+                }
             }
             Application.EnableVisualStyles();
             bool upgrade = false;
@@ -134,7 +140,10 @@ namespace Winflux.Setup
                     if (!DesktopRuntimeReady(title))
                         return 1223;
                 }
-                catch { return Finish(21, false, title); }
+                catch
+                {
+                    return Finish(21, false, title);
+                }
             }
             if (remove && MessageBox.Show("卸载 Winflux 和后台服务？\n\n请先停止分流并退出 Winflux。代理与规则将保留在本机，原账号重装此版本后自动恢复。",
                     title, MessageBoxButtons.OKCancel, MessageBoxIcon.Information) != DialogResult.OK)
@@ -199,7 +208,10 @@ namespace Winflux.Setup
                     {
                         Process.Start(new ProcessStartInfo(RuntimePage) { UseShellExecute = true });
                     }
-                    catch { MessageBox.Show(dialog, "无法打开浏览器。请访问\n" + RuntimePage, title, MessageBoxButtons.OK, MessageBoxIcon.Information); }
+                    catch
+                    {
+                        MessageBox.Show(dialog, "无法打开浏览器。请访问\n" + RuntimePage, title, MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    }
                 };
                 retry.Click += delegate
                 {
@@ -212,7 +224,10 @@ namespace Winflux.Setup
                         }
                         note.Text = "还未检测到 .NET 10 桌面运行时 (x64)。\n\n请确认已完成 Windows x64 桌面运行时的安装，然后重新检查。";
                     }
-                    catch { MessageBox.Show(dialog, "无法确认 .NET 安装位置，请检查系统安装状态。", title, MessageBoxButtons.OK, MessageBoxIcon.Warning); }
+                    catch
+                    {
+                        MessageBox.Show(dialog, "无法确认 .NET 安装位置，请检查系统安装状态。", title, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    }
                 };
                 actions.Controls.Add(retry);
                 actions.Controls.Add(cancel);
@@ -238,7 +253,13 @@ namespace Winflux.Setup
                 AutoScaleMode = AutoScaleMode.Dpi
             })
             {
-                wait.Controls.Add(new Label { Text = remove ? "正在保留配置并卸载 Winflux，请稍候…" : upgrade ? "正在保留配置并更新 Winflux，请稍候…" : "正在检查环境并安装 Winflux，请稍候…", AutoSize = true, Left = 24, Top = 24 });
+                wait.Controls.Add(new Label
+                {
+                    Text = remove ? "正在保留配置并卸载 Winflux，请稍候…" : upgrade ? "正在保留配置并更新 Winflux，请稍候…" : "正在检查环境并安装 Winflux，请稍候…",
+                    AutoSize = true,
+                    Left = 24,
+                    Top = 24
+                });
                 wait.Controls.Add(new ProgressBar { Style = ProgressBarStyle.Marquee, Left = 24, Width = 342, Top = 60 });
                 wait.Shown += delegate
                 {
@@ -249,10 +270,22 @@ namespace Winflux.Setup
                             Package.Read();
                             code = SetupHandoffProbe.Execute(args, Install.Run, Install.Remove, Install.IsRegisteredUninstaller);
                         }
-                        catch (Win32Exception ex) { code = ex.NativeErrorCode == 1223 ? 1223 : 14; }
-                        catch (InvalidDataException) { code = 15; }
-                        catch (PlatformNotSupportedException) { code = 16; }
-                        catch { code = 14; }
+                        catch (Win32Exception ex)
+                        {
+                            code = ex.NativeErrorCode == 1223 ? 1223 : 14;
+                        }
+                        catch (InvalidDataException)
+                        {
+                            code = 15;
+                        }
+                        catch (PlatformNotSupportedException)
+                        {
+                            code = 16;
+                        }
+                        catch
+                        {
+                            code = 14;
+                        }
                         wait.BeginInvoke(new Action(wait.Close));
                     }));
                     thread.SetApartmentState(ApartmentState.STA);
@@ -272,7 +305,11 @@ namespace Winflux.Setup
                 {
                     Install.RemoveLink();
                 }
-                catch { MessageBox.Show("已卸载，开始菜单快捷方式未能移除。", title); return 0; }
+                catch
+                {
+                    MessageBox.Show("已卸载，开始菜单快捷方式未能移除。", title);
+                    return 0;
+                }
                 MessageBox.Show("已卸载 Winflux，配置已保留。" + (code == 36 ? "\n重启电脑后将清理正在使用的卸载程序。" : ""), title);
                 return 0;
             }
@@ -292,13 +329,19 @@ namespace Winflux.Setup
                 {
                     Install.MakeLink();
                 }
-                catch { MessageBox.Show("无法创建开始菜单快捷方式。可从此位置打开 Winflux。\n" + Install.Desktop, title); }
+                catch
+                {
+                    MessageBox.Show("无法创建开始菜单快捷方式。可从此位置打开 Winflux。\n" + Install.Desktop, title);
+                }
                 try
                 {
                     Process.Start(new ProcessStartInfo(Install.Desktop) { WorkingDirectory = Install.Root, UseShellExecute = false });
                     return 0;
                 }
-                catch { code = 27; }
+                catch
+                {
+                    code = 27;
+                }
             }
             string message;
             switch (code)

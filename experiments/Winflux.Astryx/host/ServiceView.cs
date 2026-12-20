@@ -24,7 +24,10 @@ internal sealed partial class Program
         {
             return editing || await core.ExecuteScriptAsync("window.winfluxPending !== false").WaitAsync(TimeSpan.FromSeconds(2)) != "false";
         }
-        catch (Exception) { return true; }
+        catch (Exception)
+        {
+            return true;
+        }
     }
     bool TryEditMessage(CoreWebView2 core, string message)
     {
@@ -35,7 +38,10 @@ internal sealed partial class Program
         {
             cmd = JsonSerializer.Deserialize<ServiceEditor.Command>(message);
         }
-        catch (JsonException) { return true; }
+        catch (JsonException)
+        {
+            return true;
+        }
         if (cmd == null)
             return false;
         if (cmd.op == "daily.read")
@@ -64,7 +70,11 @@ internal sealed partial class Program
                 if (result.status is "saved" or "applied" or "rejected")
                     pendingLogins.Clear();
             }
-            finally { editing = false; readGeneration++; }
+            finally
+            {
+                editing = false;
+                readGeneration++;
+            }
         }
         if (cmd.op != "daily.protect")
             WatchPaths(result.view?.state);
@@ -137,7 +147,11 @@ internal sealed partial class Program
             if (ticket == readGeneration && web?.CoreWebView2 == core && core.Source == PageUrl)
                 core.PostWebMessageAsJson("{\"op\":\"daily.snapshot\",\"data\":null}");
         }
-        finally { if (reading == core && ticket == readingGeneration) reading = null; }
+        finally
+        {
+            if (reading == core && ticket == readingGeneration)
+                reading = null;
+        }
     }
 
 #if !WINFLUX_INSTALLED

@@ -8,8 +8,10 @@ namespace AppRoute.Service;
 
 internal interface IBrokerSelfAcl : IDisposable
 {
-    byte[] ReadProcess(); byte[] ReadPrimaryToken();
-    void WriteProcess(byte[] descriptor); void WritePrimaryToken(byte[] descriptor);
+    byte[] ReadProcess();
+    byte[] ReadPrimaryToken();
+    void WriteProcess(byte[] descriptor);
+    void WritePrimaryToken(byte[] descriptor);
 }
 
 internal static class BrokerOwnerInspection

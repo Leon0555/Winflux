@@ -75,8 +75,8 @@ internal sealed partial class AttributedBridge
         if (at <= previous || Volatile.Read(ref disposed) != 0)
             return null;
         lock (events)
-        if (events.ContainsKey(key))
-            return null; // never override a stale, closed or conflicting event
+            if (events.ContainsKey(key))
+                return null; // never override a stale, closed or conflicting event
         Interlocked.Increment(ref MissingOwners);
         if (owners.Read(key) is not { } row)
             return null;
@@ -90,7 +90,10 @@ internal sealed partial class AttributedBridge
                 return null;
             return new Connection(at, 0, row.Pid) { Birth = birth, Bound = row.Bound, Image = QuiescenceProcessProbe.Image(proc) };
         }
-        catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException or ArgumentException) { return null; }
+        catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException or ArgumentException)
+        {
+            return null;
+        }
     }
 
     private bool RecheckOwner(Connection sample, Tuple4 key, SafeProcessHandle proc, string path)
@@ -135,6 +138,9 @@ internal sealed partial class AttributedBridge
             return Valid(first, table.Read(key, 5), birth, QuiescenceProcessProbe.Created(proc), time,
                 QuiescenceProcessProbe.IsRunning(proc), string.Equals(Environment.ProcessPath, QuiescenceProcessProbe.Image(proc), StringComparison.OrdinalIgnoreCase), false);
         }
-        catch (Exception) { return false; }
+        catch (Exception)
+        {
+            return false;
+        }
     }
 }

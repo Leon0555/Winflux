@@ -37,7 +37,10 @@ public sealed class UpstreamTunnel(TcpClient client, Stream stream) : IAsyncDisp
         {
             await Stream.DisposeAsync();
         }
-        finally { client.Dispose(); }
+        finally
+        {
+            client.Dispose();
+        }
     }
 }
 
@@ -74,7 +77,9 @@ public static class UpstreamConnector
         if (!Enum.IsDefined(proxy.Kind) || !(resolveDailyEndpoint ? dailyHost is not null : ProfileValidator.Host(proxy.Host)) || proxy.Port is < 1 or > 65535 ||
             !ProfileValidator.Host(destinationHost) || destinationPort is < 1 or > 65535 || timeout <= TimeSpan.Zero || timeout > TimeSpan.FromMinutes(2))
             throw new ArgumentException("Invalid connector endpoint or timeout.");
-        if (credentials is not null && (credentials.Username is null || credentials.Password is null || credentials.Username.Length > 255 || credentials.Password.Length > 255))
+        if (credentials is not null &&
+            (credentials.Username is null ||
+            credentials.Password is null || credentials.Username.Length > 255 || credentials.Password.Length > 255))
             throw new ArgumentException("Invalid ephemeral credentials.");
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         deadline.CancelAfter(timeout);
@@ -102,7 +107,13 @@ public static class UpstreamConnector
                 var tls = new SslStream(stream, leaveInnerStreamOpen: false);
                 stream = tls;
                 // No certificate validation bypass and no custom trust store.
-                await tls.AuthenticateAsClientAsync(new SslClientAuthenticationOptions { TargetHost = (dailyHost ?? proxy.Host).TrimEnd('.'), CertificateRevocationCheckMode = System.Security.Cryptography.X509Certificates.X509RevocationMode.Online }, token);
+                await tls.AuthenticateAsClientAsync(
+                    new SslClientAuthenticationOptions
+                    {
+                        TargetHost = (dailyHost ?? proxy.Host).TrimEnd('.'),
+                        CertificateRevocationCheckMode = System.Security.Cryptography.X509Certificates.X509RevocationMode.Online
+                    },
+                    token);
             }
             if (proxy.Kind == ProxyKind.Socks5)
                 await SocksAsync(stream, destinationHost, destinationPort, credentials, token);
@@ -110,7 +121,13 @@ public static class UpstreamConnector
                 await HttpAsync(stream, destinationHost, destinationPort, credentials, token);
             return new UpstreamTunnel(client, stream);
         }
-        catch { if (stream is not null) await stream.DisposeAsync(); client.Dispose(); throw; }
+        catch
+        {
+            if (stream is not null)
+                await stream.DisposeAsync();
+            client.Dispose();
+            throw;
+        }
     }
 
     private static async Task<IPAddress[]> ResolveDailyIpv4Async(string host, CancellationToken token)
@@ -122,7 +139,10 @@ public static class UpstreamConnector
         {
             addresses = await Dns.GetHostAddressesAsync(host, AddressFamily.InterNetwork, token);
         }
-        catch (SocketException) { throw new DailyProxyResolutionException(); }
+        catch (SocketException)
+        {
+            throw new DailyProxyResolutionException();
+        }
         var usable = addresses.Where(DailyRoutingValidation.IsUsableUpstreamIpv4).Distinct().ToArray();
         return usable.Length > 0 ? usable : throw new DailyProxyResolutionException();
     }
@@ -143,8 +163,15 @@ public static class UpstreamConnector
                 await client.ConnectAsync(addresses[i], port, token);
                 return client;
             }
-            catch (SocketException) when (i + 1 < addresses.Length) { client.Dispose(); }
-            catch { client.Dispose(); throw; }
+            catch (SocketException) when (i + 1 < addresses.Length)
+            {
+                client.Dispose();
+            }
+            catch
+            {
+                client.Dispose();
+                throw;
+            }
         }
     }
 
@@ -167,7 +194,12 @@ public static class UpstreamConnector
             {
                 await stream.WriteAsync(auth, token);
             }
-            finally { System.Security.Cryptography.CryptographicOperations.ZeroMemory(auth); System.Security.Cryptography.CryptographicOperations.ZeroMemory(username); System.Security.Cryptography.CryptographicOperations.ZeroMemory(password); }
+            finally
+            {
+                System.Security.Cryptography.CryptographicOperations.ZeroMemory(auth);
+                System.Security.Cryptography.CryptographicOperations.ZeroMemory(username);
+                System.Security.Cryptography.CryptographicOperations.ZeroMemory(password);
+            }
             await stream.ReadExactlyAsync(selection, token);
             if (selection[0] != 1)
                 throw new IOException("Invalid SOCKS5 authentication response.");
@@ -235,13 +267,19 @@ public static class UpstreamConnector
                 System.Buffers.Text.Base64.EncodeToUtf8(clear, request.AsSpan(first.Length + prefix.Length, size), out _, out _);
                 "\r\n\r\n"u8.CopyTo(request.AsSpan(request.Length - 4));
             }
-            finally { System.Security.Cryptography.CryptographicOperations.ZeroMemory(clear); }
+            finally
+            {
+                System.Security.Cryptography.CryptographicOperations.ZeroMemory(clear);
+            }
         }
         try
         {
             await stream.WriteAsync(request, token);
         }
-        finally { System.Security.Cryptography.CryptographicOperations.ZeroMemory(request); }
+        finally
+        {
+            System.Security.Cryptography.CryptographicOperations.ZeroMemory(request);
+        }
         // Single-byte reads deliberately avoid consuming tunneled data after the header boundary.
         var header = new List<byte>();
         byte[] one = new byte[1];
@@ -261,12 +299,16 @@ public static class UpstreamConnector
                 string[] status = lines[0].Split(' ', 3);
                 if (status.Length >= 2 && (status[0] is "HTTP/1.1" or "HTTP/1.0") && status[1] == "407")
                     throw new ProxyLoginRejectedException();
-                if (status.Length < 2 || status[0] is not ("HTTP/1.1" or "HTTP/1.0") || status[1].Length != 3 || !int.TryParse(status[1], out int code) || code is < 200 or > 299)
+                if (status.Length < 2 ||
+                    status[0] is not ("HTTP/1.1" or "HTTP/1.0") || status[1].Length != 3 || !int.TryParse(status[1], out int code) ||
+                    code is < 200 or > 299)
                     throw new IOException("HTTP CONNECT rejected.");
                 foreach (string line in lines.Skip(1).Where(l => l.Length != 0))
                 {
                     int colon = line.IndexOf(':');
-                    if (colon <= 0 || line[..colon].Any(c => !char.IsAsciiLetterOrDigit(c) && !"!#$%&'*+-.^_`|~".Contains(c)) || line.Contains('\n') || line.Contains('\r'))
+                    if (colon <= 0 ||
+                        line[..colon].Any(c => !char.IsAsciiLetterOrDigit(c) && !"!#$%&'*+-.^_`|~".Contains(c)) ||
+                        line.Contains('\n') || line.Contains('\r'))
                         throw new IOException("Invalid CONNECT headers.");
                 }
                 return;

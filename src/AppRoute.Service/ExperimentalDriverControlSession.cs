@@ -8,7 +8,9 @@ public enum DriverReconciliationKind
     RequestedStateObserved, PriorRevisionObserved, Unresolved
 }
 public sealed record DriverReconciliation(DriverReconciliationKind Kind, PendingDriverMutation Mutation, ExperimentalDriverReply Observation);
-public sealed class DriverOutcomeUnknownException(Exception cause) : IOException("Driver mutation outcome is unknown. Query reconciliation is required; mutation replay is prohibited in this session.", cause);
+public sealed class DriverOutcomeUnknownException(Exception cause) : IOException(
+    "Driver mutation outcome is unknown. Query reconciliation is required; mutation replay is prohibited in this session.",
+    cause);
 
 // Low-level, serialized control only. No Profile adapter, listener, relay authorization or production status mapping.
 // The transport is owned by this session and MUST NOT also be called by another controller.
@@ -71,7 +73,12 @@ public sealed class ExperimentalDriverControlSession(IExperimentalDriverTranspor
                 confirmedStage = null;
             return reply;
         }
-        catch { observation = null; confirmedStage = null; throw; }
+        catch
+        {
+            observation = null;
+            confirmedStage = null;
+            throw;
+        }
     }
 
     public ExperimentalDriverReply Stage(ExperimentalDriverPolicy policy, ulong expectedRevision, ulong newRevision)
@@ -118,7 +125,12 @@ public sealed class ExperimentalDriverControlSession(IExperimentalDriverTranspor
         // Encode before recording/dispatch: local validation failures are definite no-ops.
         byte[] bytes = EncodeRequest(request);
         BeforeMutation?.Invoke(request, bytes.ToArray()); // Durable owner intent before any native dispatch.
-        var intent = new PendingDriverMutation(request.Command, request.RequestId, request.ExpectedRevision, request.Revision, Convert.ToHexString(SHA256.HashData(bytes)));
+        var intent = new PendingDriverMutation(
+            request.Command,
+            request.RequestId,
+            request.ExpectedRevision,
+            request.Revision,
+            Convert.ToHexString(SHA256.HashData(bytes)));
         pending = intent; // bounded in-memory intent; not a durable activation journal
         try
         {
@@ -137,7 +149,10 @@ public sealed class ExperimentalDriverControlSession(IExperimentalDriverTranspor
             confirmedStage = request.Command == DriverCommand.Stage ? request.Revision : null;
             return reply;
         }
-        catch (DriverOperationException) { throw; }
+        catch (DriverOperationException)
+        {
+            throw;
+        }
         catch (Exception e)
         {
             observation = null;

@@ -39,7 +39,8 @@ internal sealed partial class ProtocolBlocks : IDisposable
     [StructLayout(LayoutKind.Sequential)]
     private struct Blob
     {
-        internal uint Size; internal nint Data;
+        internal uint Size;
+        internal nint Data;
     }
     [StructLayout(LayoutKind.Explicit, Size = 40)]
     private struct Condition

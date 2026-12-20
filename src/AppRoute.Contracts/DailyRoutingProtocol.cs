@@ -269,7 +269,10 @@ public static class DailyRoutingValidation
                     break;
             }
         }
-        catch (JsonException) { Bad("payload"); }
+        catch (JsonException)
+        {
+            Bad("payload");
+        }
         return errors;
     }
     public static IReadOnlyList<ExperimentalError> ValidateResponse(ExperimentalResponse? response, Guid expectedRequestId)
@@ -290,14 +293,21 @@ public static class DailyRoutingValidation
             if (response.Error is not null || response.Payload is not { ValueKind: JsonValueKind.Object })
                 Bad("payload");
         }
-        else if (response.Payload is not null || response.Error is null || string.IsNullOrWhiteSpace(response.Error.Code) || string.IsNullOrWhiteSpace(response.Error.Message))
+        else if (response.Payload is not null ||
+            response.Error is null || string.IsNullOrWhiteSpace(response.Error.Code) || string.IsNullOrWhiteSpace(response.Error.Message))
             Bad("error");
         return errors;
     }
     public static bool IsValidSaveResult(ExperimentalSaveResult? result) => result is { SavedRevision: > 0 };
     public static bool IsValidAccepted(ExperimentalAccepted? result) => result is not null && result.RunId != Guid.Empty;
-    public static bool IsValidApplyAccepted(DailyApplyAccepted? result) => result is not null && result.OperationId != Guid.Empty && result.RunId != Guid.Empty && result.SavedRevision > 0;
-    public static bool IsValidTestResult(DailyTestUpstreamResult? r) => r is not null && r.UpstreamId != Guid.Empty && r.SavedRevision > 0 && Enum.IsDefined(r.Kind) && NormalizeUpstreamAddress(r.Ipv4) is not null && r.Port is >= 1 and <= 65535 && r.TestedAt != default && Enum.IsDefined(r.Outcome) && (r.ReasonCode is null || r.ReasonCode.Length is > 0 and <= 128 && !r.ReasonCode.Any(char.IsControl));
+    public static bool IsValidApplyAccepted(DailyApplyAccepted? result) => result is not null &&
+        result.OperationId != Guid.Empty && result.RunId != Guid.Empty && result.SavedRevision > 0;
+    public static bool IsValidTestResult(DailyTestUpstreamResult? r) => r is not null &&
+        r.UpstreamId != Guid.Empty && r.SavedRevision > 0 && Enum.IsDefined(r.Kind) &&
+        NormalizeUpstreamAddress(r.Ipv4) is not null && r.Port is >= 1 and <= 65535 &&
+        r.TestedAt != default && Enum.IsDefined(r.Outcome) &&
+        (r.ReasonCode is null ||
+        r.ReasonCode.Length is > 0 and <= 128 && !r.ReasonCode.Any(char.IsControl));
 
     public static bool ValidLogin(DailyProtectLoginPayload login)
     {
@@ -322,7 +332,10 @@ public static class DailyRoutingValidation
         {
             ascii = new IdnMapping { UseStd3AsciiRules = true }.GetAscii(address);
         }
-        catch (ArgumentException) { return null; }
+        catch (ArgumentException)
+        {
+            return null;
+        }
         string labels = ascii.EndsWith('.') ? ascii[..^1] : ascii;
         if (labels.Length is 0 or > 253 || labels.All(c => char.IsAsciiDigit(c) || c == '.'))
             return null;
@@ -332,16 +345,28 @@ public static class DailyRoutingValidation
 
     public static bool IsUsableUpstreamIpv4(IPAddress address) =>
         address.AddressFamily == AddressFamily.InterNetwork && address.GetAddressBytes()[0] is > 0 and < 224;
-    public static bool IsCurrentTestResult(DailyTestUpstreamResult? r, DailyUpstream? p, long savedRevision) => IsValidTestResult(r) && p is not null && r!.UpstreamId == p.Id && r.SavedRevision == savedRevision && r.Kind == p.Kind && r.Ipv4 == p.Ipv4 && r.Port == p.Port;
+    public static bool IsCurrentTestResult(DailyTestUpstreamResult? r, DailyUpstream? p, long savedRevision) => IsValidTestResult(r) &&
+        p is not null && r!.UpstreamId == p.Id && r.SavedRevision == savedRevision && r.Kind == p.Kind &&
+        r.Ipv4 == p.Ipv4 && r.Port == p.Port;
     public static bool IsValidConnectionsResult(DailyConnectionsResult? r)
     {
-        if (r is null || !Enum.IsDefined(r.Availability) || r.Epoch == Guid.Empty || r.ThroughSequence < 0 || r.Connections is null || r.Connections.Count > DailyRoutingProtocol.MaxConnectionResults || r.Availability == DailyConnectionAvailability.Unavailable && r.Connections.Count != 0)
+        if (r is null ||
+            !Enum.IsDefined(r.Availability) || r.Epoch == Guid.Empty || r.ThroughSequence < 0 ||
+            r.Connections is null ||
+            r.Connections.Count > DailyRoutingProtocol.MaxConnectionResults ||
+            r.Availability == DailyConnectionAvailability.Unavailable && r.Connections.Count != 0)
             return false;
         var seen = new HashSet<long>();
         if (r.Connections.Any(c => c is not null && (c.ValidThroughRevision is <= 0 ||
             c.UpstreamName is { } name && (string.IsNullOrWhiteSpace(name) || name.Length > 128 || name.Any(char.IsControl)))))
             return false;
-        return r.Connections.All(c => c is not null && c.Sequence > 0 && c.Sequence <= r.ThroughSequence && seen.Add(c.Sequence) && c.ObservedAt != default && c.RunId != Guid.Empty && c.RuleId != Guid.Empty && c.UpstreamId != Guid.Empty && !string.IsNullOrWhiteSpace(c.Executable) && c.Executable.Length <= 1024 && !c.Executable.Any(char.IsControl) && c.Action == ExperimentalAction.Proxy && Enum.IsDefined(c.Outcome) && (c.ReasonCode is null || c.ReasonCode.Length is > 0 and <= 128 && !c.ReasonCode.Any(char.IsControl)));
+        return r.Connections.All(c => c is not null &&
+            c.Sequence > 0 && c.Sequence <= r.ThroughSequence && seen.Add(c.Sequence) && c.ObservedAt != default &&
+            c.RunId != Guid.Empty && c.RuleId != Guid.Empty && c.UpstreamId != Guid.Empty &&
+            !string.IsNullOrWhiteSpace(c.Executable) && c.Executable.Length <= 1024 && !c.Executable.Any(char.IsControl) &&
+            c.Action == ExperimentalAction.Proxy && Enum.IsDefined(c.Outcome) &&
+            (c.ReasonCode is null ||
+            c.ReasonCode.Length is > 0 and <= 128 && !c.ReasonCode.Any(char.IsControl)));
     }
     public static IReadOnlyList<ExperimentalError> ValidateState(DailyRoutingState? s)
     {
@@ -355,17 +380,29 @@ public static class DailyRoutingValidation
         bool active = s.ActiveConfiguration is not null || s.ActivePublicationId is not null || s.ActiveSavedRevision is not null || s.NativeRevision is not null;
         if (!Enum.IsDefined(s.State) || !Enum.IsDefined(s.ApplyPhase))
             Bad("state");
-        if (s.SavedRevision < 0 || (s.SavedRevision == 0) != (s.SavedConfiguration is null) || s.SavedConfiguration is not null && Validate(s.SavedConfiguration).Count != 0)
+        if (s.SavedRevision < 0 ||
+            (s.SavedRevision == 0) != (s.SavedConfiguration is null) ||
+            s.SavedConfiguration is not null && Validate(s.SavedConfiguration).Count != 0)
             Bad("savedConfiguration");
         if (s.RunId == Guid.Empty || s.ActivePublicationId == Guid.Empty || s.ApplyOperationId == Guid.Empty || s.ReasonCode?.Length > 128)
             Bad("identity");
-        if (active && (s.RunId is null || s.ActiveConfiguration is null || s.ActivePublicationId is null || s.ActiveSavedRevision is null or < 1 || s.ActiveSavedRevision > s.SavedRevision || s.NativeRevision is null or < 1 || s.ActiveConfiguration is not null && Validate(s.ActiveConfiguration).Count != 0))
+        if (active &&
+            (s.RunId is null ||
+            s.ActiveConfiguration is null || s.ActivePublicationId is null || s.ActiveSavedRevision is null or < 1 ||
+            s.ActiveSavedRevision > s.SavedRevision || s.NativeRevision is null or < 1 ||
+            s.ActiveConfiguration is not null &&
+            Validate(s.ActiveConfiguration).Count != 0))
             Bad("active");
-        if (s.State == ExperimentalRunState.Running && !active || (s.State is ExperimentalRunState.Idle or ExperimentalRunState.Stopped or ExperimentalRunState.Unavailable or ExperimentalRunState.Unknown) && active)
+        if (s.State == ExperimentalRunState.Running && !active ||
+            (s.State is ExperimentalRunState.Idle or ExperimentalRunState.Stopped or ExperimentalRunState.Unavailable or ExperimentalRunState.Unknown) &&
+            active)
             Bad("active");
         if ((s.ApplyPhase == DailyApplyPhase.None) != (s.ApplyOperationId is null))
             Bad("applyOperationId");
-        if ((s.ApplyPhase is DailyApplyPhase.Confirmed or DailyApplyPhase.Rejected) && (!active || s.State != ExperimentalRunState.Running) || s.ApplyPhase == DailyApplyPhase.Unknown && active || s.ApplyPhase == DailyApplyPhase.Applying && s.State != ExperimentalRunState.Unknown)
+        if ((s.ApplyPhase is DailyApplyPhase.Confirmed or DailyApplyPhase.Rejected) &&
+            (!active ||
+            s.State != ExperimentalRunState.Running) || s.ApplyPhase == DailyApplyPhase.Unknown && active ||
+            s.ApplyPhase == DailyApplyPhase.Applying && s.State != ExperimentalRunState.Unknown)
             Bad("applyPhase");
         if (s.State == ExperimentalRunState.Starting && s.RunId is null)
             Bad("runId");
@@ -386,37 +423,39 @@ public static class DailyRoutingValidation
         if (c.Upstreams is null || c.Upstreams.Count > DailyRoutingProtocol.MaxUpstreams)
             Bad("upstreams");
         else
-        foreach (var p in c.Upstreams)
-        {
-            if (p is null)
+            foreach (var p in c.Upstreams)
             {
-                Bad("upstreams");
-                continue;
+                if (p is null)
+                {
+                    Bad("upstreams");
+                    continue;
+                }
+                if (p.Id == Guid.Empty || !ids.Add(p.Id) || string.IsNullOrWhiteSpace(p.Name) || p.Name.Length > 128 || p.Name.Any(char.IsControl) || !Enum.IsDefined(p.Kind) || NormalizeUpstreamAddress(p.Ipv4) is null || p.Port is < 1 or > 65535 ||
+                    p.ProtectedLogin is not null && !ValidEnvelope(p.ProtectedLogin))
+                    Bad("upstreams");
             }
-            if (p.Id == Guid.Empty || !ids.Add(p.Id) || string.IsNullOrWhiteSpace(p.Name) || p.Name.Length > 128 || p.Name.Any(char.IsControl) || !Enum.IsDefined(p.Kind) || NormalizeUpstreamAddress(p.Ipv4) is null || p.Port is < 1 or > 65535 ||
-                p.ProtectedLogin is not null && !ValidEnvelope(p.ProtectedLogin))
-                Bad("upstreams");
-        }
         var rules = new HashSet<Guid>();
         if (c.Rules is null || c.Rules.Count > DailyRoutingProtocol.MaxRules)
             Bad("rules");
         else
-        foreach (var r in c.Rules)
-        {
-            if (r is null)
+            foreach (var r in c.Rules)
             {
-                Bad("rules");
-                continue;
+                if (r is null)
+                {
+                    Bad("rules");
+                    continue;
+                }
+                if (r.Id == Guid.Empty ||
+                    !rules.Add(r.Id) || string.IsNullOrWhiteSpace(r.Executable) || r.Executable.Length > 1024 ||
+                    r.Executable.Any(char.IsControl) || !Enum.IsDefined(r.Action))
+                    Bad("rules");
+                if (r.Action == ExperimentalAction.Proxy ? r.UpstreamId is null || !ids.Contains(r.UpstreamId.Value) : r.UpstreamId is not null)
+                    Bad("rules.upstreamId");
+                if (r.FollowRuleId is Guid parent && !c.Rules.Any(p => p is not null && p.Id == parent && p.FollowRuleId == null &&
+                    p.Enabled == r.Enabled && p.Action == r.Action && p.UpstreamId == r.UpstreamId &&
+                    !string.Equals(p.Executable, r.Executable, StringComparison.OrdinalIgnoreCase)))
+                    Bad("rules.followRuleId");
             }
-            if (r.Id == Guid.Empty || !rules.Add(r.Id) || string.IsNullOrWhiteSpace(r.Executable) || r.Executable.Length > 1024 || r.Executable.Any(char.IsControl) || !Enum.IsDefined(r.Action))
-                Bad("rules");
-            if (r.Action == ExperimentalAction.Proxy ? r.UpstreamId is null || !ids.Contains(r.UpstreamId.Value) : r.UpstreamId is not null)
-                Bad("rules.upstreamId");
-            if (r.FollowRuleId is Guid parent && !c.Rules.Any(p => p is not null && p.Id == parent && p.FollowRuleId == null &&
-                p.Enabled == r.Enabled && p.Action == r.Action && p.UpstreamId == r.UpstreamId &&
-                !string.Equals(p.Executable, r.Executable, StringComparison.OrdinalIgnoreCase)))
-                Bad("rules.followRuleId");
-        }
         if (c.ExcludedHelpers is { } exclusions && (exclusions.Count > 128 || exclusions.Any(x => x is null ||
             !rules.Contains(x.ParentId) || string.IsNullOrEmpty(x.RelativePath) || x.RelativePath.Length > 1024 ||
             x.RelativePath.Any(char.IsControl) || x.RelativePath.Contains(':'))))
@@ -433,7 +472,9 @@ public static class DailyRoutingValidation
             errors.Add(new(ExperimentalProtocol.InvalidRequest, "Missing apply request.", false, "payload"));
             return errors;
         }
-        if (p.RunId == Guid.Empty || p.ExpectedPublicationId == Guid.Empty || p.ExpectedSavedRevision < 1 || p.ExpectedActiveSavedRevision < 1 || p.ExpectedActiveSavedRevision > p.ExpectedSavedRevision)
+        if (p.RunId == Guid.Empty ||
+            p.ExpectedPublicationId == Guid.Empty || p.ExpectedSavedRevision < 1 || p.ExpectedActiveSavedRevision < 1 ||
+            p.ExpectedActiveSavedRevision > p.ExpectedSavedRevision)
             errors.Add(new(ExperimentalProtocol.InvalidRequest, "Invalid apply identity or revision.", false, "payload"));
         errors.AddRange(Validate(p.Configuration));
         return errors;

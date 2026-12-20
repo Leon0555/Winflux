@@ -30,7 +30,8 @@ internal static class BrokerPrivateFrames
             {
                 if (property.Name == "capture")
                 {
-                    capture = !seen && Encoding.UTF8.GetByteCount(property.Value.GetRawText()) <= DailyRelayCapture.MaximumBytes ? property.Value.Clone() : JsonSerializer.SerializeToElement<object?>(null);
+                    capture = !seen &&
+                        Encoding.UTF8.GetByteCount(property.Value.GetRawText()) <= DailyRelayCapture.MaximumBytes ? property.Value.Clone() : JsonSerializer.SerializeToElement<object?>(null);
                     seen = true;
                 }
                 else
@@ -80,7 +81,11 @@ internal static class ManagedExperimentalWorker
         using (var broker = Process.GetProcessById(checked((int)start.BrokerProcessId)))
         using (var service = BrokerWindowsServices.Open(BrokerInstallation.ServiceName, 1 | 4))
         {
-            BrokerWindowsServices.VerifyConfig(service, 16, $"\"{install.Image}\" {BrokerInstallation.ServiceMode} \"{Path.Combine(install.Root, "owner-config.json")}\"", "LocalSystem");
+            BrokerWindowsServices.VerifyConfig(
+                service,
+                16,
+                $"\"{install.Image}\" {BrokerInstallation.ServiceMode} \"{Path.Combine(install.Root, "owner-config.json")}\"",
+                "LocalSystem");
             if (!BrokerProcessTrust.IsFixedSystemProcess(broker, install.Image) ||
                 (ulong)broker.StartTime.ToFileTimeUtc() != start.BrokerCreationFileTime || BrokerWindowsServices.Query(service).ProcessId != start.BrokerProcessId)
                 throw new InvalidDataException("Original trusted broker process identity lost.");
@@ -105,7 +110,9 @@ internal static class ManagedExperimentalWorker
             catch (Exception) { }
             throw;
         }
-        var host = diagnostic.Run(WorkerStartupPhase.Preparation, () => new ExperimentalIpv4Host(plan, () => WindowsExperimentalDriverDevice.OpenForIsolatedTesting(true)));
+        var host = diagnostic.Run(
+            WorkerStartupPhase.Preparation,
+            () => new ExperimentalIpv4Host(plan, () => WindowsExperimentalDriverDevice.OpenForIsolatedTesting(true)));
         return await RunHostAsync(host, start.RunId, input, output, stop, diagnostic, false);
     }
     internal static async Task<int> RunDailyAsync(string runPath)
@@ -120,13 +127,23 @@ internal static class ManagedExperimentalWorker
             throw new InvalidDataException();
         BrokerInstallation.AssertProtected(runPath, false, false);
         var start = DailyStore.Parse<DailyPrivateRun>(BrokerInstallation.ReadBounded(runPath));
-        if (start.Schema != "Winflux.Daily.PrivateRun.v1" || start.RunId == Guid.Empty || start.InstanceId == Guid.Empty || start.SavedRevision < 1 || Path.GetFileName(runPath) != $"run-{start.RunId:D}.json" || !ExperimentalProtocol.IsValidDurationSeconds(start.DurationSeconds) || DailyRoutingValidation.Validate(start.Configuration).Count != 0)
+        if (start.Schema != "Winflux.Daily.PrivateRun.v1" ||
+            start.RunId == Guid.Empty || start.InstanceId == Guid.Empty || start.SavedRevision < 1 ||
+            Path.GetFileName(runPath) != $"run-{start.RunId:D}.json" ||
+            !ExperimentalProtocol.IsValidDurationSeconds(start.DurationSeconds) ||
+            DailyRoutingValidation.Validate(start.Configuration).Count != 0)
             throw new InvalidDataException();
         using (var broker = Process.GetProcessById(checked((int)start.BrokerProcessId)))
         using (var service = BrokerWindowsServices.Open(BrokerInstallation.ServiceName, 1 | 4))
         {
-            BrokerWindowsServices.VerifyConfig(service, 16, $"\"{install.Image}\" {DailyModes.Service} \"{Path.Combine(install.Root, "owner-config.json")}\"", "LocalSystem");
-            if (!BrokerProcessTrust.IsFixedSystemProcess(broker, install.Image) || (ulong)broker.StartTime.ToFileTimeUtc() != start.BrokerCreationFileTime || BrokerWindowsServices.Query(service).ProcessId != start.BrokerProcessId)
+            BrokerWindowsServices.VerifyConfig(
+                service,
+                16,
+                $"\"{install.Image}\" {DailyModes.Service} \"{Path.Combine(install.Root, "owner-config.json")}\"",
+                "LocalSystem");
+            if (!BrokerProcessTrust.IsFixedSystemProcess(broker, install.Image) ||
+                (ulong)broker.StartTime.ToFileTimeUtc() != start.BrokerCreationFileTime ||
+                BrokerWindowsServices.Query(service).ProcessId != start.BrokerProcessId)
                 throw new InvalidDataException("Original daily broker identity lost.");
         }
         using var stop = ExperimentalHostCli.CreateStopSource(start.DurationSeconds);
@@ -134,10 +151,27 @@ internal static class ManagedExperimentalWorker
         await ReadStartAuthorizationAsync(input, start.RunId, stop.Token);
         string database = Path.Combine(install.DataDirectory, "experiment.db");
         BrokerInstallation.AssertProtected(database, false, false);
-        var host = new ExperimentalIpv4Host(new DailyHostStart(start.RunId, start.InstanceId, start.SavedRevision, start.Configuration, install.OwnerSid, new DailyStore(database, install.OwnerSid), WindowsDriverApplicationIds.Resolve, Capture: new(start.RunId, start.InstanceId)), () => WindowsExperimentalDriverDevice.OpenDaily(true));
+        var host = new ExperimentalIpv4Host(
+            new DailyHostStart(
+            start.RunId,
+            start.InstanceId,
+            start.SavedRevision,
+            start.Configuration,
+            install.OwnerSid,
+            new DailyStore(database, install.OwnerSid),
+            WindowsDriverApplicationIds.Resolve,
+            Capture: new(start.RunId, start.InstanceId)),
+            () => WindowsExperimentalDriverDevice.OpenDaily(true));
         return await RunHostAsync(host, start.RunId, input, output, stop, new WorkerStartupDiagnostic(), true);
     }
-    internal static async Task<int> RunHostAsync(ExperimentalIpv4Host host, Guid runId, Stream input, Stream output, CancellationTokenSource stop, WorkerStartupDiagnostic diagnostic, bool daily)
+    internal static async Task<int> RunHostAsync(
+        ExperimentalIpv4Host host,
+        Guid runId,
+        Stream input,
+        Stream output,
+        CancellationTokenSource stop,
+        WorkerStartupDiagnostic diagnostic,
+        bool daily)
     {
         host.StartupDiagnostic = diagnostic;
         using var send = new SemaphoreSlim(1, 1);
@@ -156,11 +190,28 @@ internal static class ManagedExperimentalWorker
                 bool gateOpen = host.RelayGateOpen;
                 if (kind == "ready" && (!gateOpen || daily && host.DailyPublicationPending))
                     return;
-                var record = new BrokerWorkerObservation(kind, runId, observed, gateOpen, normal, host.OpenSocketCount == 0, kind == "unknown", kind == "unknown" ? diagnostic.Failure : null, publication is { } p ? new DailyWorkerEvidence(p.InstanceId, p.Token, p.SavedRevision, host.ListenerEndpoint!.Port, native?.Capabilities) : null, daily ? host.Capture?.Encode(kind != "ready") : null);
+                var record = new BrokerWorkerObservation(
+                    kind,
+                    runId,
+                    observed,
+                    gateOpen,
+                    normal,
+                    host.OpenSocketCount == 0,
+                    kind == "unknown",
+                    kind == "unknown" ? diagnostic.Failure : null,
+                    publication is { } p ? new DailyWorkerEvidence(p.InstanceId, p.Token, p.SavedRevision, host.ListenerEndpoint!.Port, native?.Capabilities) : null,
+                    daily ? host.Capture?.Encode(kind != "ready") : null);
                 await BrokerPrivateFrames.WriteAsync(output, record);
             }
-            catch (IOException) { stop.Cancel(); host.RequestStop(); }
-            finally { send.Release(); }
+            catch (IOException)
+            {
+                stop.Cancel();
+                host.RequestStop();
+            }
+            finally
+            {
+                send.Release();
+            }
         }
         async Task Reply(DailyPublishReply value)
         {
@@ -169,16 +220,40 @@ internal static class ManagedExperimentalWorker
             {
                 await BrokerPrivateFrames.WriteAsync(output, value);
             }
-            finally { send.Release(); }
+            finally
+            {
+                send.Release();
+            }
         }
-        var commands = daily ? new DailyWorkerCommandReader(runId, host.QueueDailyPublication, Reply, () => { stop.Cancel(); host.RequestStop(); }, () => Emit("unknown")) : null;
-        Task stopReader = commands is not null ? commands.RunAsync(input) : ReadCooperativeStopAsync(input, runId, () => { stop.Cancel(); host.RequestStop(); }, () => Emit("unknown"));
-        var error = new WorkerErrorWriter(() => { stop.Cancel(); host.RequestStop(); _ = Emit("unknown"); });
+        var commands = daily ? new DailyWorkerCommandReader(runId, host.QueueDailyPublication, Reply, () =>
+        {
+            stop.Cancel();
+            host.RequestStop();
+        }, () => Emit("unknown")) : null;
+        Task stopReader = commands is not null ? commands.RunAsync(input) : ReadCooperativeStopAsync(input, runId, () =>
+        {
+            stop.Cancel();
+            host.RequestStop();
+        }, () => Emit("unknown"));
+        var error = new WorkerErrorWriter(() =>
+        {
+            stop.Cancel();
+            host.RequestStop();
+            _ = Emit("unknown");
+        });
         Task<int> run = ExperimentalHostCli.RunHostAsync(host, stop.Token, TextWriter.Null, error);
         Task first = await Task.WhenAny(host.Ready, run);
         if (first == host.Ready && host.Ready.IsCompletedSuccessfully && host.RelayGateOpen && !stop.IsCancellationRequested)
             await Emit("ready");
-        Task heartbeat = daily ? Task.Run(async () => { while (!run.IsCompleted) { await Task.Delay(1000); if (!run.IsCompleted && host.RelayGateOpen) await Emit("ready"); } }) : Task.CompletedTask;
+        Task heartbeat = daily ? Task.Run(async () =>
+        {
+            while (!run.IsCompleted)
+            {
+                await Task.Delay(1000);
+                if (!run.IsCompleted && host.RelayGateOpen)
+                    await Emit("ready");
+            }
+        }) : Task.CompletedTask;
         int exit = await run; // Retains pending native call and original process indefinitely if necessary.
         await heartbeat;
         if (commands is not null)
@@ -186,7 +261,10 @@ internal static class ManagedExperimentalWorker
             {
                 await commands.DrainAsync();
             }
-            catch { Interlocked.Exchange(ref unknown, 1); }
+            catch
+            {
+                Interlocked.Exchange(ref unknown, 1);
+            }
         bool normal = exit == 0 && unknown == 0 && host.NativeStopConfirmed && host.NativeResourcesReleased && host.OpenSocketCount == 0;
         await Emit(normal ? "terminal" : "unknown", normal);
         // The worker never waits for further commands after real completion. The broker closes
@@ -214,7 +292,17 @@ internal static class ManagedExperimentalWorker
             ExperimentalProxyKind.HttpConnect => ProxyKind.HttpConnect,
             _ => throw new InvalidDataException()
         };
-        return new(sid, rules, new Proxy { Id = Guid.NewGuid(), Name = "Winflux managed experiment", Kind = kind, Host = config.Proxy.Ipv4, Port = config.Proxy.Port });
+        return new(
+            sid,
+            rules,
+            new Proxy
+            {
+                Id = Guid.NewGuid(),
+                Name = "Winflux managed experiment",
+                Kind = kind,
+                Host = config.Proxy.Ipv4,
+                Port = config.Proxy.Port
+            });
     }
     internal static async Task ReadStartAuthorizationAsync(Stream input, Guid run, CancellationToken stop)
     {
@@ -231,8 +319,14 @@ internal static class ManagedExperimentalWorker
                 await unknown();
         }
         catch (EndOfStreamException) { /* EOF revokes socket/gate access; it never cancels native buffers. */ }
-        catch (Exception) { await unknown(); }
-        finally { stop(); }
+        catch (Exception)
+        {
+            await unknown();
+        }
+        finally
+        {
+            stop();
+        }
     }
     private sealed class WorkerErrorWriter(Action uncertain) : TextWriter
     {
@@ -270,7 +364,13 @@ internal sealed class ManagedBrokerWorker : IBrokerWorker, IDailyPublicationWork
     }
     private readonly TaskCompletionSource firstObservation = new(TaskCreationOptions.RunContinuationsAsynchronously);
     public Task FirstObservation => firstObservation.Task;
-    private ManagedBrokerWorker(Process process, Guid run, string runPath, Action<BrokerWorkerObservation> observe, bool daily = false, DailyStopTrace? stopDiagnostic = null)
+    private ManagedBrokerWorker(
+        Process process,
+        Guid run,
+        string runPath,
+        Action<BrokerWorkerObservation> observe,
+        bool daily = false,
+        DailyStopTrace? stopDiagnostic = null)
     {
         this.replies = new(run);
         this.stopDiagnostic = stopDiagnostic;
@@ -281,7 +381,11 @@ internal sealed class ManagedBrokerWorker : IBrokerWorker, IDailyPublicationWork
         trusted = BrokerProcessTrust.IsFixedSystemProcess(process, process.StartInfo.FileName);
         Completion = Monitor(observe);
     }
-    internal static async Task<IBrokerWorker> Launch(BrokerInstallation install, BrokerWorkerStart start, Action<BrokerWorkerObservation> observe, CancellationToken beforeLaunch)
+    internal static async Task<IBrokerWorker> Launch(
+        BrokerInstallation install,
+        BrokerWorkerStart start,
+        Action<BrokerWorkerObservation> observe,
+        CancellationToken beforeLaunch)
     {
         DriverDeviceAuthorization.AssertCurrent(true);
         // Revalidate protected image/manifest immediately before launch. Never execute rule paths.
@@ -291,12 +395,22 @@ internal sealed class ManagedBrokerWorker : IBrokerWorker, IDailyPublicationWork
         string runPath = Path.Combine(install.DataDirectory, $"run-{start.RunId:D}.json");
         using (var file = new FileStream(runPath, FileMode.CreateNew, FileAccess.Write, FileShare.None))
         {
-            var record = new PrivateWorkerRun("Winflux.Experimental.PrivateRun.v1", start.RunId, identity.ProcessId, identity.CreationFileTime, start.DurationSeconds, start.Configuration);
+            var record = new PrivateWorkerRun(
+                "Winflux.Experimental.PrivateRun.v1", start.RunId, identity.ProcessId, identity.CreationFileTime,
+                start.DurationSeconds, start.Configuration);
             file.Write(JsonSerializer.SerializeToUtf8Bytes(record, ExperimentalBrokerStore.Json));
             file.Flush(true);
         }
         BrokerInstallation.AssertProtected(runPath, false, false);
-        var info = new ProcessStartInfo(install.Image) { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = install.Root, RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true };
+        var info = new ProcessStartInfo(install.Image)
+        {
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            WorkingDirectory = install.Root,
+            RedirectStandardInput = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true
+        };
         info.ArgumentList.Add(BrokerInstallation.WorkerMode);
         info.ArgumentList.Add(runPath);
         info.Environment.Clear();
@@ -312,7 +426,12 @@ internal sealed class ManagedBrokerWorker : IBrokerWorker, IDailyPublicationWork
         await Task.CompletedTask;
         return new ManagedBrokerWorker(process, start.RunId, runPath, observe);
     }
-    internal static Task<IBrokerWorker> LaunchDaily(BrokerInstallation install, DailyPrivateRun start, Action<BrokerWorkerObservation> observe, CancellationToken beforeLaunch, DailyStopTrace? stopDiagnostic = null)
+    internal static Task<IBrokerWorker> LaunchDaily(
+        BrokerInstallation install,
+        DailyPrivateRun start,
+        Action<BrokerWorkerObservation> observe,
+        CancellationToken beforeLaunch,
+        DailyStopTrace? stopDiagnostic = null)
     {
         DriverDeviceAuthorization.AssertCurrent(true);
         BrokerInstallation.LoadCurrent();
@@ -324,7 +443,15 @@ internal sealed class ManagedBrokerWorker : IBrokerWorker, IDailyPublicationWork
             file.Flush(true);
         }
         BrokerInstallation.AssertProtected(runPath, false, false);
-        var info = new ProcessStartInfo(install.Image) { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = install.Root, RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true };
+        var info = new ProcessStartInfo(install.Image)
+        {
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            WorkingDirectory = install.Root,
+            RedirectStandardInput = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true
+        };
         info.ArgumentList.Add(DailyModes.Worker);
         info.ArgumentList.Add(runPath);
         info.Environment.Clear();
@@ -350,7 +477,10 @@ internal sealed class ManagedBrokerWorker : IBrokerWorker, IDailyPublicationWork
             if (!process.HasExited)
                 await BrokerPrivateFrames.WriteAsync(process.StandardInput.BaseStream, new WorkerCommand("stop", run, null, null));
         }
-        finally { inputLock.Release(); }
+        finally
+        {
+            inputLock.Release();
+        }
     }
     public async Task AuthorizeStartAsync(Guid runId, CancellationToken beforeLaunch)
     {
@@ -362,14 +492,19 @@ internal sealed class ManagedBrokerWorker : IBrokerWorker, IDailyPublicationWork
             beforeLaunch.ThrowIfCancellationRequested();
             await BrokerPrivateFrames.WriteAsync(process.StandardInput.BaseStream, new WorkerCommand("start", run, null, null));
         }
-        finally { inputLock.Release(); }
+        finally
+        {
+            inputLock.Release();
+        }
     }
     public ExperimentalHostProcessIdentity OriginalIdentity => trusted && !process.HasExited ? new(checked((uint)process.Id), checked((ulong)process.StartTime.ToFileTimeUtc())) : throw new InvalidOperationException("Original worker unavailable.");
     public async Task<DailyPublishReply> SendPublicationAsync(byte[] body, TimeSpan observationLimit)
     {
         if (observationLimit <= TimeSpan.Zero || observationLimit > TimeSpan.FromMinutes(2))
             throw new ArgumentOutOfRangeException(nameof(observationLimit));
-        if (!daily || !trusted || Completion.IsCompleted || !FirstObservation.IsCompletedSuccessfully || Volatile.Read(ref readySeen) != 1 || Volatile.Read(ref stopSent) != 0)
+        if (!daily ||
+            !trusted || Completion.IsCompleted || !FirstObservation.IsCompletedSuccessfully ||
+            Volatile.Read(ref readySeen) != 1 || Volatile.Read(ref stopSent) != 0)
             throw new InvalidOperationException("Original Daily worker unavailable.");
         Task<DailyPublishReply> original;
         await inputLock.WaitAsync();
@@ -383,14 +518,24 @@ internal sealed class ManagedBrokerWorker : IBrokerWorker, IDailyPublicationWork
                 {
                     await BrokerPrivateFrames.WriteBodyAsync(process.StandardInput.BaseStream, body);
                 }
-                catch { replies.Close(); throw; }
+                catch
+                {
+                    replies.Close();
+                    throw;
+                }
         }
-        finally { inputLock.Release(); }
+        finally
+        {
+            inputLock.Release();
+        }
         try
         {
             return await original.WaitAsync(observationLimit);
         }
-        catch (TimeoutException) { return DailyWorkerPublication.Reply(DailyWorkerPublication.ParseCommand(body), "Pending"); }
+        catch (TimeoutException)
+        {
+            return DailyWorkerPublication.Reply(DailyWorkerPublication.ParseCommand(body), "Pending");
+        }
     }
     private async Task Monitor(Action<BrokerWorkerObservation> observe)
     {
@@ -403,7 +548,21 @@ internal sealed class ManagedBrokerWorker : IBrokerWorker, IDailyPublicationWork
             observe(message);
         }
         int stderrFailure = 0;
-        Task stderr = Task.Run(async () => { try { char[] buffer = new char[512]; while (await process.StandardError.ReadAsync(buffer) != 0) { } } catch (Exception error) { Interlocked.Exchange(ref stderrFailure, 1); stopDiagnostic?.Record(DailyStopPhase.WorkerStderr, DailyStopResult.Fail, error: error); } });
+        Task stderr = Task.Run(async () =>
+        {
+            try
+            {
+                char[] buffer = new char[512];
+                while (await process.StandardError.ReadAsync(buffer) != 0)
+                {
+                }
+            }
+            catch (Exception error)
+            {
+                Interlocked.Exchange(ref stderrFailure, 1);
+                stopDiagnostic?.Record(DailyStopPhase.WorkerStderr, DailyStopResult.Fail, error: error);
+            }
+        });
         async Task<int> WaitOriginal()
         {
             while (true)
@@ -428,13 +587,25 @@ internal sealed class ManagedBrokerWorker : IBrokerWorker, IDailyPublicationWork
                         return stderrFailure == 0 ? process.ExitCode : 1;
                     }
                 }
-                catch (Exception error) { stopDiagnostic?.Record(DailyStopPhase.WorkerProcessExit, DailyStopResult.Fail, error: error); try { observe(new("unknown", run, null, false, false, false, true)); } catch (Exception) { } }
+                catch (Exception error)
+                {
+                    stopDiagnostic?.Record(DailyStopPhase.WorkerProcessExit, DailyStopResult.Fail, error: error);
+                    try
+                    {
+                        observe(new("unknown", run, null, false, false, false, true));
+                    }
+                    catch (Exception) { }
+                }
                 await Task.Delay(1000); // No proven exit: retain handle/process, never signal completion.
             }
         }
         ConfirmedNormalExit = await WorkerObservationPump.RunAsync(run,
             () => daily ? replies.ReadObservationAsync(process.StandardOutput.BaseStream) : BrokerPrivateFrames.ReadAsync<BrokerWorkerObservation>(process.StandardOutput.BaseStream), Publish,
-            () => { replies.Close(); process.StandardInput.Close(); }, WaitOriginal, () => firstObservation.TrySetResult(), trusted, daily, stopDiagnostic);
+            () =>
+            {
+                replies.Close();
+                process.StandardInput.Close();
+            }, WaitOriginal, () => firstObservation.TrySetResult(), trusted, daily, stopDiagnostic);
     }
     internal static void ValidateObservation(BrokerWorkerObservation message, Guid run)
     {
@@ -445,7 +616,8 @@ internal sealed class ManagedBrokerWorker : IBrokerWorker, IDailyPublicationWork
                 throw new InvalidDataException("Startup diagnostic is private Unknown evidence only.");
         }
         if (message.RunId != run || run == Guid.Empty || message.Kind is not ("ready" or "terminal" or "unknown") ||
-            message.ObservedNativeRevision is <= 0 || message.Kind == "ready" && (!message.GateOpen || message.ControlPending || message.ObservedNativeRevision is null) ||
+            message.ObservedNativeRevision is <= 0 || message.Kind == "ready" &&
+                (!message.GateOpen || message.ControlPending || message.ObservedNativeRevision is null) ||
             message.Kind == "terminal" && (!message.NormalStopConfirmed || !message.SocketsClosed || message.GateOpen || message.ControlPending))
             throw new InvalidDataException("Invalid worker observation.");
     }

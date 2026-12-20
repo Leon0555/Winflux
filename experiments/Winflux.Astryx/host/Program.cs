@@ -39,7 +39,11 @@ internal sealed partial class Program : IDisposable
 #if WINFLUX_INSTALLED
         if(args.Length!=0)return 2;
         using var activate=new EventWaitHandle(false,EventResetMode.AutoReset,@"Local\Winflux.Desktop.Show",out var first);
-        if(!first){activate.Set();return 0;}
+        if(!first)
+        {
+            activate.Set();
+            return 0;
+        }
         using var lab=new Program(args);
         var wake=ThreadPool.RegisterWaitForSingleObject(activate,(_,_)=>{
             if(!lab.app.Dispatcher.HasShutdownStarted)lab.app.Dispatcher.InvokeAsync(lab.Activate);
@@ -68,10 +72,19 @@ internal sealed partial class Program : IDisposable
                     await lab.CheckCatalog();
 #endif
             }
-            catch (Exception e) { lab.Fail(e); }
+            catch (Exception e)
+            {
+                lab.Fail(e);
+            }
         };
 #if WINFLUX_INSTALLED
-        try{return lab.app.Run();}finally{wake.Unregister(null);}
+        try
+        {
+            return lab.app.Run();
+        }finally
+        {
+            wake.Unregister(null);
+        }
 #else
         return lab.app.Run();
 #endif
@@ -105,7 +118,10 @@ internal sealed partial class Program : IDisposable
         suspend = args.Contains("--suspend") || !test;
         output = Path.Combine(root, "benchmarks", serviceView ? "integration" : "integration-mock");
         Directory.CreateDirectory(output);
-        profile = Path.Combine(root, "profiles", verifyService ? "service-check" : controlService ? "service-control" : editService ? "service-edit" : serviceView ? "service-view" : catalogCheck ? "catalog-check" : fresh ? "fresh-" + Guid.NewGuid().ToString("N") : releaseTest ? "release-test" : test ? "bench" : "integration-mock");
+        profile = Path.Combine(
+            root,
+            "profiles",
+            verifyService ? "service-check" : controlService ? "service-control" : editService ? "service-edit" : serviceView ? "service-view" : catalogCheck ? "catalog-check" : fresh ? "fresh-" + Guid.NewGuid().ToString("N") : releaseTest ? "release-test" : test ? "bench" : "integration-mock");
 #endif
         tray.Icon = orangeIcon;
         tray.DoubleClick += (_, _) => Activate();
@@ -144,7 +160,10 @@ internal sealed partial class Program : IDisposable
             Directory.CreateDirectory(output);
             File.WriteAllText(Path.Combine(output, name), message);
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Debug.WriteLine(ex.GetType().Name); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Debug.WriteLine(ex.GetType().Name);
+        }
     }
     void Fail(Exception e)
     {
@@ -167,7 +186,10 @@ internal sealed partial class Program : IDisposable
         {
             await Open();
         }
-        catch (Exception ex) { Fail(ex); }
+        catch (Exception ex)
+        {
+            Fail(ex);
+        }
     }
     void Restore()
     {
@@ -212,7 +234,11 @@ internal sealed partial class Program : IDisposable
             if (window?.IsVisible == true && web?.CoreWebView2 == core)
                 core.Resume();
         }
-        catch (Exception ex) { if (test && !exiting) Fail(ex); }
+        catch (Exception ex)
+        {
+            if (test && !exiting)
+                Fail(ex);
+        }
     }
 
     void Closing(object? sender, System.ComponentModel.CancelEventArgs e)

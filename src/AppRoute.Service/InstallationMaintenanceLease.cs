@@ -27,7 +27,11 @@ internal static class InstallationMaintenanceLease
             BrokerInstallation.AssertProtected(install.DataDirectory, true);
             return handle;
         }
-        catch { handle.Dispose(); throw; }
+        catch
+        {
+            handle.Dispose();
+            throw;
+        }
     }
     internal static uint Share(bool migration) => migration ? 3u : 7u;
     [DllImport("kernel32.dll", EntryPoint = "CreateFileW", CharSet = CharSet.Unicode, ExactSpelling = true, SetLastError = true)]

@@ -29,7 +29,9 @@ namespace Winflux.Setup
         [StructLayout(LayoutKind.Sequential)]
         struct Attributes
         {
-            public int Size; public IntPtr Descriptor; public int Inherit;
+            public int Size;
+            public IntPtr Descriptor;
+            public int Inherit;
         }
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
         static extern bool CreateDirectory(string path, ref Attributes attributes);
@@ -53,7 +55,10 @@ namespace Winflux.Setup
                 if (!CreateDirectory(path, ref attributes))
                     throw new Win32Exception();
             }
-            finally { pin.Free(); }
+            finally
+            {
+                pin.Free();
+            }
         }
         static void TrustedParents(string path)
         {
@@ -93,7 +98,11 @@ namespace Winflux.Setup
                     throw new InvalidDataException();
                 return actual;
             }
-            catch { File.Delete(path); throw; }
+            catch
+            {
+                File.Delete(path);
+                throw;
+            }
         }
         static string WriteText(string path, string value, string acl)
         {
@@ -201,7 +210,12 @@ namespace Winflux.Setup
                 link.Save();
                 File.Move(staged, target);
             }
-            finally { Marshal.FinalReleaseComObject(link); Marshal.FinalReleaseComObject(shell); File.Delete(staged); }
+            finally
+            {
+                Marshal.FinalReleaseComObject(link);
+                Marshal.FinalReleaseComObject(shell);
+                File.Delete(staged);
+            }
         }
         static IntPtr Register()
         {
@@ -215,7 +229,10 @@ namespace Winflux.Setup
                     throw new Win32Exception();
                 return service;
             }
-            finally { CloseServiceHandle(manager); }
+            finally
+            {
+                CloseServiceHandle(manager);
+            }
         }
 
         internal static int Run(string owner)
@@ -246,8 +263,8 @@ namespace Winflux.Setup
                         return 20;
 
                 using (var key = Registry.LocalMachine.OpenSubKey(Apps))
-                if (key != null)
-                    return 20;
+                    if (key != null)
+                        return 20;
                 stage = 37;
                 saved = ReadSave(owner);
 #if WINFLUX_LEGACY_RECOVERY
@@ -316,7 +333,10 @@ namespace Winflux.Setup
                     {
                         ClearSave(owner, saved);
                     }
-                    catch { return 38; }
+                    catch
+                    {
+                        return 38;
+                    }
                 }
                 return 0;
             }
@@ -352,9 +372,16 @@ namespace Winflux.Setup
                         Directory.Delete(Gate, false);
                     return stage;
                 }
-                catch { return 24; }
+                catch
+                {
+                    return 24;
+                }
             }
-            finally { if (service != IntPtr.Zero) CloseServiceHandle(service); }
+            finally
+            {
+                if (service != IntPtr.Zero)
+                    CloseServiceHandle(service);
+            }
         }
     }
 }

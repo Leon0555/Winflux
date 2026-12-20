@@ -23,7 +23,10 @@ public sealed class DriverApplicationId
         {
             path = new UnicodeEncoding(false, false, true).GetString(blob[..^2]);
         }
-        catch (DecoderFallbackException e) { throw new InvalidDataException("Invalid application-ID UTF-16.", e); }
+        catch (DecoderFallbackException e)
+        {
+            throw new InvalidDataException("Invalid application-ID UTF-16.", e);
+        }
         if (!path.StartsWith(@"\device\", StringComparison.Ordinal) || path.Length is < 10 or > 511 ||
             path.Any(c => char.IsControl(c) || c is '/' or '*' or '?' or ':' or '"' or '<' or '>' or '|' || char.ToLowerInvariant(c) != c) ||
             path.Split('\\').Skip(1).Any(part => part.Length == 0 || part is "." or ".." || part.EndsWith('.') || part.EndsWith(' ')))
@@ -78,7 +81,11 @@ public static class WindowsDriverApplicationIds
             RejectReparsePath(executablePath);
             return appId;
         }
-        finally { if (memory != IntPtr.Zero) FwpmFreeMemory(ref memory); }
+        finally
+        {
+            if (memory != IntPtr.Zero)
+                FwpmFreeMemory(ref memory);
+        }
     }
 
     private static void RejectReparsePath(string path)
@@ -96,7 +103,8 @@ public static class WindowsDriverApplicationIds
     [StructLayout(LayoutKind.Sequential)]
     private struct NativeBlob
     {
-        public uint Size; public IntPtr Data;
+        public uint Size;
+        public IntPtr Data;
     }
     [DllImport("fwpuclnt.dll", EntryPoint = "FwpmGetAppIdFromFileName0", CharSet = CharSet.Unicode, ExactSpelling = true)]
     private static extern uint FwpmGetAppIdFromFileName(string fileName, out IntPtr appId);

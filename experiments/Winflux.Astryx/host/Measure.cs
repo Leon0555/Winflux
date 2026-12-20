@@ -29,7 +29,11 @@ internal static class Measure
                     cpuPercent = alive.Count != procs.Length ? (double?)null : Math.Round(cpu * 100 / duration.Elapsed.TotalMilliseconds / Environment.ProcessorCount, 3)
                 };
             }
-            finally { foreach (var p in procs) p.Dispose(); }
+            finally
+            {
+                foreach (var p in procs)
+                    p.Dispose();
+            }
         }
         await Task.Delay(1500);
         var opened = await Sample();

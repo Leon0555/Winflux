@@ -45,7 +45,10 @@ internal sealed partial class WindowsBrokerRuntime
         try
         {
             var current = BrokerInstallation.LoadCurrent(readOnlyExistingRuntime: true);
-            if (current.OwnerSid != installation.OwnerSid || current.Root != installation.Root || current.ManifestSha256 != installation.ManifestSha256 || current.InstallMarkerSha256 != installation.InstallMarkerSha256)
+            if (current.OwnerSid != installation.OwnerSid ||
+                current.Root != installation.Root ||
+                current.ManifestSha256 != installation.ManifestSha256 ||
+                current.InstallMarkerSha256 != installation.InstallMarkerSha256)
                 throw new BrokerRecoveryException("recovery_installation_mismatch");
             checking = "recovery_scm_configuration_unconfirmed";
             using var broker = BrokerWindowsServices.Open(BrokerInstallation.ServiceName, 1 | 4);
@@ -53,7 +56,11 @@ internal sealed partial class WindowsBrokerRuntime
             void VerifyBroker()
             {
                 checking = "recovery_scm_configuration_unconfirmed";
-                BrokerWindowsServices.VerifyConfig(broker, 16, $"\"{current.Image}\" {BrokerInstallation.ServiceMode} \"{Path.Combine(current.Root, "owner-config.json")}\"", "LocalSystem");
+                BrokerWindowsServices.VerifyConfig(
+                    broker,
+                    16,
+                    $"\"{current.Image}\" {BrokerInstallation.ServiceMode} \"{Path.Combine(current.Root, "owner-config.json")}\"",
+                    "LocalSystem");
                 using var self = Process.GetCurrentProcess();
                 var b = BrokerWindowsServices.Query(broker);
                 BrokerRecovery.ValidateBroker(b.State, b.ProcessId, (uint)self.Id, BrokerProcessTrust.IsFixedSystemProcess(self, current.Image));
@@ -65,12 +72,18 @@ internal sealed partial class WindowsBrokerRuntime
                 {
                     QuiescenceProcessProbe.AssertNoOtherFixedImage(current.Image);
                 }
-                catch (Exception) { throw new BrokerRecoveryException("recovery_worker_or_process_unconfirmed"); }
+                catch (Exception)
+                {
+                    throw new BrokerRecoveryException("recovery_worker_or_process_unconfirmed");
+                }
                 try
                 {
                     WindowsQuiescenceProbe.AssertWorkerMutexAbsent(current.WorkerMutex);
                 }
-                catch (Exception) { throw new BrokerRecoveryException("recovery_worker_mutex_unconfirmed"); }
+                catch (Exception)
+                {
+                    throw new BrokerRecoveryException("recovery_worker_mutex_unconfirmed");
+                }
             }
             VerifyBroker();
             VerifyNoWorker();
@@ -83,7 +96,9 @@ internal sealed partial class WindowsBrokerRuntime
             checking = "recovery_scm_configuration_unconfirmed";
             uint initial = BrokerWindowsServices.Query(driver).State;
             BrokerRecovery.ValidateIntent(intent, target.RunId, owned, initial);
-            var install = new QuiescenceInstallation(current.OwnerSid, current.Root, current.Image, current.DriverImage, current.WorkerMutex, current.InstallMarkerSha256, current.ManifestSha256);
+            var install = new QuiescenceInstallation(
+                current.OwnerSid, current.Root, current.Image, current.DriverImage, current.WorkerMutex,
+                current.InstallMarkerSha256, current.ManifestSha256);
             void VerifyStopped()
             {
                 VerifyBroker();
@@ -96,7 +111,10 @@ internal sealed partial class WindowsBrokerRuntime
                 {
                     ExperimentalQuiescence.ValidateResiduals(new WindowsQuiescenceProbe().ObserveResiduals(install, 4, state));
                 }
-                catch (Exception) { throw new BrokerRecoveryException("recovery_native_residue_unconfirmed"); }
+                catch (Exception)
+                {
+                    throw new BrokerRecoveryException("recovery_native_residue_unconfirmed");
+                }
             }
             await BrokerRecovery.CompleteAsync(initial == 4, async () =>
             {
@@ -136,8 +154,14 @@ internal sealed partial class WindowsBrokerRuntime
             });
             owned = false;
         }
-        catch (BrokerRecoveryException) { throw; }
-        catch (Exception) { throw new BrokerRecoveryException(checking); }
+        catch (BrokerRecoveryException)
+        {
+            throw;
+        }
+        catch (Exception)
+        {
+            throw new BrokerRecoveryException(checking);
+        }
     });
     private static ExperimentalBrokerStore OpenRecoveryStore(BrokerInstallation install, ExperimentalState target)
     {

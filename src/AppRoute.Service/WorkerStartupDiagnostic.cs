@@ -23,7 +23,11 @@ internal sealed class WorkerStartupDiagnostic
         {
             return action();
         }
-        catch (Exception error) { Capture(error); throw; }
+        catch (Exception error)
+        {
+            Capture(error);
+            throw;
+        }
     }
     internal void Capture(Exception error)
     {

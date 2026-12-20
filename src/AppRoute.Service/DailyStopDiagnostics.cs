@@ -38,12 +38,17 @@ internal sealed record DailyStopEntry(long Sequence, long Ticks, DailyStopPhase 
 internal sealed class DailyStopTrace
 {
     internal const int Capacity = 32, MaximumSnapshotBytes = 24000;
-    private readonly object sync = new(); private readonly Queue<DailyStopEntry> entries = new();
+    private readonly object sync = new();
+    private readonly Queue<DailyStopEntry> entries = new();
     private readonly Dictionary<DailyStopPhase, DailyStopEntry> milestones = new();
     private readonly Dictionary<QuiescencePhase, DailyStopEntry> probes = new();
-    private readonly Action<DailyStopTrace>? publish; private readonly IQuiescenceClock clock;
+    private readonly Action<DailyStopTrace>? publish;
+    private readonly IQuiescenceClock clock;
     private readonly Action<DailyStopSignal>? signal;
-    private readonly long origin; private long sequence; private int dropped, droppedSnapshots, snapshotErrors; private DailyStopEntry? firstFailure;
+    private readonly long origin;
+    private long sequence;
+    private int dropped, droppedSnapshots, snapshotErrors;
+    private DailyStopEntry? firstFailure;
     private int seen, passed, rawExit, pumpExit, exitFlags, signalsEmitted;
     internal Guid RunId
     {
@@ -62,7 +67,9 @@ internal sealed class DailyStopTrace
     {
         try
         {
-            if (!Enum.IsDefined(phase) || !Enum.IsDefined(result) || probe is { } p && !Enum.IsDefined(p) || probeEvent is { } e && !Enum.IsDefined(e) || classified is { } c && !Enum.IsDefined(c))
+            if (!Enum.IsDefined(phase) ||
+                !Enum.IsDefined(result) || probe is { } p && !Enum.IsDefined(p) || probeEvent is { } e && !Enum.IsDefined(e) ||
+                classified is { } c && !Enum.IsDefined(c))
                 return;
             processFailure ??= QuiescenceProcessProbe.Failure(error);
             if (processFailure is { } context && (!Enum.IsDefined(context.Api) || !Enum.IsDefined(context.Role)))
@@ -80,7 +87,29 @@ internal sealed class DailyStopTrace
             DailyStopSignal? compact = null;
             lock (sync)
             {
-                var item = new DailyStopEntry(++sequence, Math.Max(0, clock.Timestamp - origin), phase, result, probe, probeEvent, kind, hResult ?? error?.HResult ?? 0, code ?? (error is Win32Exception win32 ? win32.NativeErrorCode : null), worker?.RunId, worker?.Daily?.InstanceId, worker?.Daily?.PublicationId, worker?.ObservedNativeRevision, worker?.Daily?.SavedRevision, worker?.Daily?.ListenerPort, worker is null ? null : (worker.GateOpen ? 1 : 0) | (worker.NormalStopConfirmed ? 2 : 0) | (worker.SocketsClosed ? 4 : 0) | (worker.ControlPending ? 8 : 0), processFailure?.Api, processFailure?.Role, processFailure?.ProcessId, processFailure?.Wait, processFailure?.WaitResult, processFailure?.WaitError);
+                var item = new DailyStopEntry(
+                    ++sequence,
+                    Math.Max(0, clock.Timestamp - origin),
+                    phase,
+                    result,
+                    probe,
+                    probeEvent,
+                    kind,
+                    hResult ?? error?.HResult ?? 0,
+                    code ?? (error is Win32Exception win32 ? win32.NativeErrorCode : null),
+                    worker?.RunId,
+                    worker?.Daily?.InstanceId,
+                    worker?.Daily?.PublicationId,
+                    worker?.ObservedNativeRevision,
+                    worker?.Daily?.SavedRevision,
+                    worker?.Daily?.ListenerPort,
+                    worker is null ? null : (worker.GateOpen ? 1 : 0) | (worker.NormalStopConfirmed ? 2 : 0) | (worker.SocketsClosed ? 4 : 0) | (worker.ControlPending ? 8 : 0),
+                    processFailure?.Api,
+                    processFailure?.Role,
+                    processFailure?.ProcessId,
+                    processFailure?.Wait,
+                    processFailure?.WaitResult,
+                    processFailure?.WaitError);
                 bool first = firstFailure is null && (result is DailyStopResult.Fail or DailyStopResult.No);
                 if (first)
                     firstFailure = item;
@@ -136,9 +165,12 @@ internal sealed class DailyStopTrace
                     compact = BuildSignal(item, DailyStopSignalKind.FirstFailure);
                 if (phase is DailyStopPhase.WorkerTerminal or DailyStopPhase.WorkerUnknown or DailyStopPhase.WorkerCompletion or DailyStopPhase.WorkerProcessExit or DailyStopPhase.WorkerStderr or DailyStopPhase.WorkerPumpExit or DailyStopPhase.WorkerPumpResult or DailyStopPhase.WorkerConfirmedExit or DailyStopPhase.IntentDelete or DailyStopPhase.WorkerDispose or DailyStopPhase.DriverUnload or DailyStopPhase.ReleaseValidation or DailyStopPhase.CompletionResult or DailyStopPhase.StoppedPersist or DailyStopPhase.UnknownPersist or DailyStopPhase.LatchedFailure)
                     milestones[phase] = item;
-                if (probe is { } key && (key is QuiescencePhase.ExactSelfProcess or QuiescencePhase.MutexOpen or QuiescencePhase.MutexDispose or QuiescencePhase.DosMapping or QuiescencePhase.WfpOpen or QuiescencePhase.WfpProvider or QuiescencePhase.WfpSublayer or QuiescencePhase.WfpCallout0 or QuiescencePhase.WfpCallout1 or QuiescencePhase.WfpCallout2 or QuiescencePhase.WfpCallout3 or QuiescencePhase.WfpClose))
+                if (probe is { } key &&
+                    (key is QuiescencePhase.ExactSelfProcess or QuiescencePhase.MutexOpen or QuiescencePhase.MutexDispose or QuiescencePhase.DosMapping or QuiescencePhase.WfpOpen or QuiescencePhase.WfpProvider or QuiescencePhase.WfpSublayer or QuiescencePhase.WfpCallout0 or QuiescencePhase.WfpCallout1 or QuiescencePhase.WfpCallout2 or QuiescencePhase.WfpCallout3 or QuiescencePhase.WfpClose))
                 {
-                    if (result == DailyStopResult.Fail || probeEvent == QuiescenceTraceEvent.NativeResult || !probes.TryGetValue(key, out var previous) || previous.ProbeEvent != QuiescenceTraceEvent.NativeResult)
+                    if (result == DailyStopResult.Fail ||
+                        probeEvent == QuiescenceTraceEvent.NativeResult || !probes.TryGetValue(key, out var previous) ||
+                        previous.ProbeEvent != QuiescenceTraceEvent.NativeResult)
                         probes[key] = item;
                 }
                 if (entries.Count == Capacity)
@@ -170,7 +202,11 @@ internal sealed class DailyStopTrace
     {
         var first = firstFailure;
         int flags = exitFlags | (first?.Code is not null ? 4 : 0) | (first?.Probe is not null ? 8 : 0);
-        return new(RunId, current.Sequence, (int)kind, (int)current.Phase, (int)current.Result, first is null ? -1 : (int)first.Phase, first is null ? -1 : (int)first.Result, first is null ? 0 : (int)first.Error, first?.HResult ?? 0, first?.Code ?? 0, first?.Probe is { } p ? (int)p : -1, seen, passed, rawExit, pumpExit, flags);
+        return new(
+            RunId, current.Sequence, (int)kind, (int)current.Phase, (int)current.Result,
+            first is null ? -1 : (int)first.Phase, first is null ? -1 : (int)first.Result,
+            first is null ? 0 : (int)first.Error, first?.HResult ?? 0, first?.Code ?? 0,
+            first?.Probe is { } p ? (int)p : -1, seen, passed, rawExit, pumpExit, flags);
     }
     internal string Snapshot()
     {
@@ -227,14 +263,14 @@ internal sealed class DailyStopTrace
     internal void SnapshotDropped()
     {
         lock (sync)
-        if (droppedSnapshots < int.MaxValue)
-            droppedSnapshots++;
+            if (droppedSnapshots < int.MaxValue)
+                droppedSnapshots++;
     }
     internal void SnapshotFailed()
     {
         lock (sync)
-        if (snapshotErrors < int.MaxValue)
-            snapshotErrors++;
+            if (snapshotErrors < int.MaxValue)
+                snapshotErrors++;
     }
     internal static T Call<T>(DailyStopTrace? trace, DailyStopPhase phase, Func<T> action)
     {
@@ -245,9 +281,17 @@ internal sealed class DailyStopTrace
             trace?.Record(phase, DailyStopResult.End);
             return result;
         }
-        catch (Exception e) { trace?.Record(phase, DailyStopResult.Fail, error: e); throw; }
+        catch (Exception e)
+        {
+            trace?.Record(phase, DailyStopResult.Fail, error: e);
+            throw;
+        }
     }
-    internal static void Call(DailyStopTrace? trace, DailyStopPhase phase, Action action) => Call(trace, phase, () => { action(); return true; });
+    internal static void Call(DailyStopTrace? trace, DailyStopPhase phase, Action action) => Call(trace, phase, () =>
+    {
+        action();
+        return true;
+    });
     internal static async Task Await(DailyStopTrace? trace, DailyStopPhase phase, Func<Task> action)
     {
         trace?.Record(phase, DailyStopResult.Begin);
@@ -256,7 +300,11 @@ internal sealed class DailyStopTrace
             await action();
             trace?.Record(phase, DailyStopResult.End);
         }
-        catch (Exception e) { trace?.Record(phase, DailyStopResult.Fail, error: e); throw; }
+        catch (Exception e)
+        {
+            trace?.Record(phase, DailyStopResult.Fail, error: e);
+            throw;
+        }
     }
 }
 
@@ -264,7 +312,10 @@ internal sealed class DailyStopTrace
 internal sealed class DailyStopPublisher(Action<string> sink)
 {
     internal const int Capacity = 8;
-    private readonly object sync = new(); private readonly Queue<DailyStopTrace> queue = new(); private readonly HashSet<DailyStopTrace> pending = new(); private bool draining;
+    private readonly object sync = new();
+    private readonly Queue<DailyStopTrace> queue = new();
+    private readonly HashSet<DailyStopTrace> pending = new();
+    private bool draining;
     internal int Dropped
     {
         get; private set;
@@ -310,7 +361,10 @@ internal sealed class DailyStopPublisher(Action<string> sink)
             {
                 sink(trace.Snapshot());
             }
-            catch { trace.SnapshotFailed(); }
+            catch
+            {
+                trace.SnapshotFailed();
+            }
         }
     }
 }
@@ -328,7 +382,10 @@ internal sealed class DailyStopEventSource : EventSource
     {
         try
         {
-            source.Value.StopOutcome(value.RunId, value.Sequence, value.Kind, value.Phase, value.Result, value.FirstPhase, value.FirstResult, value.FirstError, value.HResult, value.NativeCode, value.FirstProbe, value.Seen, value.Passed, value.RawExit, value.PumpExit, value.Flags);
+            source.Value.StopOutcome(
+                value.RunId, value.Sequence, value.Kind, value.Phase, value.Result, value.FirstPhase,
+                value.FirstResult, value.FirstError, value.HResult, value.NativeCode, value.FirstProbe, value.Seen,
+                value.Passed, value.RawExit, value.PumpExit, value.Flags);
         }
         catch { }
     }
@@ -339,9 +396,27 @@ internal sealed class DailyStopEventSource : EventSource
             WriteEvent(1, snapshot);
     }
     [Event(2, Version = 1, Level = EventLevel.Informational, Keywords = Keywords.StopDiagnostics)]
-    public void StopOutcome(Guid runId, long sequence, int kind, int phase, int result, int firstPhase, int firstResult, int firstError, int hResult, int nativeCode, int firstProbe, int seen, int passed, int rawExit, int pumpExit, int flags)
+    public void StopOutcome(
+        Guid runId,
+        long sequence,
+        int kind,
+        int phase,
+        int result,
+        int firstPhase,
+        int firstResult,
+        int firstError,
+        int hResult,
+        int nativeCode,
+        int firstProbe,
+        int seen,
+        int passed,
+        int rawExit,
+        int pumpExit,
+        int flags)
     {
         if (IsEnabled())
-            WriteEvent(2, runId, sequence, kind, phase, result, firstPhase, firstResult, firstError, hResult, nativeCode, firstProbe, seen, passed, rawExit, pumpExit, flags);
+            WriteEvent(
+                2, runId, sequence, kind, phase, result, firstPhase, firstResult, firstError, hResult, nativeCode,
+                firstProbe, seen, passed, rawExit, pumpExit, flags);
     }
 }

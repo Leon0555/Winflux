@@ -11,12 +11,22 @@ internal static class DailyMigration
     {
         var environment = new WindowsDailyMigrationEnvironment();
         var current = environment.VerifyInstallation();
-        if (current.OwnerSid != installation.OwnerSid || current.InstallRoot != installation.Root || current.ManifestSha256 != installation.ManifestSha256 || current.InstallMarkerSha256 != installation.InstallMarkerSha256)
+        if (current.OwnerSid != installation.OwnerSid ||
+            current.InstallRoot != installation.Root ||
+            current.ManifestSha256 != installation.ManifestSha256 ||
+            current.InstallMarkerSha256 != installation.InstallMarkerSha256)
             throw new InvalidDataException();
         DailyMigrationCli.Execute(Guid.NewGuid(), backup, environment);
         return new(Path.Combine(installation.DataDirectory, "experiment.db"), installation.OwnerSid);
     }
-    internal static DailyStore Migrate(string path, string backup, string owner, Action verifyOffline, Action<string, bool> verifyPath, DailyMigrationIdentity? identity = null, Action? beforeCommit = null)
+    internal static DailyStore Migrate(
+        string path,
+        string backup,
+        string owner,
+        Action verifyOffline,
+        Action<string, bool> verifyPath,
+        DailyMigrationIdentity? identity = null,
+        Action? beforeCommit = null)
     {
         if (Path.GetFullPath(path) == Path.GetFullPath(backup))
             throw new InvalidDataException();
@@ -46,7 +56,9 @@ internal static class DailyMigration
                         throw new InvalidDataException("Completed migration installation/manifest mismatch.");
                     var original = ReadLegacy(backup, owner);
                     var saved = daily.Read();
-                    if (saved.State != ExperimentalRunState.Stopped || saved.SavedRevision != original.SavedRevision || !DailyStore.Bytes(saved.SavedConfiguration).SequenceEqual(DailyStore.Bytes(ConvertConfiguration(original, owner, hash))))
+                    if (saved.State != ExperimentalRunState.Stopped ||
+                        saved.SavedRevision != original.SavedRevision ||
+                        !DailyStore.Bytes(saved.SavedConfiguration).SequenceEqual(DailyStore.Bytes(ConvertConfiguration(original, owner, hash))))
                         throw new InvalidDataException("Completed migration saved configuration changed.");
                 }
                 return daily;
@@ -84,7 +96,14 @@ internal static class DailyMigration
         // (e.g. a hard link), the source's later write-open fails rather than changing both copies.
         using var retainedBackup = DailyMigrationCli.GuardClosed(backup);
         var converted = ConvertConfiguration(state, owner, hashBefore);
-        var next = new DailyRoutingState { State = ExperimentalRunState.Stopped, SavedRevision = state.SavedRevision, SavedConfiguration = converted, ApplyPhase = DailyApplyPhase.None, ReasonCode = "daily_migrated_offline" };
+        var next = new DailyRoutingState
+        {
+            State = ExperimentalRunState.Stopped,
+            SavedRevision = state.SavedRevision,
+            SavedConfiguration = converted,
+            ApplyPhase = DailyApplyPhase.None,
+            ReasonCode = "daily_migrated_offline"
+        };
         DailyStore.ValidateState(next);
         verifyOffline();
         verifyPath(path, false);
@@ -149,7 +168,20 @@ internal static class DailyMigration
             return null;
         Guid Stable(string kind) => DailyDriverWire.ReadToken(SHA256.HashData(Encoding.UTF8.GetBytes("Winflux.schema3|" + owner + "|" + sourceHash + "|" + kind)).AsSpan(0, 16));
         Guid upstream = Stable("upstream:0");
-        var converted = new DailyConfiguration { SchemaVersion = 3, Upstreams = [new() { Id = upstream, Name = "迁移的代理", Kind = old.Proxy.Kind, Ipv4 = old.Proxy.Ipv4, Port = old.Proxy.Port }], Rules = old.Rules.Select((r, i) => new DailyRule { Id = Stable("rule:" + i), Executable = r.Executable, Enabled = true, Action = r.Action, UpstreamId = r.Action == ExperimentalAction.Proxy ? upstream : null }).ToArray(), Acknowledge = old.Acknowledge };
+        var converted = new DailyConfiguration
+        {
+            SchemaVersion = 3,
+            Upstreams = [new() { Id = upstream, Name = "迁移的代理", Kind = old.Proxy.Kind, Ipv4 = old.Proxy.Ipv4, Port = old.Proxy.Port }],
+            Rules = old.Rules.Select((r, i) => new DailyRule
+            {
+                Id = Stable("rule:" + i),
+                Executable = r.Executable,
+                Enabled = true,
+                Action = r.Action,
+                UpstreamId = r.Action == ExperimentalAction.Proxy ? upstream : null
+            }).ToArray(),
+            Acknowledge = old.Acknowledge
+        };
         if (DailyRoutingValidation.Validate(converted).Count != 0)
             throw new InvalidDataException("Migrated configuration invalid.");
         return converted;

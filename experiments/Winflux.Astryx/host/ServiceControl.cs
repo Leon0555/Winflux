@@ -99,7 +99,10 @@ internal sealed class ServiceControl(DailyClient client, AppPathUpdates? paths =
                     new DailyClearConnectionsPayload(epoch, through));
                 return new(result.Epoch == epoch && result.ThroughSequence == through ? "cleared" : "uncertain");
             }
-            catch (Exception) { return new("uncertain"); }
+            catch (Exception)
+            {
+                return new("uncertain");
+            }
         }
         if (cmd.op is not ("daily.start" or "daily.stop" or "daily.apply") ||
             !long.TryParse(cmd.revision, NumberStyles.None, CultureInfo.InvariantCulture, out var revision))
@@ -184,7 +187,10 @@ internal sealed class ServiceControl(DailyClient client, AppPathUpdates? paths =
                     {
                         next = ServiceEditor.ConvertDraft(cmd.config, before.SavedConfiguration.Acknowledge, false, before, pending);
                     }
-                    catch (Exception) { return Reply("invalid", before); }
+                    catch (Exception)
+                    {
+                        return Reply("invalid", before);
+                    }
                 }
                 if (cmd.pathUpdates is { Length: > 0 } moves)
                 {
@@ -221,7 +227,10 @@ internal sealed class ServiceControl(DailyClient client, AppPathUpdates? paths =
                 {
                     s = await Read();
                 }
-                catch (Exception) { continue; }
+                catch (Exception)
+                {
+                    continue;
+                }
                 if (s.RunId != run)
                     return Reply("conflict", s);
                 if (cmd.op == "daily.stop")
@@ -272,6 +281,9 @@ internal sealed class ServiceControl(DailyClient client, AppPathUpdates? paths =
                 _ => "refused"
             });
         }
-        catch (Exception) { return new("uncertain"); }
+        catch (Exception)
+        {
+            return new("uncertain");
+        }
     }
 }

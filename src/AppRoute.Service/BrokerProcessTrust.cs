@@ -23,7 +23,10 @@ internal static class BrokerProcessTrust
                     return identity.User?.Value;
             }, () => QuiescenceProcessProbe.IsRunning(handle));
         }
-        catch (Exception) { return false; }
+        catch (Exception)
+        {
+            return false;
+        }
     }
     // Pure trust-policy seam; production callbacks all use the same retained SafeProcessHandle.
     internal static bool IsFixedSystemProcess(string image, Func<string> readImage, Func<string?> readSid, Func<bool> isRunning)
@@ -33,7 +36,10 @@ internal static class BrokerProcessTrust
             return isRunning() && string.Equals(readImage(), image, StringComparison.OrdinalIgnoreCase) &&
                 readSid() == "S-1-5-18" && isRunning();
         }
-        catch (Exception) { return false; }
+        catch (Exception)
+        {
+            return false;
+        }
     }
     [DllImport("advapi32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]

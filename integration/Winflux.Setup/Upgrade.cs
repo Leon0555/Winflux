@@ -95,7 +95,10 @@ namespace Winflux.Setup
                     return key != null && (string)key.GetValue("Manifest") == PackagePins.Manifest &&
                         (string)key.GetValue("CacheHash") == Digest(Setup);
             }
-            catch { return false; }
+            catch
+            {
+                return false;
+            }
         }
         static FileStream LockRegistration()
         {
@@ -131,8 +134,8 @@ namespace Winflux.Setup
             internal void Stage(Stream input)
             {
                 if (Before != null)
-                using (var old = File.OpenRead(Path))
-                    Write(Backup, old, Public, Before);
+                    using (var old = File.OpenRead(Path))
+                        Write(Backup, old, Public, Before);
                 if (After != null)
                     Write(Staged, input, Public, After);
             }
@@ -422,7 +425,11 @@ namespace Winflux.Setup
                         Restore();
                         return 41;
                     }
-                    catch { keep = true; return 42; }
+                    catch
+                    {
+                        keep = true;
+                        return 42;
+                    }
                 }
                 finally
                 {

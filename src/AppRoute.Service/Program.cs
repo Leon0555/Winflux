@@ -62,7 +62,10 @@ if (args is [DailyModes.Worker, var dailyRun])
     {
         Environment.ExitCode = await ManagedExperimentalWorker.RunDailyAsync(dailyRun);
     }
-    catch (Exception) { Environment.ExitCode = 1; }
+    catch (Exception)
+    {
+        Environment.ExitCode = 1;
+    }
     return;
 }
 if (args is [BrokerInstallation.WorkerMode, var privateRun])
@@ -71,7 +74,10 @@ if (args is [BrokerInstallation.WorkerMode, var privateRun])
     {
         Environment.ExitCode = await ManagedExperimentalWorker.RunAsync(privateRun);
     }
-    catch (Exception) { Environment.ExitCode = 1; }
+    catch (Exception)
+    {
+        Environment.ExitCode = 1;
+    }
     return;
 }
 
@@ -114,7 +120,11 @@ LocalSecurity.SecureDirectory(data, sid);
 var store = new ConfigurationStore(Path.Combine(data, "workspace.db"));
 var host = new LocalPipeHost(new ControlService(store, sid), sid);
 using var shutdown = new CancellationTokenSource();
-Console.CancelKeyPress += (_, e) => { e.Cancel = true; shutdown.Cancel(); };
+Console.CancelKeyPress += (_, e) =>
+{
+    e.Cancel = true;
+    shutdown.Cancel();
+};
 Console.WriteLine($"Development control service: {host.PipeName}; network backend UNAVAILABLE; protocol 1.0.");
 try
 {

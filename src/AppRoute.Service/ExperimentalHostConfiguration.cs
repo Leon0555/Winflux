@@ -93,14 +93,20 @@ public sealed record ExperimentalHostConfiguration
 
     public void Validate()
     {
-        if (SchemaVersion != 1 || !Enabled || Acknowledge is not { UnmatchedDirect: true, LoopbackExempt: true, MatchedNonTcpBlocked: true, ProxyIpv6Blocked: true, PrivateBypassNotImplemented: true })
+        if (SchemaVersion != 1 ||
+            !Enabled ||
+            Acknowledge is not { UnmatchedDirect: true, LoopbackExempt: true, MatchedNonTcpBlocked: true, ProxyIpv6Blocked: true, PrivateBypassNotImplemented: true })
             throw new InvalidDataException("Explicit experiment enable and all limitation acknowledgments are required.");
         if (OwnerSid is null || OwnerSid.Length > 184 || new SecurityIdentifier(OwnerSid).Value != OwnerSid)
             throw new InvalidDataException("Canonical owner SID required.");
         if (Proxy is null || !IPAddress.TryParse(Proxy.Ipv4, out var ip) || ip.AddressFamily != AddressFamily.InterNetwork ||
             ip.ToString() != Proxy.Ipv4 || ip.GetAddressBytes()[0] is 0 or >= 224 || Proxy.Port is < 1 or > 65535)
             throw new InvalidDataException("Explicit unicast IPv4 SOCKS5 endpoint required.");
-        if (Rules is null || Rules.Count is 0 or > 32 || Rules.Any(r => r is null || !Enum.IsDefined(r.Action) || string.IsNullOrWhiteSpace(r.Executable) || r.Executable.Length > 1024))
+        if (Rules is null ||
+            Rules.Count is 0 or > 32 ||
+            Rules.Any(r => r is null ||
+            !Enum.IsDefined(r.Action) || string.IsNullOrWhiteSpace(r.Executable) ||
+            r.Executable.Length > 1024))
             throw new InvalidDataException("One to 32 exact executable rules required.");
     }
 

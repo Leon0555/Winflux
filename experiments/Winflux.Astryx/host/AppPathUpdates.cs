@@ -76,7 +76,10 @@ internal sealed class AppPathUpdates(Func<string, IReadOnlyList<string>>? regist
             _ = WindowsDriverApplicationIds.Resolve(path);
             return true;
         }
-        catch (Exception) { return false; }
+        catch (Exception)
+        {
+            return false;
+        }
     }
 
     // Used for comparison only, never as input to a filesystem operation.
@@ -116,7 +119,10 @@ internal sealed class AppPathUpdates(Func<string, IReadOnlyList<string>>? regist
         {
             apps = running?.Invoke() ?? AppProcesses.ForRules(parents.Keys);
         }
-        catch (Exception) { return config; }
+        catch (Exception)
+        {
+            return config;
+        }
         foreach (var app in apps.OrderBy(a => a.Path, Equal))
         {
             if (!app.Background || app.Independent || app.Parents.Length != 1 || !parents.TryGetValue(app.Parents[0], out var parent) ||
@@ -305,7 +311,10 @@ internal sealed class AppPathUpdates(Func<string, IReadOnlyList<string>>? regist
             }
             return roots;
         }
-        finally { Marshal.FreeHGlobal(memory); }
+        finally
+        {
+            Marshal.FreeHGlobal(memory);
+        }
     }
 
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]

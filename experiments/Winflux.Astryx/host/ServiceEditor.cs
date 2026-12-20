@@ -62,7 +62,8 @@ internal static class ServiceSnapshot
         const string prefix = "daily_driver_open_failed_";
         var code = state.State != ExperimentalRunState.Stopped ? null :
             state.ReasonCode == "daily_driver_open_failed" ? "unknown" :
-            state.ReasonCode is { } reason && reason.StartsWith(prefix, StringComparison.Ordinal) && uint.TryParse(reason[prefix.Length..], out var n) ? n.ToString() : null;
+            state.ReasonCode is { } reason &&
+                reason.StartsWith(prefix, StringComparison.Ordinal) && uint.TryParse(reason[prefix.Length..], out var n) ? n.ToString() : null;
         return new(state.SavedRevision.ToString(System.Globalization.CultureInfo.InvariantCulture), state.State.ToString(), state.ApplyPhase.ToString(), code, running && state.ActiveSavedRevision != state.SavedRevision,
             new(proxies, rules), rows, available, inactive && state.RunId is null, inactive && state.RunId is not null, state.RunId, state.ActiveSavedRevision?.ToString(CultureInfo.InvariantCulture),
             state.ActivePublicationId, (int)Math.Clamp((state.NativeRevision ?? 1) - 1, 0, 20), state.ApplyOperationId,
@@ -121,9 +122,20 @@ internal sealed class ServiceEditor(DailyClient client, PendingLogins? pending =
     internal sealed record Command(string op, Guid requestId, string revision, ServiceSnapshot.Config? config = null,
         bool confirmed = false, Guid? proxyId = null, Guid? runId = null, string? activeRevision = null, Guid? publication = null, Guid? epoch = null, string? through = null,
         AppPathChange[]? pathUpdates = null, Guid? ruleId = null, Login? login = null);
-    internal sealed record Result(string status, string? revision = null, ServiceSnapshot.View? view = null, Guid? operation = null, string? auth = null, string? pathNotice = null);
+    internal sealed record Result(
+        string status,
+        string? revision = null,
+        ServiceSnapshot.View? view = null,
+        Guid? operation = null,
+        string? auth = null,
+        string? pathNotice = null);
 
-    internal static DailyConfiguration ConvertDraft(ServiceSnapshot.Config draft, ExperimentalAcknowledgments? prior, bool confirmed, DailyRoutingState? state = null, PendingLogins? pending = null)
+    internal static DailyConfiguration ConvertDraft(
+        ServiceSnapshot.Config draft,
+        ExperimentalAcknowledgments? prior,
+        bool confirmed,
+        DailyRoutingState? state = null,
+        PendingLogins? pending = null)
     {
         var ack = prior ?? (confirmed ? new ExperimentalAcknowledgments
         {
@@ -223,7 +235,10 @@ internal sealed class ServiceEditor(DailyClient client, PendingLogins? pending =
                 var result = await client.Send<DailyProtectedLogin>(DailyRoutingProtocol.ProtectLogin, payload);
                 return new("protected", auth: pending.Stage(login.id, result.Blob));
             }
-            catch (Exception) { return new("credentialUnavailable"); }
+            catch (Exception)
+            {
+                return new("credentialUnavailable");
+            }
         }
         if (command.requestId == Guid.Empty || command.op is not ("daily.save" or "daily.test") ||
             !long.TryParse(command.revision, NumberStyles.None, CultureInfo.InvariantCulture, out var revision) || revision == long.MaxValue)
@@ -265,7 +280,10 @@ internal sealed class ServiceEditor(DailyClient client, PendingLogins? pending =
             {
                 next = ConvertDraft(command.config, state.SavedConfiguration?.Acknowledge, command.confirmed, state, pending);
             }
-            catch (Exception) { return new("invalid"); }
+            catch (Exception)
+            {
+                return new("invalid");
+            }
             // A lost reply can be retried with the same IDs. Never advance the base to force a save.
             if (state.SavedRevision == revision + 1 && Same(state.SavedConfiguration, next))
                 return new("saved", state.SavedRevision.ToString(CultureInfo.InvariantCulture));
@@ -279,7 +297,10 @@ internal sealed class ServiceEditor(DailyClient client, PendingLogins? pending =
                 if (receipt.SavedRevision == revision + 1)
                     return new("saved", receipt.SavedRevision.ToString(CultureInfo.InvariantCulture));
             }
-            catch (DailyServiceException) { throw; }
+            catch (DailyServiceException)
+            {
+                throw;
+            }
             catch (Exception) { /* Check durable state before reporting success or offering a retry. */ }
             var check = await Read();
             if (check.SavedRevision == revision + 1 && Same(check.SavedConfiguration, next))
@@ -297,6 +318,9 @@ internal sealed class ServiceEditor(DailyClient client, PendingLogins? pending =
                 _ => "unavailable"
             });
         }
-        catch (Exception) { return new("unavailable"); }
+        catch (Exception)
+        {
+            return new("unavailable");
+        }
     }
 }

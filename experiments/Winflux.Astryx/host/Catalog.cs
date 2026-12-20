@@ -77,7 +77,10 @@ internal sealed partial class Program
                         }
                         paths = dlg.FileNames;
                     }
-                    finally { picking = false; }
+                    finally
+                    {
+                        picking = false;
+                    }
                     break;
                 case "drop":
                     paths = e.AdditionalObjects.OfType<CoreWebView2File>().Select(f => f.Path).ToArray();
@@ -145,7 +148,10 @@ internal sealed partial class Program
             bitmap.Save(bytes, System.Drawing.Imaging.ImageFormat.Png);
             return "data:image/png;base64," + Convert.ToBase64String(bytes.ToArray());
         }
-        catch { return null; }
+        catch
+        {
+            return null;
+        }
     }
     static List<EntryInfo> ReadApps(string op, string[] files)
     {
@@ -167,7 +173,10 @@ internal sealed partial class Program
                     {
                         file = (string)link.TargetPath;
                     }
-                    finally { Marshal.FinalReleaseComObject(link); }
+                    finally
+                    {
+                        Marshal.FinalReleaseComObject(link);
+                    }
                     if (!Local(file))
                         return;
                 }
@@ -191,7 +200,13 @@ internal sealed partial class Program
                 if (!File.Exists(path))
                     return;
                 var name = string.IsNullOrWhiteSpace(label) ? FileVersionInfo.GetVersionInfo(path).FileDescription : label;
-                found[path] = new(path, string.IsNullOrWhiteSpace(name) ? stem : name.Trim(), active != null, AppImage(path), active?.Background ?? false, active?.Parents);
+                found[path] = new(
+                    path,
+                    string.IsNullOrWhiteSpace(name) ? stem : name.Trim(),
+                    active != null,
+                    AppImage(path),
+                    active?.Background ?? false,
+                    active?.Parents);
             }
             catch (Exception) { /* Invalid shortcut or inaccessible application. */ }
         }
@@ -213,7 +228,11 @@ internal sealed partial class Program
                         Add(shortcut, Path.GetFileNameWithoutExtension(shortcut));
                 }
                 foreach (var hive in new[] { Registry.CurrentUser, Registry.LocalMachine })
-                    foreach (var sub in new[] { @"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall", @"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall" })
+                    foreach (var sub in new[]
+                    {
+                        @"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall",
+                        @"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall"
+                    })
                     {
                         using var all = hive.OpenSubKey(sub);
                         if (all == null)
@@ -245,10 +264,14 @@ internal sealed partial class Program
                 catch (System.ComponentModel.Win32Exception) { /* Keep registered apps and manual selection available. */ }
             }
             else
-            foreach (var file in files)
-                Add(file);
+                foreach (var file in files)
+                    Add(file);
         }
-        finally { if (shell != null) Marshal.FinalReleaseComObject(shell); }
+        finally
+        {
+            if (shell != null)
+                Marshal.FinalReleaseComObject(shell);
+        }
         return found.Values.OrderBy(x => x.background).ThenBy(x => x.name, StringComparer.CurrentCultureIgnoreCase).ToList();
     }
 #if !WINFLUX_INSTALLED

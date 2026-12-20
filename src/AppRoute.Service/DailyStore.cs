@@ -21,7 +21,10 @@ internal sealed class DailyStore
         {
             text = new UTF8Encoding(false, true).GetString(bytes);
         }
-        catch (DecoderFallbackException e) { throw new JsonException("Invalid UTF-8.", e); }
+        catch (DecoderFallbackException e)
+        {
+            throw new JsonException("Invalid UTF-8.", e);
+        }
         using var doc = JsonDocument.Parse(text, new JsonDocumentOptions { MaxDepth = 32 });
         WireProtocol.RejectDuplicates(doc.RootElement);
         return doc.RootElement.Deserialize<T>(Json) ?? throw new JsonException();
@@ -37,7 +40,9 @@ internal sealed class DailyStore
         {
             byte[] header = new byte[20];
             guard.ReadExactly(header);
-            if (!header.AsSpan(0, 16).SequenceEqual("SQLite format 3\0"u8) || header[18] != 1 || header[19] != 1 || new[] { "-journal", "-wal", "-shm" }.Any(s => File.Exists(path + s)))
+            if (!header.AsSpan(0, 16).SequenceEqual("SQLite format 3\0"u8) ||
+                header[18] != 1 || header[19] != 1 ||
+                new[] { "-journal", "-wal", "-shm" }.Any(s => File.Exists(path + s)))
                 throw new InvalidDataException("Closed rollback database required.");
         }
         using var db = Open();
@@ -168,11 +173,20 @@ internal sealed class DailyStore
         if (row.GetString(0) != fingerprint)
             throw new ExperimentalBrokerException("request_id_conflict");
         var response = Parse<ExperimentalResponse>((byte[])row[1]);
-        if (response.Version != new ExperimentalVersion(3, 0) || response.RequestId != id || response.Success && (response.Payload is null || response.Error is not null) || !response.Success && (response.Payload is not null || response.Error is null))
+        if (response.Version != new ExperimentalVersion(3, 0) ||
+            response.RequestId != id ||
+            response.Success && (response.Payload is null || response.Error is not null) ||
+            !response.Success && (response.Payload is not null || response.Error is null))
             throw new InvalidDataException("Invalid persisted v3 response.");
         return response;
     }
-    internal void Commit(Guid id, string fingerprint, ExperimentalResponse response, DailyRoutingState state, DailyPublication? candidate = null, DailyRoutingState? previous = null)
+    internal void Commit(
+        Guid id,
+        string fingerprint,
+        ExperimentalResponse response,
+        DailyRoutingState state,
+        DailyPublication? candidate = null,
+        DailyRoutingState? previous = null)
     {
         ValidateState(state);
         using var db = Open();
@@ -188,7 +202,11 @@ internal sealed class DailyStore
         }
         // The primary key (sid,id) is the durable replay guard. A lifetime count must
         // never gate a new command, especially Stop. Keep receipts in the v3 format.
-        if (previous is { State: ExperimentalRunState.Stopped, RunId: { } stopped } && state.State == ExperimentalRunState.Starting && state.ApplyPhase == DailyApplyPhase.None && state.RunId is { } next && next != stopped && candidate is null && AcceptedRun(response) == next && state.SavedRevision == previous.SavedRevision && Bytes(state.SavedConfiguration).SequenceEqual(Bytes(previous.SavedConfiguration)))
+        if (previous is { State: ExperimentalRunState.Stopped, RunId: { } stopped } &&
+            state.State == ExperimentalRunState.Starting && state.ApplyPhase == DailyApplyPhase.None &&
+            state.RunId is { } next && next != stopped && candidate is null && AcceptedRun(response) == next &&
+            state.SavedRevision == previous.SavedRevision &&
+            Bytes(state.SavedConfiguration).SequenceEqual(Bytes(previous.SavedConfiguration)))
             ReclaimStoppedPublications(cmd, stopped);
         if (candidate is not null)
         {
@@ -216,7 +234,11 @@ internal sealed class DailyStore
         tx.Commit();
     }
     private static Guid? AcceptedRun(ExperimentalResponse receipt)
-        => receipt.Success && receipt.Error is null && receipt.Version == new ExperimentalVersion(3, 0) && receipt.RequestId != Guid.Empty && receipt.Payload is { } payload && payload.ValueKind == JsonValueKind.Object && payload.EnumerateObject().Count() == 1 && payload.TryGetProperty("runId", out var run) && run.TryGetGuid(out var id) && id != Guid.Empty ? id : null;
+        => receipt.Success &&
+            receipt.Error is null && receipt.Version == new ExperimentalVersion(3, 0) && receipt.RequestId != Guid.Empty &&
+            receipt.Payload is { } payload && payload.ValueKind == JsonValueKind.Object &&
+            payload.EnumerateObject().Count() == 1 && payload.TryGetProperty("runId", out var run) &&
+            run.TryGetGuid(out var id) && id != Guid.Empty ? id : null;
     private void ReclaimStoppedPublications(SqliteCommand cmd, Guid stopped)
     {
         // Normally only the just-confirmed run is present. Its removal needs no receipt
@@ -261,24 +283,26 @@ internal sealed class DailyStore
         long revision = 0;
         var seen = new HashSet<string>();
         using (var rows = cmd.ExecuteReader())
-        while (rows.Read())
-        {
-            string run = rows.GetString(0), worker = rows.GetString(1);
-            long next = rows.GetInt64(2);
-            if (++publications > 256 || !Guid.TryParseExact(run, "D", out var parsed) || parsed == Guid.Empty || !Guid.TryParseExact(worker, "D", out var parsedWorker) || parsedWorker == Guid.Empty)
-                chain = false;
-            if (run != current)
+            while (rows.Read())
             {
-                if (!seen.Add(run) || !accepted.Contains(run) || next != 1 || !FirstGenerationIntent(rows))
+                string run = rows.GetString(0), worker = rows.GetString(1);
+                long next = rows.GetInt64(2);
+                if (++publications > 256 ||
+                    !Guid.TryParseExact(run, "D", out var parsed) || parsed == Guid.Empty ||
+                    !Guid.TryParseExact(worker, "D", out var parsedWorker) || parsedWorker == Guid.Empty)
                     chain = false;
-                current = run;
-                instance = worker;
-                revision = 1;
+                if (run != current)
+                {
+                    if (!seen.Add(run) || !accepted.Contains(run) || next != 1 || !FirstGenerationIntent(rows))
+                        chain = false;
+                    current = run;
+                    instance = worker;
+                    revision = 1;
+                }
+                else if (worker != instance || next < revision || next > revision + 1)
+                    chain = false;
+                revision = next;
             }
-            else if (worker != instance || next < revision || next > revision + 1)
-                chain = false;
-            revision = next;
-        }
         bool closedChain = chain && publications > 0 && current == stopped.ToString("D");
         var ended = closedChain ? seen : new HashSet<string>();
         ended.Add(stopped.ToString("D"));
@@ -311,13 +335,20 @@ internal sealed class DailyStore
                 return false;
             var expected = template.ToArray();
             System.Buffers.Binary.BinaryPrimitives.WriteUInt64LittleEndian(expected.AsSpan(16), U64(stage, 16));
-            return expected.SequenceEqual(stage) && U64(activate, 16) > U64(stage, 16) && DailyDriverWire.Encode(new(DriverCommand.Activate, U64(activate, 16), 0, 1)).SequenceEqual(activate);
+            return expected.SequenceEqual(stage) &&
+                U64(activate, 16) > U64(stage, 16) &&
+                DailyDriverWire.Encode(new(DriverCommand.Activate, U64(activate, 16), 0, 1)).SequenceEqual(activate);
         }
-        catch (Exception error) when (error is ArgumentException or InvalidCastException or InvalidDataException) { return false; }
+        catch (Exception error) when (error is ArgumentException or InvalidCastException or InvalidDataException)
+        {
+            return false;
+        }
     }
     internal void Journal(Guid token, DriverRequest request, byte[] bytes)
     {
-        if (request.Command is not (DriverCommand.Stage or DriverCommand.Activate) || !bytes.SequenceEqual(DailyDriverWire.Encode(request)) || request.Command == DriverCommand.Stage && request.PublicationId != token)
+        if (request.Command is not (DriverCommand.Stage or DriverCommand.Activate) ||
+            !bytes.SequenceEqual(DailyDriverWire.Encode(request)) ||
+            request.Command == DriverCommand.Stage && request.PublicationId != token)
             throw new InvalidDataException();
         using var db = Open();
         Verify(db, owner);
@@ -347,7 +378,9 @@ internal sealed class DailyStore
         cmd.Transaction = tx;
         cmd.CommandText = "SELECT body FROM daily_state WHERE id=1";
         var state = Parse<DailyRoutingState>((byte[])cmd.ExecuteScalar()!);
-        if (state.State != ExperimentalRunState.Starting || state.RunId != candidate.RunId || state.SavedRevision != candidate.SavedRevision || !Bytes(state.SavedConfiguration!).SequenceEqual(Bytes(candidate.Configuration)))
+        if (state.State != ExperimentalRunState.Starting ||
+            state.RunId != candidate.RunId || state.SavedRevision != candidate.SavedRevision ||
+            !Bytes(state.SavedConfiguration!).SequenceEqual(Bytes(candidate.Configuration)))
             throw new InvalidDataException("Original accepted start changed.");
         cmd.CommandText = "SELECT COUNT(*) FROM daily_publications";
         if ((long)cmd.ExecuteScalar()! >= 256)
@@ -375,15 +408,25 @@ internal sealed class DailyStore
         cmd.CommandText = "SELECT body FROM daily_state WHERE id=1";
         var state = Parse<DailyRoutingState>((byte[])cmd.ExecuteScalar()!);
         ValidateState(state);
-        bool initial = state.State == ExperimentalRunState.Starting && state.ApplyPhase == DailyApplyPhase.None && value.OperationId is null && value.ExpectedNativeRevision == 0 && value.ExpectedPublicationId == Guid.Empty && value.NativeRevision == 1;
-        bool applying = state.State == ExperimentalRunState.Unknown && state.ApplyPhase == DailyApplyPhase.Applying && value.OperationId is { } operation && operation == state.ApplyOperationId && value.ExpectedNativeRevision > 0 && value.ExpectedPublicationId != Guid.Empty;
-        if ((!initial && !applying) || state.RunId != value.RunId || state.SavedRevision != value.SavedRevision || !Bytes(state.SavedConfiguration).SequenceEqual(Bytes(value.Configuration)))
+        bool initial = state.State == ExperimentalRunState.Starting &&
+            state.ApplyPhase == DailyApplyPhase.None && value.OperationId is null && value.ExpectedNativeRevision == 0 &&
+            value.ExpectedPublicationId == Guid.Empty && value.NativeRevision == 1;
+        bool applying = state.State == ExperimentalRunState.Unknown &&
+            state.ApplyPhase == DailyApplyPhase.Applying && value.OperationId is { } operation &&
+            operation == state.ApplyOperationId && value.ExpectedNativeRevision > 0 && value.ExpectedPublicationId != Guid.Empty;
+        if ((!initial && !applying) ||
+            state.RunId != value.RunId || state.SavedRevision != value.SavedRevision ||
+            !Bytes(state.SavedConfiguration).SequenceEqual(Bytes(value.Configuration)))
             throw new InvalidDataException("Preparation is not the original accepted configuration/operation.");
         cmd.CommandText = "SELECT run,instance,revision,configuration,ordinal_map,stage_template,stage_request,activate_request FROM daily_publications WHERE token=$token";
         cmd.Parameters.AddWithValue("$token", value.PublicationId.ToString("D"));
         using var row = cmd.ExecuteReader();
         var ordinals = value.Configuration.Rules.Where(r => r.Enabled).Select((r, i) => new DailyOrdinal((uint)i, r.Id, r.Action, r.UpstreamId)).ToArray();
-        if (!row.Read() || row.GetString(0) != value.RunId.ToString("D") || row.GetString(1) != value.InstanceId.ToString("D") || row.GetInt64(2) != checked((long)value.NativeRevision) || !((byte[])row[3]).SequenceEqual(Bytes(value.Configuration)) || !((byte[])row[4]).SequenceEqual(Bytes(ordinals)) || !((byte[])row[5]).SequenceEqual(value.StageTemplate) || !row.IsDBNull(6) || !row.IsDBNull(7))
+        if (!row.Read() ||
+            row.GetString(0) != value.RunId.ToString("D") || row.GetString(1) != value.InstanceId.ToString("D") ||
+            row.GetInt64(2) != checked((long)value.NativeRevision) ||
+            !((byte[])row[3]).SequenceEqual(Bytes(value.Configuration)) || !((byte[])row[4]).SequenceEqual(Bytes(ordinals)) ||
+            !((byte[])row[5]).SequenceEqual(value.StageTemplate) || !row.IsDBNull(6) || !row.IsDBNull(7))
             throw new InvalidDataException("Original un-dispatched preparation journal differs.");
         // This read does not authorize dispatch or mark any publication active.
     }
@@ -396,7 +439,15 @@ internal sealed class DailyStore
     internal void VerifyExpectedReady(DailyRuntimeIdentity value, DailyPublishCommand command, DailyPublication candidate)
     {
         var request = command.Candidate;
-        if (request.RunId != candidate.RunId || request.InstanceId != candidate.InstanceId || request.PublicationId != candidate.Token || request.NativeRevision != candidate.NativeRevision || request.SavedRevision != candidate.SavedRevision || request.ExpectedNativeRevision != candidate.NativeRevision - 1 || !Bytes(request.Configuration).SequenceEqual(Bytes(candidate.Configuration)) || !request.StageTemplate.SequenceEqual(candidate.StageBytes) || value.RunId != candidate.RunId || value.InstanceId != candidate.InstanceId || value.PublicationId != candidate.Token || value.NativeRevision != checked((long)candidate.NativeRevision) || value.SavedRevision != candidate.SavedRevision || candidate.Policy.Relay is { } relay && value.ListenerPort != relay.PortV4)
+        if (request.RunId != candidate.RunId ||
+            request.InstanceId != candidate.InstanceId || request.PublicationId != candidate.Token ||
+            request.NativeRevision != candidate.NativeRevision || request.SavedRevision != candidate.SavedRevision ||
+            request.ExpectedNativeRevision != candidate.NativeRevision - 1 ||
+            !Bytes(request.Configuration).SequenceEqual(Bytes(candidate.Configuration)) ||
+            !request.StageTemplate.SequenceEqual(candidate.StageBytes) || value.RunId != candidate.RunId ||
+            value.InstanceId != candidate.InstanceId || value.PublicationId != candidate.Token ||
+            value.NativeRevision != checked((long)candidate.NativeRevision) || value.SavedRevision != candidate.SavedRevision ||
+            candidate.Policy.Relay is { } relay && value.ListenerPort != relay.PortV4)
             throw new InvalidDataException("Expected publication tuple differs.");
         using var db = Open();
         Verify(db, owner);
@@ -406,16 +457,33 @@ internal sealed class DailyStore
         cmd.CommandText = "SELECT body FROM daily_state WHERE id=1";
         var state = Parse<DailyRoutingState>((byte[])cmd.ExecuteScalar()!);
         ValidateState(state);
-        if (request.OperationId is null || state.ApplyOperationId != request.OperationId || state.RunId != candidate.RunId || state.SavedRevision < candidate.SavedRevision || state.SavedRevision == candidate.SavedRevision && !Bytes(state.SavedConfiguration).SequenceEqual(Bytes(candidate.Configuration)) || state.ApplyPhase is not (DailyApplyPhase.Applying or DailyApplyPhase.Unknown or DailyApplyPhase.Confirmed))
+        if (request.OperationId is null ||
+            state.ApplyOperationId != request.OperationId || state.RunId != candidate.RunId ||
+            state.SavedRevision < candidate.SavedRevision ||
+            state.SavedRevision == candidate.SavedRevision &&
+            !Bytes(state.SavedConfiguration).SequenceEqual(Bytes(candidate.Configuration)) ||
+            state.ApplyPhase is not (DailyApplyPhase.Applying or DailyApplyPhase.Unknown or DailyApplyPhase.Confirmed))
             throw new InvalidDataException("Expected operation changed.");
-        if (state.ActivePublicationId is not null && (state.ActivePublicationId != candidate.Token || state.NativeRevision != value.NativeRevision || state.ActiveSavedRevision != candidate.SavedRevision || !Bytes(state.ActiveConfiguration).SequenceEqual(Bytes(candidate.Configuration))))
+        if (state.ActivePublicationId is not null &&
+            (state.ActivePublicationId != candidate.Token ||
+            state.NativeRevision != value.NativeRevision || state.ActiveSavedRevision != candidate.SavedRevision ||
+            !Bytes(state.ActiveConfiguration).SequenceEqual(Bytes(candidate.Configuration))))
             throw new InvalidDataException("Different current active publication.");
         VerifyExpectedRow(cmd, candidate);
     }
     internal void VerifyRejectedReady(DailyRuntimeIdentity value, DailyPublishCommand command, DailyPublication candidate, DailyRoutingState before)
     {
         var request = command.Candidate;
-        if (value.RunId != before.RunId || value.PublicationId != before.ActivePublicationId || value.NativeRevision != before.NativeRevision || value.SavedRevision != before.ActiveSavedRevision || value.InstanceId != candidate.InstanceId || value.RunId != candidate.RunId || request.RunId != candidate.RunId || request.InstanceId != candidate.InstanceId || request.PublicationId != candidate.Token || request.NativeRevision != candidate.NativeRevision || request.SavedRevision != candidate.SavedRevision || !Bytes(request.Configuration).SequenceEqual(Bytes(candidate.Configuration)) || !request.StageTemplate.SequenceEqual(candidate.StageBytes) || request.ExpectedPublicationId != value.PublicationId || request.ExpectedNativeRevision != checked((ulong)value.NativeRevision) || candidate.Policy.Relay is { } relay && value.ListenerPort != relay.PortV4)
+        if (value.RunId != before.RunId ||
+            value.PublicationId != before.ActivePublicationId || value.NativeRevision != before.NativeRevision ||
+            value.SavedRevision != before.ActiveSavedRevision || value.InstanceId != candidate.InstanceId ||
+            value.RunId != candidate.RunId || request.RunId != candidate.RunId || request.InstanceId != candidate.InstanceId ||
+            request.PublicationId != candidate.Token || request.NativeRevision != candidate.NativeRevision ||
+            request.SavedRevision != candidate.SavedRevision ||
+            !Bytes(request.Configuration).SequenceEqual(Bytes(candidate.Configuration)) ||
+            !request.StageTemplate.SequenceEqual(candidate.StageBytes) || request.ExpectedPublicationId != value.PublicationId ||
+            request.ExpectedNativeRevision != checked((ulong)value.NativeRevision) ||
+            candidate.Policy.Relay is { } relay && value.ListenerPort != relay.PortV4)
             throw new InvalidDataException("Rejected prior identity differs.");
         using var db = Open();
         Verify(db, owner);
@@ -426,15 +494,27 @@ internal sealed class DailyStore
         var state = Parse<DailyRoutingState>((byte[])cmd.ExecuteScalar()!);
         ValidateState(state);
         bool pending = state.State == ExperimentalRunState.Unknown && state.ApplyPhase == DailyApplyPhase.Applying && state.ActivePublicationId is null;
-        bool rejected = state.State == ExperimentalRunState.Running && state.ApplyPhase == DailyApplyPhase.Rejected && state.ActivePublicationId == value.PublicationId && state.NativeRevision == value.NativeRevision && state.ActiveSavedRevision == value.SavedRevision && Bytes(state.ActiveConfiguration).SequenceEqual(Bytes(before.ActiveConfiguration));
-        if (request.OperationId is null || state.ApplyOperationId != request.OperationId || state.RunId != value.RunId || (!pending && !rejected) || state.SavedRevision < candidate.SavedRevision || state.SavedRevision == candidate.SavedRevision && !Bytes(state.SavedConfiguration).SequenceEqual(Bytes(candidate.Configuration)))
+        bool rejected = state.State == ExperimentalRunState.Running &&
+            state.ApplyPhase == DailyApplyPhase.Rejected && state.ActivePublicationId == value.PublicationId &&
+            state.NativeRevision == value.NativeRevision && state.ActiveSavedRevision == value.SavedRevision &&
+            Bytes(state.ActiveConfiguration).SequenceEqual(Bytes(before.ActiveConfiguration));
+        if (request.OperationId is null ||
+            state.ApplyOperationId != request.OperationId || state.RunId != value.RunId ||
+            (!pending && !rejected) || state.SavedRevision < candidate.SavedRevision ||
+            state.SavedRevision == candidate.SavedRevision &&
+            !Bytes(state.SavedConfiguration).SequenceEqual(Bytes(candidate.Configuration)))
             throw new InvalidDataException("Rejected operation changed.");
         VerifyExpectedRow(cmd, candidate, false);
         cmd.Parameters.Clear();
         cmd.CommandText = "SELECT run,instance,revision,configuration,stage_request,activate_request FROM daily_publications WHERE token=$token";
         cmd.Parameters.AddWithValue("$token", value.PublicationId.ToString("D"));
         using var row = cmd.ExecuteReader();
-        if (!row.Read() || row.GetString(0) != value.RunId.ToString("D") || row.GetString(1) != value.InstanceId.ToString("D") || row.GetInt64(2) != value.NativeRevision || !((byte[])row[3]).SequenceEqual(Bytes(before.ActiveConfiguration)) || row.IsDBNull(4) || row.IsDBNull(5) || System.Buffers.Binary.BinaryPrimitives.ReadUInt16LittleEndian(((byte[])row[4]).AsSpan(144)) != value.ListenerPort)
+        if (!row.Read() ||
+            row.GetString(0) != value.RunId.ToString("D") || row.GetString(1) != value.InstanceId.ToString("D") ||
+            row.GetInt64(2) != value.NativeRevision ||
+            !((byte[])row[3]).SequenceEqual(Bytes(before.ActiveConfiguration)) || row.IsDBNull(4) ||
+            row.IsDBNull(5) ||
+            System.Buffers.Binary.BinaryPrimitives.ReadUInt16LittleEndian(((byte[])row[4]).AsSpan(144)) != value.ListenerPort)
             throw new InvalidDataException("Rejected prior journal differs.");
     }
     private static void VerifyExpectedRow(SqliteCommand cmd, DailyPublication p, bool requireActivate = true, IDailyAttributedRuntime? attributed = null)
@@ -443,7 +523,11 @@ internal sealed class DailyStore
         cmd.CommandText = "SELECT run,instance,revision,configuration,ordinal_map,stage_template,stage_request,activate_request FROM daily_publications WHERE token=$token";
         cmd.Parameters.AddWithValue("$token", p.Token.ToString("D"));
         using var row = cmd.ExecuteReader();
-        if (!row.Read() || row.GetString(0) != p.RunId.ToString("D") || row.GetString(1) != p.InstanceId.ToString("D") || row.GetInt64(2) != checked((long)p.NativeRevision) || !((byte[])row[3]).SequenceEqual(Bytes(p.Configuration)) || !((byte[])row[4]).SequenceEqual(Bytes(p.Ordinals)) || !((byte[])row[5]).SequenceEqual(p.StageBytes))
+        if (!row.Read() ||
+            row.GetString(0) != p.RunId.ToString("D") || row.GetString(1) != p.InstanceId.ToString("D") ||
+            row.GetInt64(2) != checked((long)p.NativeRevision) ||
+            !((byte[])row[3]).SequenceEqual(Bytes(p.Configuration)) || !((byte[])row[4]).SequenceEqual(Bytes(p.Ordinals)) ||
+            !((byte[])row[5]).SequenceEqual(p.StageBytes))
             throw new InvalidDataException("Expected publication journal differs.");
         if (attributed is not null)
         {
@@ -459,10 +543,23 @@ internal sealed class DailyStore
             throw new InvalidDataException();
         byte[] template = p.StageBytes;
         stage.AsSpan(16, 8).CopyTo(template.AsSpan(16));
-        if (!stage.SequenceEqual(template) || activate is not null && !activate.SequenceEqual(DailyDriverWire.Encode(new(DriverCommand.Activate, System.Buffers.Binary.BinaryPrimitives.ReadUInt64LittleEndian(activate.AsSpan(16)), p.NativeRevision - 1, p.NativeRevision))))
+        if (!stage.SequenceEqual(template) ||
+            activate is not null &&
+            !activate.SequenceEqual(DailyDriverWire.Encode(new(
+            DriverCommand.Activate,
+            System.Buffers.Binary.BinaryPrimitives.ReadUInt64LittleEndian(activate.AsSpan(16)),
+            p.NativeRevision - 1,
+            p.NativeRevision))))
             throw new InvalidDataException("Expected native intent differs.");
     }
-    internal DailyRoutingState CompleteApply(Guid operation, DailyPublication p, DailyRoutingState before, DailyPublishOutcome outcome, bool healthy, bool stopping, IDailyAttributedRuntime? attributed = null)
+    internal DailyRoutingState CompleteApply(
+        Guid operation,
+        DailyPublication p,
+        DailyRoutingState before,
+        DailyPublishOutcome outcome,
+        bool healthy,
+        bool stopping,
+        IDailyAttributedRuntime? attributed = null)
     {
         byte[] committed;
         ValidateState(before);
@@ -478,7 +575,14 @@ internal sealed class DailyStore
             byte[] original = (byte[])cmd.ExecuteScalar()!;
             var latest = Parse<DailyRoutingState>(original);
             ValidateState(latest);
-            if (latest.RunId != p.RunId || latest.ApplyOperationId != operation || latest.ApplyPhase != DailyApplyPhase.Applying || latest.State != ExperimentalRunState.Unknown || latest.ActivePublicationId is not null || latest.SavedRevision < p.SavedRevision || latest.SavedRevision == p.SavedRevision && !Bytes(latest.SavedConfiguration).SequenceEqual(Bytes(p.Configuration)) || before.RunId != p.RunId || before.ActivePublicationId is null || before.NativeRevision is null || p.NativeRevision != checked((ulong)before.NativeRevision + 1))
+            if (latest.RunId != p.RunId ||
+                latest.ApplyOperationId != operation || latest.ApplyPhase != DailyApplyPhase.Applying ||
+                latest.State != ExperimentalRunState.Unknown || latest.ActivePublicationId is not null ||
+                latest.SavedRevision < p.SavedRevision ||
+                latest.SavedRevision == p.SavedRevision &&
+                !Bytes(latest.SavedConfiguration).SequenceEqual(Bytes(p.Configuration)) ||
+                before.RunId != p.RunId || before.ActivePublicationId is null || before.NativeRevision is null ||
+                p.NativeRevision != checked((ulong)before.NativeRevision + 1))
                 throw new InvalidDataException("Apply result CAS lost.");
             var next = latest with
             {
@@ -500,7 +604,9 @@ internal sealed class DailyStore
             else if (!stopping && outcome == DailyPublishOutcome.Observed && healthy)
             {
                 VerifyExpectedRow(cmd, p, attributed: attributed);
-                if (attributed is not null && (p.SavedRevision != checked(before.SavedRevision + 1) || !attributed.NativeGateVerified || !attributed.IsPublished(p) || !attributed.NativeGateVerified))
+                if (attributed is not null &&
+                    (p.SavedRevision != checked(before.SavedRevision + 1) ||
+                    !attributed.NativeGateVerified || !attributed.IsPublished(p) || !attributed.NativeGateVerified))
                     throw new InvalidDataException("Original attributed publication is not confirmed.");
                 next = latest with
                 {
@@ -536,7 +642,9 @@ internal sealed class DailyStore
         cmd.CommandText = "SELECT run,instance,revision,stage_request,activate_request,configuration FROM daily_publications WHERE token=$token";
         cmd.Parameters.AddWithValue("$token", value.PublicationId.ToString("D"));
         using var row = cmd.ExecuteReader();
-        if (!row.Read() || row.GetString(0) != value.RunId.ToString("D") || row.GetString(1) != value.InstanceId.ToString("D") || row.GetInt64(2) != value.NativeRevision || row.IsDBNull(3) || row.IsDBNull(4))
+        if (!row.Read() ||
+            row.GetString(0) != value.RunId.ToString("D") || row.GetString(1) != value.InstanceId.ToString("D") ||
+            row.GetInt64(2) != value.NativeRevision || row.IsDBNull(3) || row.IsDBNull(4))
             throw new InvalidDataException("No original dispatched publication journal.");
         byte[] stage = (byte[])row[3];
         int port = System.Buffers.Binary.BinaryPrimitives.ReadUInt16LittleEndian(stage.AsSpan(144));
@@ -549,7 +657,9 @@ internal sealed class DailyStore
         {
             // A saved draft may advance while a confirmed/rejected publication remains active.
             // Never authorize another journalled token merely because its config is the draft.
-            if (state.ActivePublicationId != value.PublicationId || state.NativeRevision != value.NativeRevision || state.ActiveSavedRevision != value.SavedRevision || !Bytes(state.ActiveConfiguration).SequenceEqual((byte[])row[5]))
+            if (state.ActivePublicationId != value.PublicationId ||
+                state.NativeRevision != value.NativeRevision || state.ActiveSavedRevision != value.SavedRevision ||
+                !Bytes(state.ActiveConfiguration).SequenceEqual((byte[])row[5]))
                 throw new InvalidDataException("Current active publication identity lost.");
         }
         else
@@ -560,16 +670,28 @@ internal sealed class DailyStore
                 return;
             // Preserve first readiness / no-Apply shutdown evidence. Applying/unknown Apply needs
             // an operation-bound proof not implemented here; it cannot bootstrap from saved data.
-            if (state.State is not (ExperimentalRunState.Starting or ExperimentalRunState.Unknown) || state.ApplyPhase != DailyApplyPhase.None || state.SavedRevision != value.SavedRevision || !Bytes(state.SavedConfiguration).SequenceEqual((byte[])row[5]))
+            if (state.State is not (ExperimentalRunState.Starting or ExperimentalRunState.Unknown) ||
+                state.ApplyPhase != DailyApplyPhase.None || state.SavedRevision != value.SavedRevision ||
+                !Bytes(state.SavedConfiguration).SequenceEqual((byte[])row[5]))
                 throw new InvalidDataException("Original accepted saved identity lost.");
         }
     }
     internal static void ValidateState(DailyRoutingState s)
     {
         bool active = s.ActiveConfiguration is not null || s.ActivePublicationId is not null || s.ActiveSavedRevision is not null || s.NativeRevision is not null;
-        if (!Enum.IsDefined(s.State) || !Enum.IsDefined(s.ApplyPhase) || s.SavedRevision < 0 || (s.SavedRevision == 0) != (s.SavedConfiguration is null) || s.SavedConfiguration is not null && DailyRoutingValidation.Validate(s.SavedConfiguration).Count != 0 || s.RunId == Guid.Empty || s.ActivePublicationId == Guid.Empty || s.ApplyOperationId == Guid.Empty || s.ReasonCode?.Length > 128)
+        if (!Enum.IsDefined(s.State) ||
+            !Enum.IsDefined(s.ApplyPhase) || s.SavedRevision < 0 ||
+            (s.SavedRevision == 0) != (s.SavedConfiguration is null) ||
+            s.SavedConfiguration is not null &&
+            DailyRoutingValidation.Validate(s.SavedConfiguration).Count != 0 ||
+            s.RunId == Guid.Empty || s.ActivePublicationId == Guid.Empty || s.ApplyOperationId == Guid.Empty ||
+            s.ReasonCode?.Length > 128)
             throw new InvalidDataException("Invalid daily state.");
-        if (active && (s.RunId is null || s.ActiveConfiguration is null || s.ActivePublicationId is null || s.ActiveSavedRevision is null or < 1 || s.ActiveSavedRevision > s.SavedRevision || s.NativeRevision is null or < 1 || DailyRoutingValidation.Validate(s.ActiveConfiguration).Count != 0))
+        if (active &&
+            (s.RunId is null ||
+            s.ActiveConfiguration is null || s.ActivePublicationId is null || s.ActiveSavedRevision is null or < 1 ||
+            s.ActiveSavedRevision > s.SavedRevision || s.NativeRevision is null or < 1 ||
+            DailyRoutingValidation.Validate(s.ActiveConfiguration).Count != 0))
             throw new InvalidDataException("Partial active identity.");
         if (s.State == ExperimentalRunState.Running && !active ||
             (s.State is ExperimentalRunState.Idle or ExperimentalRunState.Stopped or ExperimentalRunState.Unavailable or ExperimentalRunState.Unknown) && active ||

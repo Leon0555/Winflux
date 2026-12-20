@@ -32,7 +32,9 @@ internal sealed partial class Program
         var hits = new[] { 0, 46, 92, 240 }.Select(dx => Hit(cx - (int)(dx * dpi), cy)).ToArray();
         int result = DwmGetWindowAttribute(hwnd, 5, out var buttons, 16);
         var cornerStatus = GetCornerPreference(hwnd, CornerPreference, out int preference, sizeof(int));
-        File.AppendAllText(Path.Combine(output, "frame.txt"), $"{name} corners={cornerStatus:X8}/{preference} smooth={smoothRail} {result} {buttons.left},{buttons.top},{buttons.right},{buttons.bottom} hit {string.Join(',', hits)} theme={frameTheme}" + Environment.NewLine);
+        File.AppendAllText(
+            Path.Combine(output, "frame.txt"),
+            $"{name} corners={cornerStatus:X8}/{preference} smooth={smoothRail} {result} {buttons.left},{buttons.top},{buttons.right},{buttons.bottom} hit {string.Join(',', hits)} theme={frameTheme}" + Environment.NewLine);
         using var bmp = new Bitmap(r.right - r.left, r.bottom - r.top, PixelFormat.Format32bppRgb);
         using (var g = Graphics.FromImage(bmp))
         {
@@ -42,7 +44,10 @@ internal sealed partial class Program
                 if (!PrintWindow(hwnd, dc, 2))
                     throw new InvalidOperationException("Preview capture unavailable");
             }
-            finally { g.ReleaseHdc(dc); }
+            finally
+            {
+                g.ReleaseHdc(dc);
+            }
         }
         // PrintWindow excludes DWM-rendered caption glyphs. Read only our own
         // visible title strip. Skip this check if it is occluded or off screen.
@@ -77,7 +82,9 @@ internal sealed partial class Program
                 int[] shades ={bmp.GetPixel(x,Pixel(14)).R,bmp.GetPixel(Pixel(2),Pixel(90)).R,
                     bmp.GetPixel(bmp.Width-Pixel(3),Pixel(90)).R,bmp.GetPixel(x,bmp.Height-Pixel(3)).R,
                     bmp.GetPixel(x,y).R,bmp.GetPixel(Pixel(60),Pixel(25)).R,bmp.GetPixel(Pixel(60),Pixel(36)).R};
-                File.AppendAllText(Path.Combine(output, "frame.txt"), $"{name} top,left,right,bottom,web,railTop,railWeb={string.Join(',', shades)}" + Environment.NewLine);
+                File.AppendAllText(
+                    Path.Combine(output, "frame.txt"),
+                    $"{name} top,left,right,bottom,web,railTop,railWeb={string.Join(',', shades)}" + Environment.NewLine);
             }
             bool join = Rail(25) == Rail(36) && Rail(25) != Rail(10);
             File.AppendAllText(Path.Combine(output, "frame.txt"), $"{name} railJoin={join}" + Environment.NewLine);

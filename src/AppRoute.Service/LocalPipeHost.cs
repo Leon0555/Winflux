@@ -19,7 +19,12 @@ public static class LocalSecurity
         // Preserve the Windows-assigned owner. Restrict the DACL without asking
         // for WRITE_OWNER, which is unnecessary and unavailable in some workspaces.
         foreach (var sid in new[] { ownerSid, "S-1-5-18" })
-            security.AddAccessRule(new FileSystemAccessRule(new SecurityIdentifier(sid), FileSystemRights.FullControl, InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit, PropagationFlags.None, AccessControlType.Allow));
+            security.AddAccessRule(new FileSystemAccessRule(
+                new SecurityIdentifier(sid),
+                FileSystemRights.FullControl,
+                InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit,
+                PropagationFlags.None,
+                AccessControlType.Allow));
         directory.SetAccessControl(security);
         foreach (string name in new[] { "workspace.db", "workspace.db-journal", "workspace.db-wal", "workspace.db-shm" })
         {
@@ -53,7 +58,11 @@ public sealed class LocalPipeHost(ControlService service, string ownerSid)
                 // Read first: impersonation must use the security context of a client that has written to this pipe.
                 byte[] bytes = await WireProtocol.ReadFrameAsync(pipe, deadline.Token);
                 string? caller = null;
-                pipe.RunAsClient(() => { using var identity = WindowsIdentity.GetCurrent(true); caller = identity?.User?.Value; });
+                pipe.RunAsClient(() =>
+                {
+                    using var identity = WindowsIdentity.GetCurrent(true);
+                    caller = identity?.User?.Value;
+                });
                 var response = service.Handle(bytes, caller ?? "");
                 await WireProtocol.WriteFrameAsync(pipe, response, deadline.Token);
             }
@@ -86,18 +95,35 @@ public sealed class LocalPipeHost(ControlService service, string ownerSid)
             {
                 return new NamedPipeServerStream(PipeDirection.InOut, true, false, handle);
             }
-            catch { handle.Dispose(); throw; }
+            catch
+            {
+                handle.Dispose();
+                throw;
+            }
         }
-        finally { LocalFree(descriptor); }
+        finally
+        {
+            LocalFree(descriptor);
+        }
     }
     [StructLayout(LayoutKind.Sequential)]
     private struct SecurityAttributes
     {
-        public int Length; public IntPtr Descriptor; public int InheritHandle;
+        public int Length;
+        public IntPtr Descriptor;
+        public int InheritHandle;
     }
     [DllImport("advapi32.dll", EntryPoint = "ConvertStringSecurityDescriptorToSecurityDescriptorW", CharSet = CharSet.Unicode, SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)] private static extern bool ConvertStringSecurityDescriptorToSecurityDescriptor(string sddl, uint revision, out IntPtr descriptor, out uint size);
     [DllImport("kernel32.dll", EntryPoint = "CreateNamedPipeW", CharSet = CharSet.Unicode, SetLastError = true)]
-    private static extern SafePipeHandle CreateNamedPipe(string name, uint openMode, uint pipeMode, uint instances, uint outBuffer, uint inBuffer, uint timeout, ref SecurityAttributes attributes);
+    private static extern SafePipeHandle CreateNamedPipe(
+        string name,
+        uint openMode,
+        uint pipeMode,
+        uint instances,
+        uint outBuffer,
+        uint inBuffer,
+        uint timeout,
+        ref SecurityAttributes attributes);
     [DllImport("kernel32.dll")] private static extern IntPtr LocalFree(IntPtr memory);
 }

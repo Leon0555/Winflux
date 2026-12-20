@@ -19,7 +19,12 @@ public static class ExperimentalProtocol
         RespectRequiredConstructorParameters = true,
         NumberHandling = JsonNumberHandling.Strict,
         UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
-        Converters = { new StrictExperimentalEnumConverter<ExperimentalProxyKind>(), new StrictExperimentalEnumConverter<ExperimentalAction>(), new StrictExperimentalEnumConverter<ExperimentalRunState>() }
+        Converters =
+        {
+            new StrictExperimentalEnumConverter<ExperimentalProxyKind>(),
+            new StrictExperimentalEnumConverter<ExperimentalAction>(),
+            new StrictExperimentalEnumConverter<ExperimentalRunState>()
+        }
     };
 
     // Strict parsing is mandatory at both pipe endpoints, before operation-specific validation.
@@ -123,7 +128,8 @@ public sealed record ExperimentalResponse
 public sealed record ExperimentalError(string Code, string Message, bool Retryable, string? Field = null);
 public sealed record ExperimentalProxy
 {
-    [JsonRequired] public ExperimentalProxyKind Kind { get; init; } = ExperimentalProxyKind.Socks5; public required string Ipv4
+    [JsonRequired] public ExperimentalProxyKind Kind { get; init; } = ExperimentalProxyKind.Socks5;
+    public required string Ipv4
     {
         get; init;
     }
@@ -299,7 +305,10 @@ public static class ExperimentalValidation
                     break;
             }
         }
-        catch (JsonException) { Error("payload"); }
+        catch (JsonException)
+        {
+            Error("payload");
+        }
         return errors;
     }
     public static IReadOnlyList<ExperimentalError> ValidateResponse(ExperimentalResponse? response, Guid expectedRequestId)
@@ -320,7 +329,8 @@ public static class ExperimentalValidation
             if (response.Error is not null || response.Payload is not { ValueKind: JsonValueKind.Object })
                 Error("payload");
         }
-        else if (response.Payload is not null || response.Error is null || string.IsNullOrWhiteSpace(response.Error.Code) || string.IsNullOrWhiteSpace(response.Error.Message))
+        else if (response.Payload is not null ||
+            response.Error is null || string.IsNullOrWhiteSpace(response.Error.Code) || string.IsNullOrWhiteSpace(response.Error.Message))
             Error("error");
         return errors;
     }
@@ -339,7 +349,8 @@ public static class ExperimentalValidation
             Error("savedRevision");
         if (state.SavedConfiguration is not null && ValidateConfiguration(state.SavedConfiguration).Count != 0)
             Error("savedConfiguration");
-        if (state.RunId == Guid.Empty || state.AppliedSavedRevision is <= 0 || state.ObservedNativeRevision is <= 0 || state.AppliedSavedRevision > state.SavedRevision)
+        if (state.RunId == Guid.Empty ||
+            state.AppliedSavedRevision is <= 0 || state.ObservedNativeRevision is <= 0 || state.AppliedSavedRevision > state.SavedRevision)
             Error("run");
         if (state.RunId is null && (state.AppliedSavedRevision is not null || state.ObservedNativeRevision is not null))
             Error("runId");
@@ -347,7 +358,9 @@ public static class ExperimentalValidation
             Error("run");
         if (state.State == ExperimentalRunState.Running && (state.RunId is null || state.AppliedSavedRevision is null || state.ObservedNativeRevision is null))
             Error("run");
-        if (state.State is ExperimentalRunState.Idle or ExperimentalRunState.Unavailable && (state.RunId is not null || state.AppliedSavedRevision is not null || state.ObservedNativeRevision is not null))
+        if (state.State is ExperimentalRunState.Idle or ExperimentalRunState.Unavailable &&
+            (state.RunId is not null ||
+            state.AppliedSavedRevision is not null || state.ObservedNativeRevision is not null))
             Error("run");
         return errors;
     }
@@ -367,14 +380,19 @@ public static class ExperimentalValidation
         }
         if (c.SchemaVersion != ExperimentalProtocol.SchemaVersion)
             Error("payload.configuration.schemaVersion");
-        if (c.Proxy is null || c.Proxy.Kind is not (ExperimentalProxyKind.Socks5 or ExperimentalProxyKind.HttpConnect) || !IPAddress.TryParse(c.Proxy.Ipv4, out var ip) || ip.AddressFamily != AddressFamily.InterNetwork || ip.ToString() != c.Proxy.Ipv4 || ip.GetAddressBytes()[0] is 0 or >= 224 || c.Proxy.Port is < 1 or > 65535)
+        if (c.Proxy is null ||
+            c.Proxy.Kind is not (ExperimentalProxyKind.Socks5 or ExperimentalProxyKind.HttpConnect) ||
+            !IPAddress.TryParse(c.Proxy.Ipv4, out var ip) || ip.AddressFamily != AddressFamily.InterNetwork ||
+            ip.ToString() != c.Proxy.Ipv4 || ip.GetAddressBytes()[0] is 0 or >= 224 || c.Proxy.Port is < 1 or > 65535)
             Error("payload.configuration.proxy");
         if (c.Rules is null || c.Rules.Count is < 1 or > 32)
             Error("payload.configuration.rules");
         else
-        foreach (var rule in c.Rules)
-            if (rule is null || !Enum.IsDefined(rule.Action) || string.IsNullOrWhiteSpace(rule.Executable) || rule.Executable.Length > 1024 || rule.Executable.Any(char.IsControl))
-                Error("payload.configuration.rules");
+            foreach (var rule in c.Rules)
+                if (rule is null ||
+                    !Enum.IsDefined(rule.Action) || string.IsNullOrWhiteSpace(rule.Executable) || rule.Executable.Length > 1024 ||
+                    rule.Executable.Any(char.IsControl))
+                    Error("payload.configuration.rules");
         if (c.Acknowledge is not { UnmatchedDirect: true, LoopbackExempt: true, MatchedNonTcpBlocked: true, ProxyIpv6Blocked: true, PrivateBypassNotImplemented: true })
             Error("payload.configuration.acknowledge");
     }

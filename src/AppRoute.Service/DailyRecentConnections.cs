@@ -6,7 +6,8 @@ namespace AppRoute.Service;
 internal sealed class DailyRecentConnections
 {
     private const int RecordLockTimeoutMilliseconds = 50;
-    private readonly object sync = new(); private readonly Queue<DailyConnection> records = new();
+    private readonly object sync = new();
+    private readonly Queue<DailyConnection> records = new();
     // Only the current rules, never endpoint credentials or a copy of all publications.
     private sealed record Continuity(Guid Run, long Revision, Dictionary<Guid, long> Since);
     private Continuity? continuity;
@@ -29,7 +30,11 @@ internal sealed class DailyRecentConnections
         }
         Volatile.Write(ref continuity, new Continuity(id, revision, since));
     }
-    private Guid epoch = Guid.NewGuid(); private Guid? run, instance; private long sequence; private int available, remoteFailed; private DateTimeOffset? validUntil;
+    private Guid epoch = Guid.NewGuid();
+    private Guid? run, instance;
+    private long sequence;
+    private int available, remoteFailed;
+    private DateTimeOffset? validUntil;
     internal void Attach(Guid originalRun, Guid originalInstance)
     {
         if (!Monitor.TryEnter(sync))
@@ -54,8 +59,14 @@ internal sealed class DailyRecentConnections
             instance = originalInstance;
             Volatile.Write(ref available, 1);
         }
-        catch { Volatile.Write(ref available, 0); }
-        finally { Monitor.Exit(sync); }
+        catch
+        {
+            Volatile.Write(ref available, 0);
+        }
+        finally
+        {
+            Monitor.Exit(sync);
+        }
     }
     internal void Detach(Guid originalRun, Guid originalInstance)
     {
@@ -72,7 +83,10 @@ internal sealed class DailyRecentConnections
                 instance = null;
             }
         }
-        finally { Monitor.Exit(sync); }
+        finally
+        {
+            Monitor.Exit(sync);
+        }
     }
     internal void Record(Guid originalRun, Guid originalInstance, DailyRoute route, bool succeeded, DateTimeOffset? observedAt = null)
     {
@@ -85,7 +99,9 @@ internal sealed class DailyRecentConnections
         }
         try
         {
-            if (run != originalRun || instance != originalInstance || route.RuleId == Guid.Empty || route.Upstream.Id == Guid.Empty || string.IsNullOrEmpty(route.Executable))
+            if (run != originalRun ||
+                instance != originalInstance || route.RuleId == Guid.Empty || route.Upstream.Id == Guid.Empty ||
+                string.IsNullOrEmpty(route.Executable))
             {
                 Volatile.Write(ref available, 0);
                 return;
@@ -116,8 +132,14 @@ internal sealed class DailyRecentConnections
                 records.Dequeue();
             records.Enqueue(value);
         }
-        catch { Volatile.Write(ref available, 0); }
-        finally { Monitor.Exit(sync); }
+        catch
+        {
+            Volatile.Write(ref available, 0);
+        }
+        finally
+        {
+            Monitor.Exit(sync);
+        }
     }
     internal void Unavailable() => Volatile.Write(ref available, 0);
     internal void RemoteFailure()
@@ -140,7 +162,10 @@ internal sealed class DailyRecentConnections
             validUntil = null;
             Volatile.Write(ref remoteFailed, 0);
         }
-        finally { Monitor.Exit(sync); }
+        finally
+        {
+            Monitor.Exit(sync);
+        }
     }
     internal void RemoteLease(bool ended)
     {
@@ -153,7 +178,10 @@ internal sealed class DailyRecentConnections
         {
             validUntil = ended ? null : DateTimeOffset.UtcNow.AddSeconds(4);
         }
-        finally { Monitor.Exit(sync); }
+        finally
+        {
+            Monitor.Exit(sync);
+        }
     }
     internal DailyConnectionsResult Read(DailyGetConnectionsPayload query)
     {
@@ -172,7 +200,8 @@ internal sealed class DailyRecentConnections
                 Availability = healthy ? DailyConnectionAvailability.Available : DailyConnectionAvailability.Unavailable,
                 Epoch = epoch,
                 ThroughSequence = healthy && records.Count > 0 ? sequence : 0,
-                Connections = healthy ? records.Reverse().Where(r => (query.RuleId is null || r.RuleId == query.RuleId) && (query.UpstreamId is null || r.UpstreamId == query.UpstreamId)).Take(query.Limit).Select(Project).ToArray() : []
+                Connections = healthy ? records.Reverse().Where(r => (query.RuleId is null || r.RuleId == query.RuleId) &&
+                    (query.UpstreamId is null || r.UpstreamId == query.UpstreamId)).Take(query.Limit).Select(Project).ToArray() : []
             };
         }
     }

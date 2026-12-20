@@ -37,7 +37,8 @@ internal static class DesktopProduct
     [StructLayout(LayoutKind.Sequential)]
     struct FileInfo
     {
-        public uint size; public nint path, handle, subject;
+        public uint size;
+        public nint path, handle, subject;
     }
     [StructLayout(LayoutKind.Sequential)]
     struct TrustData
@@ -54,12 +55,15 @@ internal static class DesktopProduct
     [StructLayout(LayoutKind.Sequential)]
     struct ProviderCertificate
     {
-        public uint size; public nint context;
+        public uint size;
+        public nint context;
     }
     [StructLayout(LayoutKind.Sequential)]
     struct Certificate
     {
-        public uint encoding; public nint bytes; public uint length;
+        public uint encoding;
+        public nint bytes;
+        public uint length;
     }
     [DllImport("wintrust.dll", ExactSpelling = true)] static extern int WinVerifyTrust(nint hwnd, in Guid policy, ref TrustData data);
     [DllImport("wintrust.dll", ExactSpelling = true)] static extern nint WTHelperProvDataFromStateData(nint state);

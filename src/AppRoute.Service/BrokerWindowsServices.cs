@@ -19,7 +19,10 @@ internal static class BrokerWindowsServices
     [StructLayout(LayoutKind.Sequential)]
     private struct Config
     {
-        public uint Type, Start, Error; public IntPtr Binary, Group; public uint Tag; public IntPtr Dependencies, Account, Display;
+        public uint Type, Start, Error;
+        public IntPtr Binary, Group;
+        public uint Tag;
+        public IntPtr Dependencies, Account, Display;
     }
     internal static Handle Open(string service, uint rights)
     {
@@ -71,9 +74,21 @@ internal static class BrokerWindowsServices
                 throw new Win32Exception(Marshal.GetLastPInvokeError());
             var config = Marshal.PtrToStructure<Config>(memory);
             string actual = Text(config.Binary, memory, size);
-            ValidateConfiguration(config.Type, config.Start, actual, account is null ? null : Text(config.Account, memory, size), type, image, account, expectedStartType, attributedBroker);
+            ValidateConfiguration(
+                config.Type,
+                config.Start,
+                actual,
+                account is null ? null : Text(config.Account, memory, size),
+                type,
+                image,
+                account,
+                expectedStartType,
+                attributedBroker);
         }
-        finally { Marshal.FreeHGlobal(memory); }
+        finally
+        {
+            Marshal.FreeHGlobal(memory);
+        }
     }
     internal static void ValidateConfiguration(uint actualType, uint actualStart, string actualImage, string? actualAccount,
         uint expectedType, string expectedImage, string? expectedAccount = null, uint expectedStartType = 3, bool attributedBroker = false)
@@ -162,7 +177,10 @@ internal sealed partial class WindowsBrokerRuntime(BrokerInstallation installati
         using var driver = BrokerWindowsServices.Open("AppRoute", 1 | 4 | 16);
         BrokerWindowsServices.VerifyConfig(driver, 1, installation.DriverImage);
         Mutex? existing = null;
-        if (owned || BrokerWindowsServices.Query(driver).State != 1 || Directory.EnumerateFiles(installation.DataDirectory, "run-*.json").Any() || Mutex.TryOpenExisting(installation.WorkerMutex, out existing))
+        if (owned ||
+            BrokerWindowsServices.Query(driver).State != 1 ||
+            Directory.EnumerateFiles(installation.DataDirectory, "run-*.json").Any() ||
+            Mutex.TryOpenExisting(installation.WorkerMutex, out existing))
         {
             existing?.Dispose();
             throw new IOException("Existing driver/worker cannot be adopted.");
@@ -185,7 +203,14 @@ internal sealed partial class WindowsBrokerRuntime(BrokerInstallation installati
             throw new IOException("Unexpected driver state; unload refused.");
         DailyStopTrace.Call(StopDiagnostics, DailyStopPhase.DriverStop, () => BrokerWindowsServices.Stop(driver));
         uint? last = null;
-        await DailyStopTrace.Await(StopDiagnostics, DailyStopPhase.DriverWait, () => BrokerWindowsServices.WaitState(driver, 1, current => { if (last != current) { StopDiagnostics?.Record(DailyStopPhase.DriverWait, DailyStopResult.Observed, unchecked((int)current)); last = current; } }));
+        await DailyStopTrace.Await(StopDiagnostics, DailyStopPhase.DriverWait, () => BrokerWindowsServices.WaitState(driver, 1, current =>
+        {
+            if (last != current)
+            {
+                StopDiagnostics?.Record(DailyStopPhase.DriverWait, DailyStopResult.Observed, unchecked((int)current));
+                last = current;
+            }
+        }));
         owned = false;
     }
 }

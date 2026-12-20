@@ -17,11 +17,16 @@ internal sealed partial class WindowsBrokerRuntime
         if (!owned || run == Guid.Empty || savedRevision < 1)
             return false;
         var current = BrokerInstallation.LoadCurrent(readOnlyExistingRuntime: true);
-        if (current.OwnerSid != installation.OwnerSid || current.Root != installation.Root || current.ManifestSha256 != installation.ManifestSha256 || current.InstallMarkerSha256 != installation.InstallMarkerSha256)
+        if (current.OwnerSid != installation.OwnerSid ||
+            current.Root != installation.Root ||
+            current.ManifestSha256 != installation.ManifestSha256 ||
+            current.InstallMarkerSha256 != installation.InstallMarkerSha256)
             throw new InvalidDataException();
         using var broker = BrokerWindowsServices.Open(BrokerInstallation.ServiceName, 1 | 4);
         using var driver = BrokerWindowsServices.Open("AppRoute", 1 | 4);
-        var snapshot = new QuiescenceInstallation(current.OwnerSid, current.Root, current.Image, current.DriverImage, current.WorkerMutex, current.InstallMarkerSha256, current.ManifestSha256);
+        var snapshot = new QuiescenceInstallation(
+            current.OwnerSid, current.Root, current.Image, current.DriverImage, current.WorkerMutex,
+            current.InstallMarkerSha256, current.ManifestSha256);
         string database = Path.Combine(current.DataDirectory, "experiment.db");
         string? intent = original is null ? null : Path.Combine(current.DataDirectory, $"run-{run:D}.json");
         byte[]? expected = original is null ? null : DailyStore.Bytes(original);
@@ -35,7 +40,11 @@ internal sealed partial class WindowsBrokerRuntime
         }
         void VerifyOriginal()
         {
-            BrokerWindowsServices.VerifyConfig(broker, 16, $"\"{current.Image}\" {DailyModes.Service} \"{Path.Combine(current.Root, "owner-config.json")}\"", "LocalSystem");
+            BrokerWindowsServices.VerifyConfig(
+                broker,
+                16,
+                $"\"{current.Image}\" {DailyModes.Service} \"{Path.Combine(current.Root, "owner-config.json")}\"",
+                "LocalSystem");
             using var self = Process.GetCurrentProcess();
             var status = BrokerWindowsServices.Query(broker);
             BrokerRecovery.ValidateBroker(status.State, status.ProcessId, (uint)self.Id, BrokerProcessTrust.IsFixedSystemProcess(self, current.Image));
@@ -55,7 +64,10 @@ internal sealed partial class WindowsBrokerRuntime
                 throw new InvalidDataException("Unexpected runtime/intent before worker recovery.");
             BrokerInstallation.AssertProtected(database, false, false);
             var state = new DailyStore(database, current.OwnerSid).Read();
-            if (state.RunId != run || state.SavedRevision != savedRevision || state.State is not (ExperimentalRunState.Starting or ExperimentalRunState.Unknown) || state.ActivePublicationId is not null)
+            if (state.RunId != run ||
+                state.SavedRevision != savedRevision ||
+                state.State is not (ExperimentalRunState.Starting or ExperimentalRunState.Unknown) ||
+                state.ActivePublicationId is not null)
                 throw new InvalidDataException("Original pre-worker state no longer matches.");
         }
         VerifyOriginal();
@@ -70,7 +82,15 @@ internal sealed partial class WindowsBrokerRuntime
         }
         if (original is null)
         {
-            await BrokerRecovery.CompleteAsync(true, async () => { VerifyOriginal(); await UnloadOwnedDriverAsync(); }, () => { VerifyOriginal(); VerifyStopped(); }, () => { });
+            await BrokerRecovery.CompleteAsync(true, async () =>
+            {
+                VerifyOriginal();
+                await UnloadOwnedDriverAsync();
+            }, () =>
+            {
+                VerifyOriginal();
+                VerifyStopped();
+            }, () => { });
         }
         else
         {
@@ -78,7 +98,11 @@ internal sealed partial class WindowsBrokerRuntime
                 await DailyStopTrace.Await(StopDiagnostics, DailyStopPhase.DriverUnload, UnloadOwnedDriverAsync);
             VerifyOriginal();
             DailyStopTrace.Call(StopDiagnostics, DailyStopPhase.ReleaseValidation, VerifyStopped);
-            DailyStopTrace.Call(StopDiagnostics, DailyStopPhase.IntentDelete, () => { VerifyIntent(); File.Delete(intent!); });
+            DailyStopTrace.Call(StopDiagnostics, DailyStopPhase.IntentDelete, () =>
+            {
+                VerifyIntent();
+                File.Delete(intent!);
+            });
             owned = false;
         }
         return true;

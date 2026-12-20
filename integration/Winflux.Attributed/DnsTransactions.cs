@@ -48,7 +48,10 @@ internal sealed class DnsTransactions
         {
             shared = await current.Value;
         }
-        finally { running.TryRemove(new(key, current)); }
+        finally
+        {
+            running.TryRemove(new(key, current));
+        }
         if (ReferenceEquals(current, proposed))
             return shared;
         byte[] reply = shared.ToArray();

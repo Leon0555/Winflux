@@ -26,7 +26,10 @@ internal sealed class ExperimentalBrokerStore
                 VerifyCurrentFormatReadOnly(path);
                 compatible = true;
             }
-            catch (Exception e) when (e is SqliteException or InvalidDataException or IOException) { compatible = false; }
+            catch (Exception e) when (e is SqliteException or InvalidDataException or IOException)
+            {
+                compatible = false;
+            }
             return; // Never run CREATE/INSERT/PRAGMA on an existing old/ambiguous store.
         }
         using var db = Open();
@@ -87,7 +90,10 @@ internal sealed class ExperimentalBrokerStore
                 throw new InvalidDataException("Experimental state schema incompatible.");
             return state;
         }
-        catch (SqliteException e) { throw new InvalidDataException("Experimental store unreadable.", e); }
+        catch (SqliteException e)
+        {
+            throw new InvalidDataException("Experimental store unreadable.", e);
+        }
     }
     internal ExperimentalResponse? Lookup(string sid, Guid id, string fingerprint)
     {
@@ -174,14 +180,23 @@ internal sealed class ExperimentalBrokerStore
                 throw new InvalidDataException("Closed rollback store required.");
         });
         using var db = QuiescenceTrace.Own(trace, QuiescencePhase.FormatConnectionCreate, QuiescencePhase.FormatDispose,
-            () => new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = path, Mode = SqliteOpenMode.ReadOnly, Pooling = false, Cache = SqliteCacheMode.Private, DefaultTimeout = 1 }.ToString()));
+            () => new SqliteConnection(new SqliteConnectionStringBuilder
+            {
+                DataSource = path,
+                Mode = SqliteOpenMode.ReadOnly,
+                Pooling = false,
+                Cache = SqliteCacheMode.Private,
+                DefaultTimeout = 1
+            }.ToString()));
         QuiescenceTrace.Call(trace, QuiescencePhase.FormatReadOnlyOpen, db.Value.Open);
         QuiescenceTrace.Call(trace, QuiescencePhase.FormatSelect, () =>
         {
             using var cmd = db.Value.CreateCommand();
             cmd.CommandText = "SELECT protocol_major,protocol_minor,configuration_schema FROM experimental_format WHERE id=1";
             using var row = cmd.ExecuteReader();
-            if (!row.Read() || row.GetInt32(0) != ExperimentalProtocol.Major || row.GetInt32(1) != ExperimentalProtocol.Minor || row.GetInt32(2) != ExperimentalProtocol.SchemaVersion || row.Read())
+            if (!row.Read() ||
+                row.GetInt32(0) != ExperimentalProtocol.Major || row.GetInt32(1) != ExperimentalProtocol.Minor ||
+                row.GetInt32(2) != ExperimentalProtocol.SchemaVersion || row.Read())
                 throw new InvalidDataException("Old experimental database is not migrated.");
         });
     }

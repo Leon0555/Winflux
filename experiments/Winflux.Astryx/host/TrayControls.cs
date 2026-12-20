@@ -114,13 +114,20 @@ internal sealed partial class Program
                 }));
         }
         catch (Exception) { /* A failed observation must not interfere with Stop. */ }
-        finally { checkingPaths = false; }
+        finally
+        {
+            checkingPaths = false;
+        }
     }
 
     void AttachTrayControls(Forms.ContextMenuStrip menu)
     {
         pathTimer.Tick += CheckPaths;
-        tray.BalloonTipClicked += (_, _) => { unread = null; Activate(); };
+        tray.BalloonTipClicked += (_, _) =>
+        {
+            unread = null;
+            Activate();
+        };
         var item = new Forms.ToolStripMenuItem("读取后台中…") { Enabled = false };
         menu.Items.Add(item);
         ServiceEditor.Command? pending = null;
@@ -173,7 +180,11 @@ internal sealed partial class Program
             {
                 result = await Task.Run(() => new ServiceControl(daily).Execute(cmd));
             }
-            finally { editing = false; readGeneration++; }
+            finally
+            {
+                editing = false;
+                readGeneration++;
+            }
             if (exiting)
                 return;
             WatchPaths(result.view?.state);

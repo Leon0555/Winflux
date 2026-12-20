@@ -19,8 +19,21 @@ public sealed record ExperimentalDriverRule(DriverRuleAction Action, DriverAppli
 public sealed record DriverRelayBinding(uint ProcessId, ulong CreationFileTime, ushort PortV4, ushort PortV6);
 // Deliberately separate from production Profile: no lossy conversion of bypass/lock/matching semantics.
 public sealed record ExperimentalDriverPolicy(byte[] OwnerSid, IReadOnlyList<ExperimentalDriverRule> Rules, DriverRelayBinding? Relay = null);
-public sealed record DriverRequest(DriverCommand Command, ulong RequestId, ulong ExpectedRevision = 0, ulong Revision = 0, ExperimentalDriverPolicy? Policy = null, Guid PublicationId = default);
-public sealed record ExperimentalDriverReply(uint OperationStatus, ulong Revision, ExperimentalDriverState State, uint Capabilities, ulong StagedRevision, Guid ActivePublicationId = default, Guid StagedPublicationId = default);
+public sealed record DriverRequest(
+    DriverCommand Command,
+    ulong RequestId,
+    ulong ExpectedRevision = 0,
+    ulong Revision = 0,
+    ExperimentalDriverPolicy? Policy = null,
+    Guid PublicationId = default);
+public sealed record ExperimentalDriverReply(
+    uint OperationStatus,
+    ulong Revision,
+    ExperimentalDriverState State,
+    uint Capabilities,
+    ulong StagedRevision,
+    Guid ActivePublicationId = default,
+    Guid StagedPublicationId = default);
 
 public static class ExperimentalDriverWire
 {

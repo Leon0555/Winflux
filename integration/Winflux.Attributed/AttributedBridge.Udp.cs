@@ -78,6 +78,9 @@ internal sealed partial class AttributedBridge
             return table.Read(key) is { } first && first.Pid == Environment.ProcessId &&
                 first.Bound <= now && first == table.Read(key);
         }
-        catch (SocketException) { return false; }
+        catch (SocketException)
+        {
+            return false;
+        }
     }
 }

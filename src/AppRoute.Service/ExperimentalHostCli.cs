@@ -46,7 +46,11 @@ public static class ExperimentalHostCli
         string path = parsed!.ConfigPath;
         // Start before preparation/Ready: expiration is latched even during synchronous startup work.
         using var stop = CreateStopSource(parsed.DurationSeconds);
-        ConsoleCancelEventHandler handler = (_, e) => { e.Cancel = true; stop.Cancel(); };
+        ConsoleCancelEventHandler handler = (_, e) =>
+        {
+            e.Cancel = true;
+            stop.Cancel();
+        };
         Console.CancelKeyPress += handler;
         int exit = 0;
         try
@@ -119,7 +123,11 @@ public static class ExperimentalHostCli
             {
                 await host.Completion;
             }
-            catch (Exception e) { error.WriteLine($"Winflux experiment shutdown: {e.Message}"); exit = 1; }
+            catch (Exception e)
+            {
+                error.WriteLine($"Winflux experiment shutdown: {e.Message}");
+                exit = 1;
+            }
             _ = host.Ready.Exception; // Observe a readiness fault arriving after cancellation of its managed wait.
         }
         return exit;

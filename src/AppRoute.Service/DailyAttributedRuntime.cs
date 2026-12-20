@@ -31,21 +31,31 @@ internal interface IAttributedBridge : IDisposable
 internal sealed partial class DailyAttributedRuntime : IDailyAttributedRuntime
 {
     private readonly object sync = new();
-    private readonly DailyStore store; private readonly string ownerSid, selfImage; private readonly byte[] sid;
+    private readonly DailyStore store;
+    private readonly string ownerSid, selfImage;
+    private readonly byte[] sid;
     private readonly DailyRecentConnections recent;
     internal Func<bool> CheckOwnership
     {
         get;
     }
     private readonly Func<int, string, Func<int, string, IPEndPoint, AttributedDecision>, IAttributedBridge> createBridge;
-    private readonly Func<string, DriverApplicationId> resolveApplication; private readonly Func<ExperimentalHostProcessIdentity> readIdentity;
+    private readonly Func<string, DriverApplicationId> resolveApplication;
+    private readonly Func<ExperimentalHostProcessIdentity> readIdentity;
     private readonly ConcurrentDictionary<SafeSocketHandle, Socket> sockets = new();
     private readonly ConcurrentDictionary<SafeSocketHandle, Task> operations = new();
-    private Guid run, instance; private ExperimentalHostProcessIdentity identity = new(0, 0);
-    private CancellationTokenSource? lifetime; private TaskCompletionSource<bool> ended = new(TaskCreationOptions.RunContinuationsAsynchronously);
-    private TcpListener? listener; private SafeSocketHandle? listenerHandle; private Task? accept, bridgeFailure;
-    private IAttributedBridge? bridge; private DailyPublications? maps; private Snapshot? active, prepared;
-    private volatile bool stopping, failed; private bool bridgeDisposed;
+    private Guid run, instance;
+    private ExperimentalHostProcessIdentity identity = new(0, 0);
+    private CancellationTokenSource? lifetime;
+    private TaskCompletionSource<bool> ended = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private TcpListener? listener;
+    private SafeSocketHandle? listenerHandle;
+    private Task? accept, bridgeFailure;
+    private IAttributedBridge? bridge;
+    private DailyPublications? maps;
+    private Snapshot? active, prepared;
+    private volatile bool stopping, failed;
+    private bool bridgeDisposed;
     private int? driverOpenError;
     private sealed class Snapshot
     {
@@ -86,9 +96,15 @@ internal sealed partial class DailyAttributedRuntime : IDailyAttributedRuntime
             {
                 try
                 {
-                    return !stopping && !failed && run != Guid.Empty && active is not null && identity == readIdentity() && bridge?.Healthy == true && bridgeFailure is { IsCompleted: false } && listenerHandle is { IsClosed: false } && accept is { IsCompleted: false };
+                    return !stopping &&
+                        !failed && run != Guid.Empty && active is not null && identity == readIdentity() &&
+                        bridge?.Healthy == true && bridgeFailure is { IsCompleted: false } && listenerHandle is { IsClosed: false } &&
+                        accept is { IsCompleted: false };
                 }
-                catch { return false; }
+                catch
+                {
+                    return false;
+                }
             }
         }
     }
@@ -128,7 +144,11 @@ internal sealed partial class DailyAttributedRuntime : IDailyAttributedRuntime
     public Task<bool> VerifyStoppedAsync()
     {
         lock (sync)
-            return Task.FromResult(run == Guid.Empty || stopping && ended.Task.IsCompletedSuccessfully && ended.Task.Result && bridgeDisposed && operations.IsEmpty && sockets.IsEmpty && (listenerHandle is null || listenerHandle.IsClosed));
+            return Task.FromResult(run == Guid.Empty ||
+                stopping &&
+                ended.Task.IsCompletedSuccessfully && ended.Task.Result && bridgeDisposed && operations.IsEmpty &&
+                sockets.IsEmpty && (listenerHandle is null ||
+                listenerHandle.IsClosed));
     }
     // Validate all enabled applications before accepting Start. Retain these
     // exact identities for this operation, never reopen the files after acceptance.
@@ -158,7 +178,12 @@ internal sealed partial class DailyAttributedRuntime : IDailyAttributedRuntime
     }
     public Task<DailyRuntimeIdentity> StartAsync(Guid id, long saved, DailyConfiguration configuration, int? duration)
         => PrepareStart(id, saved, configuration, duration)();
-    private Task<DailyRuntimeIdentity> StartResolvedAsync(Guid id, long saved, DailyConfiguration configuration, int? duration, Func<string, DriverApplicationId> resolved)
+    private Task<DailyRuntimeIdentity> StartResolvedAsync(
+        Guid id,
+        long saved,
+        DailyConfiguration configuration,
+        int? duration,
+        Func<string, DriverApplicationId> resolved)
     {
         lock (sync)
         {
@@ -197,7 +222,11 @@ internal sealed partial class DailyAttributedRuntime : IDailyAttributedRuntime
                 {
                     bridge = createBridge(port, ownerSid, Resolve) ?? throw new InvalidDataException("No attributed bridge.");
                 }
-                catch (DailyDriverOpenException error) { driverOpenError = error.NativeErrorCode; throw; }
+                catch (DailyDriverOpenException error)
+                {
+                    driverOpenError = error.NativeErrorCode;
+                    throw;
+                }
                 bridge.ReplaceProtocolBlocks(first.Publication.Policy);
                 bridgeFailure = bridge.Failure ?? throw new InvalidDataException("No bridge failure observation.");
                 accept = AcceptAsync(backend, listener, bridge, lifetime.Token);
@@ -206,7 +235,12 @@ internal sealed partial class DailyAttributedRuntime : IDailyAttributedRuntime
                     throw new IOException("Original attributed startup is not healthy.");
                 return Task.FromResult(new DailyRuntimeIdentity(run, instance, first.Publication.Token, saved, 1, port));
             }
-            catch { failed = driverOpenError is null; _ = StopAsync(); throw; }
+            catch
+            {
+                failed = driverOpenError is null;
+                _ = StopAsync();
+                throw;
+            }
         }
     }
     private Snapshot Create(DailyConfiguration configuration, long saved, ulong revision, int port, Func<string, DriverApplicationId> resolved)
@@ -238,20 +272,32 @@ internal sealed partial class DailyAttributedRuntime : IDailyAttributedRuntime
     {
         lock (sync)
         {
-            if (!FormalApplyVerified || before.State != ExperimentalRunState.Running || prepared is not null || active is not { } current || before.RunId != run || before.ActivePublicationId != current.Publication.Token || before.NativeRevision != checked((long)current.Publication.NativeRevision) || before.ActiveSavedRevision != current.Publication.SavedRevision || !DailyStore.Bytes(before.ActiveConfiguration).SequenceEqual(DailyStore.Bytes(current.Publication.Configuration)) || saved != checked(before.SavedRevision + 1))
+            if (!FormalApplyVerified ||
+                before.State != ExperimentalRunState.Running || prepared is not null || active is not { } current ||
+                before.RunId != run ||
+                before.ActivePublicationId != current.Publication.Token ||
+                before.NativeRevision != checked((long)current.Publication.NativeRevision) ||
+                before.ActiveSavedRevision != current.Publication.SavedRevision ||
+                !DailyStore.Bytes(before.ActiveConfiguration).SequenceEqual(DailyStore.Bytes(current.Publication.Configuration)) ||
+                saved != checked(before.SavedRevision + 1))
                 throw new InvalidOperationException("Original active publication differs.");
-            prepared = Create(configuration, saved, checked(current.Publication.NativeRevision + 1), ((IPEndPoint)listener!.LocalEndpoint).Port, ResolveEnabled(configuration));
+            prepared = Create(
+                configuration,
+                saved,
+                checked(current.Publication.NativeRevision + 1),
+                ((IPEndPoint)listener!.LocalEndpoint).Port,
+                ResolveEnabled(configuration));
             return prepared.Publication;
         }
     }
     public void AbandonPrepared(DailyPublication publication)
     {
         lock (sync)
-        if (ReferenceEquals(prepared?.Publication, publication))
-        {
-            maps!.Rejected(publication);
-            prepared = null;
-        }
+            if (ReferenceEquals(prepared?.Publication, publication))
+            {
+                maps!.Rejected(publication);
+                prepared = null;
+            }
     }
     public Task<DailyPublishOutcome> PublishAsync(DailyPublication publication, DailyRoutingState before, Func<bool> stopRequested)
     {
@@ -260,7 +306,15 @@ internal sealed partial class DailyAttributedRuntime : IDailyAttributedRuntime
             return Task.FromResult(DailyPublishOutcome.Unknown);
         lock (sync)
         {
-            if (!FormalApplyVerified || prepared is not { } candidate || !ReferenceEquals(candidate.Publication, publication) || active is not { } prior || before.RunId != run || before.ActivePublicationId != prior.Publication.Token || before.NativeRevision != checked((long)prior.Publication.NativeRevision) || before.ActiveSavedRevision != prior.Publication.SavedRevision || publication.RunId != run || publication.InstanceId != instance || publication.NativeRevision != prior.Publication.NativeRevision + 1 || publication.SavedRevision != checked(before.SavedRevision + 1))
+            if (!FormalApplyVerified ||
+                prepared is not { } candidate || !ReferenceEquals(candidate.Publication, publication) ||
+                active is not { } prior || before.RunId != run ||
+                before.ActivePublicationId != prior.Publication.Token ||
+                before.NativeRevision != checked((long)prior.Publication.NativeRevision) ||
+                before.ActiveSavedRevision != prior.Publication.SavedRevision || publication.RunId != run ||
+                publication.InstanceId != instance ||
+                publication.NativeRevision != prior.Publication.NativeRevision + 1 ||
+                publication.SavedRevision != checked(before.SavedRevision + 1))
                 return Task.FromResult(DailyPublishOutcome.Unknown);
             try
             {
@@ -272,7 +326,13 @@ internal sealed partial class DailyAttributedRuntime : IDailyAttributedRuntime
                 prepared = null;
                 return Task.FromResult(IsPublished(publication) ? DailyPublishOutcome.Observed : DailyPublishOutcome.Unknown);
             }
-            catch { failed = true; recent.Unavailable(); _ = StopAsync(); return Task.FromResult(DailyPublishOutcome.Unknown); }
+            catch
+            {
+                failed = true;
+                recent.Unavailable();
+                _ = StopAsync();
+                return Task.FromResult(DailyPublishOutcome.Unknown);
+            }
         }
     }
     public bool IsPublished(DailyPublication publication)
@@ -327,7 +387,11 @@ internal sealed partial class DailyAttributedRuntime : IDailyAttributedRuntime
                         {
                             source.Complete(port, context);
                         }
-                        catch { failed = true; _ = StopAsync(); }
+                        catch
+                        {
+                            failed = true;
+                            _ = StopAsync();
+                        }
                     // Missing/invalid single-connection attribution is not listener failure.
                 }
             }
@@ -336,7 +400,15 @@ internal sealed partial class DailyAttributedRuntime : IDailyAttributedRuntime
         catch (SocketException) when (token.IsCancellationRequested) { }
         catch (ObjectDisposedException) when (token.IsCancellationRequested) { }
     }
-    private async Task RetireAsync(DailyTcpRelay backend, Socket socket, SafeSocketHandle handle, IAttributedBridge source, int port, DailyRedirectContext context, CancellationToken token, TaskCompletionSource retired)
+    private async Task RetireAsync(
+        DailyTcpRelay backend,
+        Socket socket,
+        SafeSocketHandle handle,
+        IAttributedBridge source,
+        int port,
+        DailyRedirectContext context,
+        CancellationToken token,
+        TaskCompletionSource retired)
     {
         try
         {
@@ -355,7 +427,11 @@ internal sealed partial class DailyAttributedRuntime : IDailyAttributedRuntime
             {
                 source.Complete(port, context);
             }
-            catch { failed = true; _ = StopAsync(); }
+            catch
+            {
+                failed = true;
+                _ = StopAsync();
+            }
             PruneSockets();
             operations.TryRemove(handle, out _);
             retired.TrySetResult();
@@ -364,8 +440,8 @@ internal sealed partial class DailyAttributedRuntime : IDailyAttributedRuntime
     private void PruneSockets()
     {
         foreach (var pair in sockets)
-        if (pair.Key.IsClosed)
-            sockets.TryRemove(pair.Key, out _);
+            if (pair.Key.IsClosed)
+                sockets.TryRemove(pair.Key, out _);
     }
     private async Task WatchAsync(Task originalAccept, Task failure, int? duration, CancellationToken token)
     {
@@ -415,7 +491,10 @@ internal sealed partial class DailyAttributedRuntime : IDailyAttributedRuntime
             clean = !failed && bridge?.Healthy != true && bridgeFailure?.IsCompleted != true && operations.IsEmpty && sockets.IsEmpty && (listenerHandle is null || listenerHandle.IsClosed) &&
                 (driverOpenError is null || bridge is null && accept is null && bridgeFailure is null);
         }
-        catch { failed = true; }
+        catch
+        {
+            failed = true;
+        }
         finally
         {
             if (!bridgeDisposed)
@@ -424,7 +503,10 @@ internal sealed partial class DailyAttributedRuntime : IDailyAttributedRuntime
                     bridge?.Dispose();
                     bridgeDisposed = true;
                 }
-                catch { failed = true; }
+                catch
+                {
+                    failed = true;
+                }
             clean = clean && !failed && bridgeDisposed;
             if (clean)
             {

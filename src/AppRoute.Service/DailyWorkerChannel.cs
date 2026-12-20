@@ -57,8 +57,15 @@ internal sealed class DailyHostPublicationQueue
         {
             item.Completion.TrySetResult(owner.Publish(item.Body).GetAwaiter().GetResult());
         }
-        catch (Exception error) { item.Completion.TrySetException(error); }
-        finally { lock (sync) busy = false; }
+        catch (Exception error)
+        {
+            item.Completion.TrySetException(error);
+        }
+        finally
+        {
+            lock (sync)
+                busy = false;
+        }
     }
     internal void Close()
     {
@@ -76,9 +83,18 @@ internal sealed class DailyHostPublicationQueue
     }
 }
 
-internal sealed class DailyWorkerCommandReader(Guid run, Func<byte[], Task<DailyPublishReply>> submit, Func<DailyPublishReply, Task> reply, Action stop, Func<Task> unknown, TimeSpan? observationLimit = null)
+internal sealed class DailyWorkerCommandReader(
+    Guid run,
+    Func<byte[], Task<DailyPublishReply>> submit,
+    Func<DailyPublishReply, Task> reply,
+    Action stop,
+    Func<Task> unknown,
+    TimeSpan? observationLimit = null)
 {
-    private readonly object sync = new(); private readonly List<Task> responses = []; private bool ended; private int revoked;
+    private readonly object sync = new();
+    private readonly List<Task> responses = [];
+    private bool ended;
+    private int revoked;
     private void Revoke()
     {
         if (Interlocked.Exchange(ref revoked, 1) == 0)
@@ -92,8 +108,8 @@ internal sealed class DailyWorkerCommandReader(Guid run, Func<byte[], Task<Daily
             {
                 byte[] body = await WireProtocol.ReadFrameAsync(input, CancellationToken.None);
                 lock (sync)
-                if (ended)
-                    return;
+                    if (ended)
+                        return;
                 using var json = JsonDocument.Parse(body);
                 if (json.RootElement.TryGetProperty("kind", out _))
                 {
@@ -117,17 +133,33 @@ internal sealed class DailyWorkerCommandReader(Guid run, Func<byte[], Task<Daily
                     {
                         original = submit(body);
                     } // Queue only: never native work on reader.
-                    catch (InvalidOperationException) { original = Task.FromResult(DailyWorkerPublication.Reply(publish, "Refused")); }
+                    catch (InvalidOperationException)
+                    {
+                        original = Task.FromResult(DailyWorkerPublication.Reply(publish, "Refused"));
+                    }
                     response = Respond(original, publish);
                     responses.Add(response);
                 }
                 // Failed output is a channel failure; publication Unknown is only an operation result.
-                _ = response.ContinueWith(t => { _ = t.Exception; Revoke(); }, CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted, TaskScheduler.Default);
+                _ = response.ContinueWith(t =>
+                {
+                    _ = t.Exception;
+                    Revoke();
+                }, CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted, TaskScheduler.Default);
             }
         }
         catch (EndOfStreamException) { }
-        catch { Revoke(); await unknown(); }
-        finally { lock (sync) ended = true; Revoke(); }
+        catch
+        {
+            Revoke();
+            await unknown();
+        }
+        finally
+        {
+            lock (sync)
+                ended = true;
+            Revoke();
+        }
     }
     private async Task Respond(Task<DailyPublishReply> original, DailyPublishCommand command)
     {

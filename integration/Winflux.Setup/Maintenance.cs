@@ -128,7 +128,13 @@ namespace Winflux.Setup
                 WriteText(proof, Proof(owner, hash), Private);
                 Directory.Move(temp, Saved);
             }
-            catch { File.Delete(copy); File.Delete(proof); Directory.Delete(temp, false); throw; }
+            catch
+            {
+                File.Delete(copy);
+                File.Delete(proof);
+                Directory.Delete(temp, false);
+                throw;
+            }
             Require(ReadSave(owner) == hash);
             return hash;
         }
@@ -213,7 +219,11 @@ namespace Winflux.Setup
                         File.Delete(file);
                     Directory.Delete(dir, false);
                 }
-                catch { stage = 24; throw; }
+                catch
+                {
+                    stage = 24;
+                    throw;
+                }
                 throw;
             }
         }
@@ -291,7 +301,11 @@ namespace Winflux.Setup
                 return string.Equals(link.TargetPath, Desktop, StringComparison.OrdinalIgnoreCase) &&
                     string.IsNullOrEmpty(link.Arguments);
             }
-            finally { Marshal.FinalReleaseComObject(link); Marshal.FinalReleaseComObject(shell); }
+            finally
+            {
+                Marshal.FinalReleaseComObject(link);
+                Marshal.FinalReleaseComObject(shell);
+            }
         }
 
         // Read the same v3 state as the service, without loading any product code into setup.
@@ -340,7 +354,13 @@ namespace Winflux.Setup
                 state.TryGetValue("savedConfiguration", out configuration);
                 return json.Serialize(new[] { state["savedRevision"], configuration });
             }
-            finally { if (cmd != IntPtr.Zero) sqlite3_finalize(cmd); if (db != IntPtr.Zero) sqlite3_close(db); }
+            finally
+            {
+                if (cmd != IntPtr.Zero)
+                    sqlite3_finalize(cmd);
+                if (db != IntPtr.Zero)
+                    sqlite3_close(db);
+            }
         }
         static string OwnerConfig(string owner, string manifest)
         {
@@ -447,9 +467,15 @@ namespace Winflux.Setup
                     }
                     Require(DeleteService(handle));
                 }
-                finally { CloseServiceHandle(handle); }
+                finally
+                {
+                    CloseServiceHandle(handle);
+                }
             }
-            finally { CloseServiceHandle(manager); }
+            finally
+            {
+                CloseServiceHandle(manager);
+            }
         }
         internal static int Remove(string owner)
         {
@@ -535,7 +561,10 @@ namespace Winflux.Setup
                             service.WaitForStatus(ServiceControllerStatus.Running, TimeSpan.FromSeconds(25));
                         }
                     }
-                    catch { return 34; }
+                    catch
+                    {
+                        return 34;
+                    }
                 return code;
             }
         }

@@ -14,7 +14,8 @@ public sealed record ExperimentalHostProcessIdentity(uint ProcessId, ulong Creat
     [StructLayout(LayoutKind.Sequential)]
     private struct FileTime
     {
-        public uint Low; public uint High;
+        public uint Low;
+        public uint High;
     }
     [DllImport("kernel32.dll", ExactSpelling = true, SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)] private static extern bool GetProcessTimes(IntPtr process, out FileTime creation, out FileTime exit, out FileTime kernel, out FileTime user);

@@ -13,7 +13,16 @@ internal sealed record DailyMigrationInstallation(DailyMigrationIdentity Identit
     internal string InstallMarkerSha256 => Identity.InstallMarkerSha256;
     internal string ManifestSha256 => Identity.ManifestSha256;
 }
-internal sealed record DailyMigrationReceipt(string Schema, Guid RequestId, string OwnerSid, string InstallRoot, string InstallMarkerSha256, string ManifestSha256, string SourceDatabaseSha256, string DatabaseSha256, long SavedRevision);
+internal sealed record DailyMigrationReceipt(
+    string Schema,
+    Guid RequestId,
+    string OwnerSid,
+    string InstallRoot,
+    string InstallMarkerSha256,
+    string ManifestSha256,
+    string SourceDatabaseSha256,
+    string DatabaseSha256,
+    long SavedRevision);
 internal interface IDailyMigrationEnvironment
 {
     DailyMigrationInstallation VerifyInstallation();
@@ -28,7 +37,10 @@ internal sealed class WindowsDailyMigrationEnvironment : IDailyMigrationEnvironm
     {
         var current = BrokerInstallation.LoadCurrent(readOnlyExistingRuntime: true);
         installation = current;
-        return new(new(current.OwnerSid, current.Root, current.InstallMarkerSha256, current.ManifestSha256), Path.Combine(current.DataDirectory, "experiment.db"), DailyMigration.FileHash(current.DriverImage));
+        return new(
+            new(current.OwnerSid, current.Root, current.InstallMarkerSha256, current.ManifestSha256),
+            Path.Combine(current.DataDirectory, "experiment.db"),
+            DailyMigration.FileHash(current.DriverImage));
     }
     public IDisposable EnterExclusive() => InstallationMaintenanceLease.Enter(installation ?? throw new InvalidOperationException(), true);
     public void VerifyPath(string path, bool directory)
@@ -41,7 +53,9 @@ internal sealed class WindowsDailyMigrationEnvironment : IDailyMigrationEnvironm
     {
         // Candidate SCM is v3 Disabled/Stopped on both sides of migration. Only DB version varies.
         var receipt = ExperimentalQuiescence.Observe(Guid.NewGuid(), new WindowsQuiescenceProbe(expectedStartType: 4, daily: true, dailyRuntime: schema3));
-        if (receipt.OwnerSid != installation?.OwnerSid || receipt.InstallMarkerSha256 != installation.InstallMarkerSha256 || receipt.ManifestSha256 != installation.ManifestSha256)
+        if (receipt.OwnerSid != installation?.OwnerSid ||
+            receipt.InstallMarkerSha256 != installation.InstallMarkerSha256 ||
+            receipt.ManifestSha256 != installation.ManifestSha256)
             throw new InvalidDataException("Offline installation identity changed.");
     }
 }
@@ -64,7 +78,10 @@ internal static class DailyMigrationCli
             backup = path;
             return true;
         }
-        catch (InvalidDataException) { return false; }
+        catch (InvalidDataException)
+        {
+            return false;
+        }
     }
     internal static int Run(string[] args, IDailyMigrationEnvironment? environment = null, TextWriter? output = null, TextWriter? error = null)
     {
@@ -84,7 +101,11 @@ internal static class DailyMigrationCli
             output.WriteLine(System.Text.Encoding.UTF8.GetString(bytes));
             return 0;
         }
-        catch { error.WriteLine("Winflux offline migration refused or outcome unknown; no success receipt. Retain original backup and inspect closed database version before retry/rollback."); return 1; }
+        catch
+        {
+            error.WriteLine("Winflux offline migration refused or outcome unknown; no success receipt. Retain original backup and inspect closed database version before retry/rollback.");
+            return 1;
+        }
     }
     internal static DailyMigrationReceipt Execute(Guid request, string backup, IDailyMigrationEnvironment environment)
     {
@@ -94,7 +115,8 @@ internal static class DailyMigrationCli
         var original = environment.VerifyInstallation();
         if (original.DriverSha256 != ApprovedNative12Sha256)
             throw new InvalidDataException("Candidate native 1.2 hash is not the coordinator-approved bytes.");
-        if (backup.Equals(original.InstallRoot, StringComparison.OrdinalIgnoreCase) || backup.StartsWith(original.InstallRoot + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+        if (backup.Equals(original.InstallRoot, StringComparison.OrdinalIgnoreCase) ||
+            backup.StartsWith(original.InstallRoot + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
             throw new InvalidDataException("Backup must remain outside fixed installation and runtime.");
         environment.VerifyPath(Path.GetDirectoryName(backup)!, true);
         using var lease = environment.EnterExclusive();
@@ -134,7 +156,9 @@ internal static class DailyMigrationCli
             throw new InvalidDataException();
         VerifyInstall();
         environment.VerifyOffline(true);
-        return new(Schema, request, original.OwnerSid, original.InstallRoot, original.InstallMarkerSha256, original.ManifestSha256, source, runtime.Files.Single().Sha256, saved.SavedRevision);
+        return new(
+            Schema, request, original.OwnerSid, original.InstallRoot, original.InstallMarkerSha256,
+            original.ManifestSha256, source, runtime.Files.Single().Sha256, saved.SavedRevision);
     }
     internal static int ReadMajor(string path)
     {
@@ -151,20 +175,38 @@ internal static class DailyMigrationCli
         {
             byte[] bytes = new byte[20];
             file.ReadExactly(bytes);
-            if (file.Length is < 100 or > 67108864 || !bytes.AsSpan(0, 16).SequenceEqual("SQLite format 3\0"u8) || bytes[18] != 1 || bytes[19] != 1 || new[] { "-journal", "-wal", "-shm" }.Any(s => File.Exists(path + s)))
+            if (file.Length is < 100 or > 67108864 ||
+                !bytes.AsSpan(0, 16).SequenceEqual("SQLite format 3\0"u8) || bytes[18] != 1 ||
+                bytes[19] != 1 ||
+                new[] { "-journal", "-wal", "-shm" }.Any(s => File.Exists(path + s)))
                 throw new InvalidDataException("Closed bounded rollback database required.");
             return file;
         }
-        catch { file.Dispose(); throw; }
+        catch
+        {
+            file.Dispose();
+            throw;
+        }
     }
     private static SqliteConnection OpenReadOnly(string path)
     {
-        var db = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = path, Mode = SqliteOpenMode.ReadOnly, Pooling = false, Cache = SqliteCacheMode.Private, DefaultTimeout = 1 }.ToString());
+        var db = new SqliteConnection(new SqliteConnectionStringBuilder
+        {
+            DataSource = path,
+            Mode = SqliteOpenMode.ReadOnly,
+            Pooling = false,
+            Cache = SqliteCacheMode.Private,
+            DefaultTimeout = 1
+        }.ToString());
         try
         {
             db.Open();
             return db;
         }
-        catch { db.Dispose(); throw; }
+        catch
+        {
+            db.Dispose();
+            throw;
+        }
     }
 }

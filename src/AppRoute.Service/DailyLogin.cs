@@ -13,7 +13,8 @@ internal static class DailyLogin
     [StructLayout(LayoutKind.Sequential)]
     private struct Blob
     {
-        public int Size; public IntPtr Data;
+        public int Size;
+        public IntPtr Data;
     }
 
     [DllImport("crypt32.dll", ExactSpelling = true)]
@@ -76,7 +77,10 @@ internal static class DailyLogin
                 throw new InvalidDataException("Invalid protected size.");
             return new(blob);
         }
-        finally { CryptographicOperations.ZeroMemory(clear); }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(clear);
+        }
     }
 
     internal static ProxyCredentials? Open(DailyUpstream upstream)
@@ -96,7 +100,10 @@ internal static class DailyLogin
                 throw new InvalidDataException("Invalid protected login.");
             return new(user, password);
         }
-        finally { CryptographicOperations.ZeroMemory(clear); }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(clear);
+        }
     }
 
     internal static Proxy Endpoint(DailyUpstream upstream) => new()

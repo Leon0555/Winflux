@@ -31,7 +31,15 @@ internal static class QuiescenceProcessProbe
         {
             return action();
         }
-        catch (Exception error) { try { error.Data[FailureKey] = new QuiescenceProcessFailure(api, role, pid); } catch { } throw; }
+        catch (Exception error)
+        {
+            try
+            {
+                error.Data[FailureKey] = new QuiescenceProcessFailure(api, role, pid);
+            }
+            catch { }
+            throw;
+        }
     }
     internal static QuiescenceProcessFailure? Failure(Exception? error)
     {
@@ -39,23 +47,34 @@ internal static class QuiescenceProcessProbe
         {
             return error?.Data[FailureKey] is QuiescenceProcessFailure p && Enum.IsDefined(p.Api) && Enum.IsDefined(p.Role) ? p : null;
         }
-        catch { return null; }
+        catch
+        {
+            return null;
+        }
     }
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
     private struct Entry
     {
-        public uint Size, Usage, ProcessId; public UIntPtr DefaultHeap;
-        public uint ModuleId, Threads, ParentProcessId; public int Priority; public uint Flags;
+        public uint Size, Usage, ProcessId;
+        public UIntPtr DefaultHeap;
+        public uint ModuleId, Threads, ParentProcessId;
+        public int Priority;
+        public uint Flags;
         [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 260)] public string File;
     }
     [StructLayout(LayoutKind.Sequential)]
     private struct FileTime
     {
-        public uint Low, High; internal readonly ulong Value => ((ulong)High << 32) | Low;
+        public uint Low, High;
+        internal readonly ulong Value => ((ulong)High << 32) | Low;
     }
     internal static void AssertNoOtherFixedImage(string image, QuiescenceTrace? trace = null)
     {
-        var self = Call(QuiescenceProcessApi.CurrentGetProcessTimes, QuiescenceProcessRole.Self, checked((uint)Environment.ProcessId), ExperimentalHostProcessIdentity.ReadCurrent);
+        var self = Call(
+            QuiescenceProcessApi.CurrentGetProcessTimes,
+            QuiescenceProcessRole.Self,
+            checked((uint)Environment.ProcessId),
+            ExperimentalHostProcessIdentity.ReadCurrent);
         using var snapshot = Call(QuiescenceProcessApi.CreateToolhelp32Snapshot, QuiescenceProcessRole.Snapshot, 0, () =>
         {
             var value = CreateToolhelp32Snapshot(2, 0);
@@ -68,7 +87,12 @@ internal static class QuiescenceProcessProbe
             return value;
         });
         var entry = new Entry { Size = (uint)Marshal.SizeOf<Entry>(), File = "" };
-        Call(QuiescenceProcessApi.Process32First, QuiescenceProcessRole.Snapshot, 0, () => { if (!Process32First(snapshot, ref entry)) throw new Win32Exception(Marshal.GetLastPInvokeError()); return true; });
+        Call(QuiescenceProcessApi.Process32First, QuiescenceProcessRole.Snapshot, 0, () =>
+        {
+            if (!Process32First(snapshot, ref entry))
+                throw new Win32Exception(Marshal.GetLastPInvokeError());
+            return true;
+        });
         int count = 0, candidates = 0;
         bool sawSelf = false;
         var elapsed = Stopwatch.StartNew();
@@ -86,7 +110,17 @@ internal static class QuiescenceProcessProbe
                         throw new InvalidDataException("Candidate process bound exceeded.");
                     uint pid = entry.ProcessId;
                     var role = pid == self.ProcessId ? QuiescenceProcessRole.Self : QuiescenceProcessRole.SameBasenameCandidate;
-                    var process = Call(QuiescenceProcessApi.OpenProcess, role, pid, () => { var value = OpenProcess(0x101000, false, pid); if (value.IsInvalid) { int error = Marshal.GetLastPInvokeError(); value.Dispose(); throw new Win32Exception(error); } return value; });
+                    var process = Call(QuiescenceProcessApi.OpenProcess, role, pid, () =>
+                    {
+                        var value = OpenProcess(0x101000, false, pid);
+                        if (value.IsInvalid)
+                        {
+                            int error = Marshal.GetLastPInvokeError();
+                            value.Dispose();
+                            throw new Win32Exception(error);
+                        }
+                        return value;
+                    });
                     held.Add(process);
                     ulong creation = Call(QuiescenceProcessApi.GetProcessTimes, role, pid, () => Created(process));
                     string? actual = InitialImage(role, () => Call(QuiescenceProcessApi.QueryFullProcessImageName, role, pid, () => Image(process)), () => WaitForExitOnce(timeout =>
@@ -98,8 +132,14 @@ internal static class QuiescenceProcessProbe
                     }, ref exitWaitBudget), value => trace?.ProcessWait(value));
                     if (actual is not null)
                     {
-                        Call(QuiescenceProcessApi.WaitForSingleObject, role, pid, () => { if (WaitForSingleObject(process, 0) != 258) throw new InvalidDataException("Candidate generation/existence ambiguous."); return true; });
-                        if (creation != Call(QuiescenceProcessApi.GetProcessTimesRecheck, role, pid, () => Created(process)) || actual != Call(QuiescenceProcessApi.QueryFullProcessImageNameRecheck, role, pid, () => Image(process)))
+                        Call(QuiescenceProcessApi.WaitForSingleObject, role, pid, () =>
+                        {
+                            if (WaitForSingleObject(process, 0) != 258)
+                                throw new InvalidDataException("Candidate generation/existence ambiguous.");
+                            return true;
+                        });
+                        if (creation != Call(QuiescenceProcessApi.GetProcessTimesRecheck, role, pid, () => Created(process)) ||
+                            actual != Call(QuiescenceProcessApi.QueryFullProcessImageNameRecheck, role, pid, () => Image(process)))
                             throw new InvalidDataException("Candidate generation/existence ambiguous.");
                         if (string.Equals(actual, image, StringComparison.OrdinalIgnoreCase))
                         {
@@ -111,7 +151,15 @@ internal static class QuiescenceProcessProbe
                             throw new InvalidDataException("Observer image mismatch.");
                     }
                 }
-                if (Call(QuiescenceProcessApi.Process32Next, QuiescenceProcessRole.Snapshot, 0, () => { if (Process32Next(snapshot, ref entry)) return true; int error = Marshal.GetLastPInvokeError(); if (error != 18) throw new Win32Exception(error); return false; }))
+                if (Call(QuiescenceProcessApi.Process32Next, QuiescenceProcessRole.Snapshot, 0, () =>
+                {
+                    if (Process32Next(snapshot, ref entry))
+                        return true;
+                    int error = Marshal.GetLastPInvokeError();
+                    if (error != 18)
+                        throw new Win32Exception(error);
+                    return false;
+                }))
                     continue;
                 break;
             }
@@ -119,7 +167,11 @@ internal static class QuiescenceProcessProbe
                 throw new InvalidDataException("Exact receipt process absent from bounded snapshot.");
             // Exclude only verified self or the narrow retained-handle exit race; never a later PID lookup.
         }
-        finally { foreach (var process in held) process.Dispose(); }
+        finally
+        {
+            foreach (var process in held)
+                process.Dispose();
+        }
     }
     internal static uint WaitForExitOnce(Func<uint, uint> waitRetained, ref uint remainingBudget)
     {
@@ -134,7 +186,9 @@ internal static class QuiescenceProcessProbe
         {
             return query();
         }
-        catch (Win32Exception error) when (error.NativeErrorCode is 5 or 31 && role == QuiescenceProcessRole.SameBasenameCandidate && Failure(error) is { Api: QuiescenceProcessApi.QueryFullProcessImageName, Role: QuiescenceProcessRole.SameBasenameCandidate })
+        catch (Win32Exception error) when (error.NativeErrorCode is 5 or 31 &&
+            role == QuiescenceProcessRole.SameBasenameCandidate &&
+            Failure(error) is { Api: QuiescenceProcessApi.QueryFullProcessImageName, Role: QuiescenceProcessRole.SameBasenameCandidate })
         {
             // Only this already-held, non-self process being signaled proves it is no longer present.
             bool exited = false;
@@ -153,8 +207,16 @@ internal static class QuiescenceProcessProbe
                 };
                 exited = result == 0;
             }
-            catch (Win32Exception failure) { state = QuiescenceProcessWait.Failed; result = uint.MaxValue; waitError = failure.NativeErrorCode; }
-            catch { state = QuiescenceProcessWait.Exception; }
+            catch (Win32Exception failure)
+            {
+                state = QuiescenceProcessWait.Failed;
+                result = uint.MaxValue;
+                waitError = failure.NativeErrorCode;
+            }
+            catch
+            {
+                state = QuiescenceProcessWait.Exception;
+            }
             try
             {
                 var evidence = Failure(error)! with

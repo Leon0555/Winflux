@@ -17,8 +17,11 @@ internal sealed class DailyWorkerPublication(DailyPreparationBoundary preparatio
     DailyDriverSession session, Action verifyOriginal, Action<DailyPublication> selectJournal, Action pauseAdmissions)
 {
     internal const int Capacity = 32, MaximumReplyBytes = 4096;
-    private readonly object sync = new(); private readonly Dictionary<Guid, (string Hash, Task<DailyPublishReply> Task)> requests = new();
-    private bool busy; private int flags, quarantined; private DailyPublishedOriginal? current;
+    private readonly object sync = new();
+    private readonly Dictionary<Guid, (string Hash, Task<DailyPublishReply> Task)> requests = new();
+    private bool busy;
+    private int flags, quarantined;
+    private DailyPublishedOriginal? current;
     internal DailyPublishedOriginal? Current => Volatile.Read(ref current);
     internal bool Quarantined => Volatile.Read(ref quarantined) != 0;
     internal void RequestStop() => Interlocked.Or(ref flags, 1);
@@ -48,8 +51,15 @@ internal sealed class DailyWorkerPublication(DailyPreparationBoundary preparatio
         {
             completion.SetResult(Execute(command));
         }
-        catch (Exception error) { completion.SetException(error); }
-        finally { lock (sync) busy = false; }
+        catch (Exception error)
+        {
+            completion.SetException(error);
+        }
+        finally
+        {
+            lock (sync)
+                busy = false;
+        }
         return completion.Task;
     }
     private DailyPublishReply Execute(DailyPublishCommand command)
@@ -65,8 +75,15 @@ internal sealed class DailyWorkerPublication(DailyPreparationBoundary preparatio
             prepared = preparation.PrepareOriginal(DailyStore.Bytes(request));
             verifyOriginal();
         }
-        catch (Exception e) when (e is InvalidDataException or InvalidOperationException or ArgumentException or System.Text.Json.JsonException) { return Reply(command, "Refused"); }
-        catch { Quarantine(); return Reply(command, "Unknown"); }
+        catch (Exception e) when (e is InvalidDataException or InvalidOperationException or ArgumentException or System.Text.Json.JsonException)
+        {
+            return Reply(command, "Refused");
+        }
+        catch
+        {
+            Quarantine();
+            return Reply(command, "Unknown");
+        }
         var candidate = prepared.Publication;
         if ((Volatile.Read(ref flags) & 1) != 0)
             return Reply(command, "StopPending");
@@ -96,7 +113,8 @@ internal sealed class DailyWorkerPublication(DailyPreparationBoundary preparatio
         }
         catch (DriverOperationException)
         {
-            if ((Volatile.Read(ref flags) & 1) == 0 && session.ProveUnchanged(request.ExpectedNativeRevision, request.ExpectedPublicationId, verifyOriginal, () => (Volatile.Read(ref flags) & 1) != 0))
+            if ((Volatile.Read(ref flags) & 1) == 0 &&
+                session.ProveUnchanged(request.ExpectedNativeRevision, request.ExpectedPublicationId, verifyOriginal, () => (Volatile.Read(ref flags) & 1) != 0))
             {
                 try
                 {
@@ -111,7 +129,11 @@ internal sealed class DailyWorkerPublication(DailyPreparationBoundary preparatio
             Quarantine();
             return Reply(command, "Unknown");
         }
-        catch { Quarantine(); return Reply(command, (Volatile.Read(ref flags) & 1) != 0 ? "StopPending" : "Unknown"); }
+        catch
+        {
+            Quarantine();
+            return Reply(command, (Volatile.Read(ref flags) & 1) != 0 ? "StopPending" : "Unknown");
+        }
     }
     private void Quarantine()
     {
@@ -125,19 +147,37 @@ internal sealed class DailyWorkerPublication(DailyPreparationBoundary preparatio
     internal static DailyPublishCommand ParseCommand(byte[] body)
     {
         var command = DailyStore.Parse<DailyPublishCommand>(body);
-        if (command.Schema != DailyPublishCommand.CurrentSchema || command.RequestId == Guid.Empty || command.Candidate is null || command.Candidate.Schema != DailyPrepareRequest.CurrentSchema || command.Candidate.StageTemplate?.Length != DailyDriverWire.StageBytes)
+        if (command.Schema != DailyPublishCommand.CurrentSchema ||
+            command.RequestId == Guid.Empty || command.Candidate is null ||
+            command.Candidate.Schema != DailyPrepareRequest.CurrentSchema ||
+            command.Candidate.StageTemplate?.Length != DailyDriverWire.StageBytes)
             throw new InvalidDataException("Invalid original-worker publication command.");
         return command;
     }
     internal static DailyPublishReply Reply(DailyPublishCommand command, string outcome)
     {
         var p = command.Candidate;
-        return new("Winflux.Daily.PublishReply.v1", command.RequestId, p.OperationId, p.RunId, p.InstanceId, p.PublicationId, p.NativeRevision, p.SavedRevision, outcome, Convert.ToHexString(SHA256.HashData(p.StageTemplate)));
+        return new(
+            "Winflux.Daily.PublishReply.v1",
+            command.RequestId,
+            p.OperationId,
+            p.RunId,
+            p.InstanceId,
+            p.PublicationId,
+            p.NativeRevision,
+            p.SavedRevision,
+            outcome,
+            Convert.ToHexString(SHA256.HashData(p.StageTemplate)));
     }
     internal static void ValidateReply(DailyPublishReply reply, DailyPublishCommand original)
     {
         var p = original.Candidate;
-        if (reply.Schema != "Winflux.Daily.PublishReply.v1" || reply.RequestId != original.RequestId || reply.OperationId != p.OperationId || reply.RunId != p.RunId || reply.InstanceId != p.InstanceId || reply.PublicationId != p.PublicationId || reply.NativeRevision != p.NativeRevision || reply.SavedRevision != p.SavedRevision || reply.StageTemplateSha256 != Convert.ToHexString(SHA256.HashData(p.StageTemplate)) || reply.Outcome is not ("NativeReadback" or "RejectedUnchanged" or "Unknown" or "StopPending" or "Refused" or "Pending"))
+        if (reply.Schema != "Winflux.Daily.PublishReply.v1" ||
+            reply.RequestId != original.RequestId || reply.OperationId != p.OperationId ||
+            reply.RunId != p.RunId || reply.InstanceId != p.InstanceId || reply.PublicationId != p.PublicationId ||
+            reply.NativeRevision != p.NativeRevision || reply.SavedRevision != p.SavedRevision ||
+            reply.StageTemplateSha256 != Convert.ToHexString(SHA256.HashData(p.StageTemplate)) ||
+            reply.Outcome is not ("NativeReadback" or "RejectedUnchanged" or "Unknown" or "StopPending" or "Refused" or "Pending"))
             throw new InvalidDataException("Uncorrelated private publication reply.");
     }
 }
@@ -158,7 +198,10 @@ internal static class DailyPublicationFrames
         {
             reply = observationLimit is { } limit ? await original.WaitAsync(limit) : await original;
         }
-        catch (TimeoutException) { reply = DailyWorkerPublication.Reply(command, "Pending"); }
+        catch (TimeoutException)
+        {
+            reply = DailyWorkerPublication.Reply(command, "Pending");
+        }
         DailyWorkerPublication.ValidateReply(reply, command);
         if (DailyStore.Bytes(reply).Length > DailyWorkerPublication.MaximumReplyBytes)
             throw new InvalidDataException("Private publication reply bound exceeded.");

@@ -291,47 +291,51 @@ public static class ContractValidation
         if (profile.Proxies is null)
             Invalid("proxies", "required");
         else
-        foreach (var proxy in profile.Proxies)
-        {
-            if (proxy is null)
+            foreach (var proxy in profile.Proxies)
             {
-                Invalid("proxies", "null_item");
-                continue;
+                if (proxy is null)
+                {
+                    Invalid("proxies", "null_item");
+                    continue;
+                }
+                if (proxy.Id == Guid.Empty ||
+                    !proxyIds.Add(proxy.Id) || string.IsNullOrWhiteSpace(proxy.Name) || string.IsNullOrWhiteSpace(proxy.Host) ||
+                    proxy.Port is < 1 or > 65535 || !Enum.IsDefined(proxy.Kind))
+                    Invalid("proxies", "invalid_proxy");
+                if (proxy.SecretId is not null && string.IsNullOrWhiteSpace(proxy.SecretId))
+                    Invalid("proxies.secretId", "invalid_secret_id");
             }
-            if (proxy.Id == Guid.Empty || !proxyIds.Add(proxy.Id) || string.IsNullOrWhiteSpace(proxy.Name) || string.IsNullOrWhiteSpace(proxy.Host) || proxy.Port is < 1 or > 65535 || !Enum.IsDefined(proxy.Kind))
-                Invalid("proxies", "invalid_proxy");
-            if (proxy.SecretId is not null && string.IsNullOrWhiteSpace(proxy.SecretId))
-                Invalid("proxies.secretId", "invalid_secret_id");
-        }
         var ruleIds = new HashSet<Guid>();
         if (profile.Rules is null)
             Invalid("rules", "required");
         else
-        foreach (var rule in profile.Rules)
-        {
-            if (rule is null)
+            foreach (var rule in profile.Rules)
             {
-                Invalid("rules", "null_item");
-                continue;
+                if (rule is null)
+                {
+                    Invalid("rules", "null_item");
+                    continue;
+                }
+                if (rule.Id == Guid.Empty ||
+                    !ruleIds.Add(rule.Id) || string.IsNullOrWhiteSpace(rule.Name) || string.IsNullOrWhiteSpace(rule.MatchValue) ||
+                    !Enum.IsDefined(rule.MatchKind) || !Enum.IsDefined(rule.Action))
+                    Invalid("rules", "invalid_rule");
+                if (rule.Action == RuleAction.Proxy && (rule.ProxyId is null || !proxyIds.Contains(rule.ProxyId.Value)))
+                    Invalid("rules.proxyId", "invalid_reference");
+                if (rule.Action != RuleAction.Proxy && rule.ProxyId is not null)
+                    Invalid("rules.proxyId", "unexpected_reference");
+                if (rule.Action == RuleAction.Direct && (rule.NetworkLock || rule.AllowDirectOnProxyFailure))
+                    Invalid("rules.action", "direct_policy_conflict");
+                if (rule.NetworkLock && rule.AllowDirectOnProxyFailure)
+                    Invalid("rules", "lock_fallback_conflict");
+                if (rule.Ports is null)
+                    Invalid("rules.ports", "required");
+                else if (rule.Ports.Any(p => p is null || p.First < 1 || p.Last > 65535 || p.First > p.Last))
+                    Invalid("rules.ports", "invalid_port_range");
+                ValidateStrings(rule.Hosts, "rules.hosts");
+                ValidateStrings(rule.IpOrCidrs, "rules.ipOrCidrs");
+                ValidateStrings(rule.Exclusions, "rules.exclusions");
             }
-            if (rule.Id == Guid.Empty || !ruleIds.Add(rule.Id) || string.IsNullOrWhiteSpace(rule.Name) || string.IsNullOrWhiteSpace(rule.MatchValue) || !Enum.IsDefined(rule.MatchKind) || !Enum.IsDefined(rule.Action))
-                Invalid("rules", "invalid_rule");
-            if (rule.Action == RuleAction.Proxy && (rule.ProxyId is null || !proxyIds.Contains(rule.ProxyId.Value)))
-                Invalid("rules.proxyId", "invalid_reference");
-            if (rule.Action != RuleAction.Proxy && rule.ProxyId is not null)
-                Invalid("rules.proxyId", "unexpected_reference");
-            if (rule.Action == RuleAction.Direct && (rule.NetworkLock || rule.AllowDirectOnProxyFailure))
-                Invalid("rules.action", "direct_policy_conflict");
-            if (rule.NetworkLock && rule.AllowDirectOnProxyFailure)
-                Invalid("rules", "lock_fallback_conflict");
-            if (rule.Ports is null)
-                Invalid("rules.ports", "required");
-            else if (rule.Ports.Any(p => p is null || p.First < 1 || p.Last > 65535 || p.First > p.Last))
-                Invalid("rules.ports", "invalid_port_range");
-            ValidateStrings(rule.Hosts, "rules.hosts");
-            ValidateStrings(rule.IpOrCidrs, "rules.ipOrCidrs");
-            ValidateStrings(rule.Exclusions, "rules.exclusions");
-        }
         return errors;
         void ValidateStrings(IReadOnlyList<string>? values, string field)
         {

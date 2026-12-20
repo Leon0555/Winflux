@@ -20,7 +20,11 @@ internal sealed class ExperimentalBrokerPipe(ExperimentalBroker broker, string o
             {
                 byte[] frame = await WireProtocol.ReadFrameAsync(pipe, deadline.Token);
                 string? sid = null;
-                pipe.RunAsClient(() => { using var identity = WindowsIdentity.GetCurrent(true); sid = identity?.User?.Value; });
+                pipe.RunAsClient(() =>
+                {
+                    using var identity = WindowsIdentity.GetCurrent(true);
+                    sid = identity?.User?.Value;
+                });
                 var response = broker.Handle(frame, sid ?? "");
                 await BrokerPrivateFrames.WriteAsync(pipe, response).WaitAsync(deadline.Token);
             }

@@ -10,14 +10,18 @@ internal static class ExperimentalBrokerScm
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
     private struct Entry
     {
-        [MarshalAs(UnmanagedType.LPWStr)] public string? Name; public ServiceMain? Main;
+        [MarshalAs(UnmanagedType.LPWStr)] public string? Name;
+        public ServiceMain? Main;
     }
     [StructLayout(LayoutKind.Sequential)]
     private struct ServiceStatus
     {
         public uint Type, State, Accepted, Win32Exit, SpecificExit, Checkpoint, WaitHint;
     }
-    internal static void Run(string configPath, bool daily = false, Func<BrokerInstallation, DailyStore, DailyRecentConnections, IDailyAttributedRuntime>? attributedFactory = null)
+    internal static void Run(
+        string configPath,
+        bool daily = false,
+        Func<BrokerInstallation, DailyStore, DailyRecentConnections, IDailyAttributedRuntime>? attributedFactory = null)
     {
         if (attributedFactory is not null && !daily)
             throw new ArgumentException("Attributed runtime requires the daily service.", nameof(attributedFactory));
@@ -28,7 +32,10 @@ internal static class ExperimentalBrokerScm
             throw new Win32Exception(Marshal.GetLastPInvokeError());
         GC.KeepAlive(main);
     }
-    private static void ServiceBody(string configPath, bool daily, Func<BrokerInstallation, DailyStore, DailyRecentConnections, IDailyAttributedRuntime>? attributedFactory)
+    private static void ServiceBody(
+        string configPath,
+        bool daily,
+        Func<BrokerInstallation, DailyStore, DailyRecentConnections, IDailyAttributedRuntime>? attributedFactory)
     {
         using var stop = new CancellationTokenSource();
         int stopping = 0, running = 0;
@@ -67,14 +74,29 @@ internal static class ExperimentalBrokerScm
             return;
         uint code = 0;
         Report(2);
-        using var heartbeat = new Timer(_ => { try { if (Volatile.Read(ref stopping) != 0) Report(3); else if (Volatile.Read(ref running) == 0) Report(2); } catch (Exception) { } }, null, 1000, 1000);
+        using var heartbeat = new Timer(_ =>
+        {
+            try
+            {
+                if (Volatile.Read(ref stopping) != 0)
+                    Report(3);
+                else if (Volatile.Read(ref running) == 0)
+                    Report(2);
+            }
+            catch (Exception) { }
+        }, null, 1000, 1000);
         try
         {
             using var admission = daily ? DailyStartupAdmission.Enter() : null;
             var install = BrokerInstallation.LoadCurrent(configPath, attributed: attributedFactory is not null);
             using var maintenance = admission is null ? InstallationMaintenanceLease.Enter(install) : admission.AcquireRuntime(() => InstallationMaintenanceLease.Enter(install));
             using (var service = BrokerWindowsServices.Open(BrokerInstallation.ServiceName, 1 | 4))
-                BrokerWindowsServices.VerifyConfig(service, 16, $"\"{install.Image}\" {(daily ? DailyModes.Service : BrokerInstallation.ServiceMode)} \"{configPath}\"", "LocalSystem", attributedBroker: attributedFactory is not null);
+                BrokerWindowsServices.VerifyConfig(
+                    service,
+                    16,
+                    $"\"{install.Image}\" {(daily ? DailyModes.Service : BrokerInstallation.ServiceMode)} \"{configPath}\"",
+                    "LocalSystem",
+                    attributedBroker: attributedFactory is not null);
             using (var selfAcl = new WindowsBrokerSelfAcl())
                 BrokerOwnerInspection.Enable(install.OwnerSid, selfAcl);
             if (daily)
@@ -95,17 +117,39 @@ internal static class ExperimentalBrokerScm
                 dailyBroker.InitializeAsync().GetAwaiter().GetResult();
                 try
                 {
-                    new DailyBrokerPipe(dailyBroker, install.OwnerSid).RunAsync(stop.Token, () => { if (Volatile.Read(ref stopping) == 0) { Interlocked.Exchange(ref running, 1); Report(4); } }).GetAwaiter().GetResult();
+                    new DailyBrokerPipe(dailyBroker, install.OwnerSid).RunAsync(stop.Token, () =>
+                    {
+                        if (Volatile.Read(ref stopping) == 0)
+                        {
+                            Interlocked.Exchange(ref running, 1);
+                            Report(4);
+                        }
+                    }).GetAwaiter().GetResult();
                 }
                 catch (OperationCanceledException) when (stop.IsCancellationRequested) { }
-                finally { Interlocked.Exchange(ref stopping, 1); Report(3); dailyBroker.ShutdownAsync().GetAwaiter().GetResult(); }
+                finally
+                {
+                    Interlocked.Exchange(ref stopping, 1);
+                    Report(3);
+                    dailyBroker.ShutdownAsync().GetAwaiter().GetResult();
+                }
                 goto ServiceCompleted;
             }
-            var broker = new ExperimentalBroker(install.OwnerSid, new ExperimentalBrokerStore(Path.Combine(install.DataDirectory, "experiment.db")), new WindowsBrokerRuntime(install));
+            var broker = new ExperimentalBroker(
+                install.OwnerSid,
+                new ExperimentalBrokerStore(Path.Combine(install.DataDirectory, "experiment.db")),
+                new WindowsBrokerRuntime(install));
             broker.InitializeAsync().GetAwaiter().GetResult();
             try
             {
-                new ExperimentalBrokerPipe(broker, install.OwnerSid).RunAsync(stop.Token, () => { if (Volatile.Read(ref stopping) == 0) { Interlocked.Exchange(ref running, 1); Report(4); } }).GetAwaiter().GetResult();
+                new ExperimentalBrokerPipe(broker, install.OwnerSid).RunAsync(stop.Token, () =>
+                {
+                    if (Volatile.Read(ref stopping) == 0)
+                    {
+                        Interlocked.Exchange(ref running, 1);
+                        Report(4);
+                    }
+                }).GetAwaiter().GetResult();
             }
             catch (OperationCanceledException) when (stop.IsCancellationRequested) { }
             finally
@@ -117,7 +161,10 @@ internal static class ExperimentalBrokerScm
         ServiceCompleted:
             ;
         }
-        catch (Exception) { code = 1066; }
+        catch (Exception)
+        {
+            code = 1066;
+        }
         heartbeat.DisposeAsync().AsTask().GetAwaiter().GetResult();
         Report(1, code);
         GC.KeepAlive(handler);

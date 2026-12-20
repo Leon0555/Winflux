@@ -48,7 +48,11 @@ internal sealed class BrokerInstallation
         InstallMarkerSha256 = config.InstallMarkerSha256.ToUpperInvariant();
     }
 
-    internal static BrokerInstallation LoadCurrent(string? suppliedConfig = null, bool readOnlyExistingRuntime = false, QuiescenceTrace? trace = null, bool attributed = false)
+    internal static BrokerInstallation LoadCurrent(
+        string? suppliedConfig = null,
+        bool readOnlyExistingRuntime = false,
+        QuiescenceTrace? trace = null,
+        bool attributed = false)
     {
         QuiescenceTrace.Call(trace, QuiescencePhase.SystemIdentity, () => DriverDeviceAuthorization.AssertCurrent(true));
         string root = Path.GetFullPath(AppContext.BaseDirectory).TrimEnd('\\');
@@ -99,7 +103,15 @@ internal sealed class BrokerInstallation
         if (attributed)
             ValidateAttributedPayloads(manifestHashes);
         var result = new BrokerInstallation(root, config);
-        foreach (string required in new[] { result.Image, Path.Combine(root, "AppRoute.Service.dll"), Path.Combine(root, "AppRoute.Contracts.dll"), Path.Combine(root, "AppRoute.Service.deps.json"), Path.Combine(root, "AppRoute.Service.runtimeconfig.json"), result.DriverImage })
+        foreach (string required in new[]
+        {
+            result.Image,
+            Path.Combine(root, "AppRoute.Service.dll"),
+            Path.Combine(root, "AppRoute.Contracts.dll"),
+            Path.Combine(root, "AppRoute.Service.deps.json"),
+            Path.Combine(root, "AppRoute.Service.runtimeconfig.json"),
+            result.DriverImage
+        })
             if (!files.Contains(required))
                 throw new InvalidDataException("Required fixed payload absent from manifest.");
         if (!string.Equals(Environment.ProcessPath, result.Image, StringComparison.OrdinalIgnoreCase))
@@ -128,7 +140,12 @@ internal sealed class BrokerInstallation
             var acl = new DirectorySecurity();
             acl.SetAccessRuleProtection(true, false);
             foreach (string sid in new[] { "S-1-5-18", "S-1-5-32-544" })
-                acl.AddAccessRule(new(new SecurityIdentifier(sid), FileSystemRights.FullControl, InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit, PropagationFlags.None, AccessControlType.Allow));
+                acl.AddAccessRule(new(
+                    new SecurityIdentifier(sid),
+                    FileSystemRights.FullControl,
+                    InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit,
+                    PropagationFlags.None,
+                    AccessControlType.Allow));
             folder.SetAccessControl(acl);
         }
         AssertProtected(result.DataDirectory, true);
@@ -139,7 +156,9 @@ internal sealed class BrokerInstallation
     // Pure configuration seam; LoadCurrent retains all actual SYSTEM/path/ACL/hash checks.
     internal static void ValidateConfiguration(BrokerInstallConfiguration config, bool attributed = false)
     {
-        if (config.Schema != (attributed ? AttributedSchema : "Winflux.Experimental.Install.v1") || new SecurityIdentifier(config.OwnerSid).Value != config.OwnerSid || !Hash(config.ManifestSha256) || !Hash(config.InstallMarkerSha256))
+        if (config.Schema != (attributed ? AttributedSchema : "Winflux.Experimental.Install.v1") ||
+            new SecurityIdentifier(config.OwnerSid).Value != config.OwnerSid || !Hash(config.ManifestSha256) ||
+            !Hash(config.InstallMarkerSha256))
             throw new InvalidDataException("Invalid protected installation configuration.");
         if (!(config.OwnerSid.StartsWith("S-1-5-21-", StringComparison.Ordinal) || config.OwnerSid.StartsWith("S-1-12-1-", StringComparison.Ordinal)))
             throw new InvalidDataException("Installation-owner must be an individual Windows user SID.");
@@ -149,7 +168,9 @@ internal sealed class BrokerInstallation
     internal static void ValidateAttributedPayloads(IReadOnlyDictionary<string, string> manifest)
     {
         foreach (var pair in new[] { ("WinDivert.dll", AttributedDllSha256), ("WinDivert64.sys", AttributedDriverSha256) })
-            if (!manifest.Keys.Contains(pair.Item1, StringComparer.Ordinal) || !manifest.TryGetValue(pair.Item1, out var hash) || !string.Equals(hash, pair.Item2, StringComparison.OrdinalIgnoreCase))
+            if (!manifest.Keys.Contains(pair.Item1, StringComparer.Ordinal) ||
+                !manifest.TryGetValue(pair.Item1, out var hash) ||
+                !string.Equals(hash, pair.Item2, StringComparison.OrdinalIgnoreCase))
                 throw new InvalidDataException("Exact attributed payload pairing required.");
     }
     internal static void ValidateLocalPath(string path)

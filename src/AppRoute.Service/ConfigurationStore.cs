@@ -36,7 +36,12 @@ public sealed class ConfigurationStore
         using var row = command.ExecuteReader();
         if (!row.Read())
             throw new InvalidDataException();
-        return new WorkspaceState { SavedRevision = row.GetInt64(0), SavedProfile = row.IsDBNull(1) ? null : JsonSerializer.Deserialize<Profile>(row.GetString(1), WireProtocol.Json), Engine = ControlService.Unavailable };
+        return new WorkspaceState
+        {
+            SavedRevision = row.GetInt64(0),
+            SavedProfile = row.IsDBNull(1) ? null : JsonSerializer.Deserialize<Profile>(row.GetString(1), WireProtocol.Json),
+            Engine = ControlService.Unavailable
+        };
     }
     public SaveProfileResult Save(string sid, ServiceRequest request, Profile profile)
     {

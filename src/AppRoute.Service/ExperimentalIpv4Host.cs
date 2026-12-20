@@ -96,7 +96,15 @@ public sealed class ExperimentalIpv4Host
 
     internal ExperimentalIpv4Host(DailyHostStart daily, Func<IExperimentalDriverTransport> openDevice,
         IRedirectSocketIo? redirectIo = null, Func<ExperimentalHostProcessIdentity>? readIdentity = null, TimeSpan? controlDeadline = null)
-        : this(new ExperimentalHostPlan([], [], new Proxy { Id = Guid.NewGuid(), Name = "Daily lifecycle", Kind = ProxyKind.Socks5, Host = "127.0.0.1", Port = 1 }), openDevice, redirectIo, readIdentity, controlDeadline)
+        : this(
+            new ExperimentalHostPlan(
+            [],
+            [],
+            new Proxy { Id = Guid.NewGuid(), Name = "Daily lifecycle", Kind = ProxyKind.Socks5, Host = "127.0.0.1", Port = 1 }),
+            openDevice,
+            redirectIo,
+            readIdentity,
+            controlDeadline)
     {
         this.daily = daily;
     }
@@ -174,22 +182,48 @@ public sealed class ExperimentalIpv4Host
             accepts = AcceptLoop();
             CheckOwnedListener(identity);
             CheckRunning();
-            Startup(WorkerStartupPhase.DeviceOpen, () => ControlStep(() => { acquired = openDevice(); return true; }));
+            Startup(WorkerStartupPhase.DeviceOpen, () => ControlStep(() =>
+            {
+                acquired = openDevice();
+                return true;
+            }));
             if (daily is { } start)
             {
                 publications = new(start.RunId, start.InstanceId);
                 var owner = new SecurityIdentifier(start.Owner);
                 byte[] sid = new byte[owner.BinaryLength];
                 owner.GetBinaryForm(sid, 0);
-                var dailyCandidate = publications.Prepare(start.Configuration, sid, new(identity.ProcessId, identity.CreationFileTime, checked((ushort)endpoint.Port), 0), start.SavedRevision, 1, start.Resolve);
+                var dailyCandidate = publications.Prepare(
+                    start.Configuration,
+                    sid,
+                    new(identity.ProcessId, identity.CreationFileTime, checked((ushort)endpoint.Port), 0),
+                    start.SavedRevision,
+                    1,
+                    start.Resolve);
                 initialDailyPublication = dailyCandidate;
                 start.Store.PrepareStart(dailyCandidate); // Durable full mapping before any Stage dispatch.
                 // Validate the unique token/template against this original worker/listener and
                 // durable intent. Preparing alone neither resolves contexts nor authorizes IOCTL.
-                var preparation = new DailyPreparationBoundary(publications, start.Store, sid, new(identity.ProcessId, identity.CreationFileTime, checked((ushort)endpoint.Port), 0), start.Resolve, () => { CheckRunning(); CheckOwnedListener(identity); });
+                var preparation = new DailyPreparationBoundary(publications, start.Store, sid, new(identity.ProcessId, identity.CreationFileTime, checked((ushort)endpoint.Port), 0), start.Resolve, () =>
+                {
+                    CheckRunning();
+                    CheckOwnedListener(identity);
+                });
                 DailyPublication journalCandidate = dailyCandidate;
-                dailyControl = new(acquired!, (request, bytes) => { if (request.Command is DriverCommand.Stage or DriverCommand.Activate) start.Store.Journal(journalCandidate.Token, request, bytes); });
-                var publisher = new DailyWorkerPublication(preparation, publications, dailyControl, () => { CheckRunning(); CheckOwnedListener(identity); }, candidate => journalCandidate = candidate, () => { lock (gateSync) Volatile.Write(ref gate, 0); });
+                dailyControl = new(acquired!, (request, bytes) =>
+                {
+                    if (request.Command is DriverCommand.Stage or DriverCommand.Activate)
+                        start.Store.Journal(journalCandidate.Token, request, bytes);
+                });
+                var publisher = new DailyWorkerPublication(preparation, publications, dailyControl, () =>
+                {
+                    CheckRunning();
+                    CheckOwnedListener(identity);
+                }, candidate => journalCandidate = candidate, () =>
+                {
+                    lock (gateSync)
+                        Volatile.Write(ref gate, 0);
+                });
                 dailyPublisher = publisher;
                 if (Volatile.Read(ref stopping) != 0)
                     publisher.RequestStop();
@@ -224,7 +258,10 @@ public sealed class ExperimentalIpv4Host
                     }
                     var pinned = publisher.Current ?? throw new IOException("Missing original publication.");
                     var current = Record(ControlStep(dailyControl.Query));
-                    if (current.State != ExperimentalDriverState.Experimental || current.Revision != pinned.Publication.NativeRevision || current.ActivePublicationId != pinned.Publication.Token || current.StagedRevision != 0 || current.StagedPublicationId != Guid.Empty)
+                    if (current.State != ExperimentalDriverState.Experimental ||
+                        current.Revision != pinned.Publication.NativeRevision ||
+                        current.ActivePublicationId != pinned.Publication.Token || current.StagedRevision != 0 ||
+                        current.StagedPublicationId != Guid.Empty)
                         throw new IOException("Daily active identity lost.");
                 }
                 goto ExitControl;
@@ -238,7 +275,10 @@ public sealed class ExperimentalIpv4Host
             CheckOwnedListener(identity);
             const ulong candidate = 1; // Only clean first-start supported; no revision guessing after restart.
             bool proxy = plan.Rules.Any(r => r.Action == DriverRuleAction.Proxy);
-            var policy = new ExperimentalDriverPolicy(plan.OwnerSid, plan.Rules, proxy ? new(identity.ProcessId, identity.CreationFileTime, checked((ushort)endpoint.Port), 0) : null);
+            var policy = new ExperimentalDriverPolicy(
+                plan.OwnerSid,
+                plan.Rules,
+                proxy ? new(identity.ProcessId, identity.CreationFileTime, checked((ushort)endpoint.Port), 0) : null);
             Startup(WorkerStartupPhase.Stage, () => Record(ControlStep(() => control.Stage(policy, 0, candidate))));
             CheckRunning();
             CheckOwnedListener(identity);
@@ -260,7 +300,10 @@ public sealed class ExperimentalIpv4Host
             ;
         }
         catch (OperationCanceledException) when (Volatile.Read(ref stopping) != 0) { }
-        catch (Exception e) { Fail(e); }
+        catch (Exception e)
+        {
+            Fail(e);
+        }
         finally
         {
             RequestStop();
@@ -270,12 +313,18 @@ public sealed class ExperimentalIpv4Host
                 {
                     accepts.GetAwaiter().GetResult();
                 }
-                catch (Exception e) { Interlocked.CompareExchange(ref failure, e, null); }
+                catch (Exception e)
+                {
+                    Interlocked.CompareExchange(ref failure, e, null);
+                }
             try
             {
                 Task.WhenAll(sessions.Values.ToArray()).GetAwaiter().GetResult();
             }
-            catch (Exception e) { Interlocked.CompareExchange(ref failure, e, null); }
+            catch (Exception e)
+            {
+                Interlocked.CompareExchange(ref failure, e, null);
+            }
             if (control is not null)
             {
                 try
@@ -288,8 +337,15 @@ public sealed class ExperimentalIpv4Host
                         Volatile.Write(ref nativeStopConfirmed, 1);
                     }
                 }
-                catch (Exception e) { Interlocked.CompareExchange(ref failure, e, null); }
-                finally { control.Dispose(); Volatile.Write(ref nativeResourcesReleased, 1); } // real completion only
+                catch (Exception e)
+                {
+                    Interlocked.CompareExchange(ref failure, e, null);
+                }
+                finally
+                {
+                    control.Dispose();
+                    Volatile.Write(ref nativeResourcesReleased, 1);
+                } // real completion only
             }
             else if (dailyControl is not null)
             {
@@ -301,8 +357,15 @@ public sealed class ExperimentalIpv4Host
                         Volatile.Write(ref nativeStopConfirmed, 1);
                     }
                 }
-                catch (Exception e) { Interlocked.CompareExchange(ref failure, e, null); }
-                finally { dailyControl.Dispose(); Volatile.Write(ref nativeResourcesReleased, 1); }
+                catch (Exception e)
+                {
+                    Interlocked.CompareExchange(ref failure, e, null);
+                }
+                finally
+                {
+                    dailyControl.Dispose();
+                    Volatile.Write(ref nativeResourcesReleased, 1);
+                }
             }
             else
                 acquired?.Dispose();
@@ -353,7 +416,11 @@ public sealed class ExperimentalIpv4Host
                     long id = Interlocked.Increment(ref nextSession);
                     Task task = Task.Run(() => RunSession(accepted));
                     sessions.TryAdd(id, task);
-                    _ = task.ContinueWith(completed => { _ = completed.Exception; sessions.TryRemove(id, out _); }, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+                    _ = task.ContinueWith(completed =>
+                    {
+                        _ = completed.Exception;
+                        sessions.TryRemove(id, out _);
+                    }, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
                 }
             }
         }
@@ -362,7 +429,10 @@ public sealed class ExperimentalIpv4Host
             if (Volatile.Read(ref stopping) == 0)
                 Fail(e);
         }
-        catch (Exception e) { Fail(e); }
+        catch (Exception e)
+        {
+            Fail(e);
+        }
     }
 
     private async Task RunSession(Socket accepted)
@@ -372,7 +442,12 @@ public sealed class ExperimentalIpv4Host
         {
             if (daily is { } start)
             {
-                await new DailyTcpRelay(publications!, start.RunId, start.InstanceId, redirectIo, socket => { lock (owned) owned.Add(socket); Track(socket); }, start.Recent, start.Capture).RelayAsync(accepted, socketsLifetime.Token);
+                await new DailyTcpRelay(publications!, start.RunId, start.InstanceId, redirectIo, socket =>
+                {
+                    lock (owned)
+                        owned.Add(socket);
+                    Track(socket);
+                }, start.Recent, start.Capture).RelayAsync(accepted, socketsLifetime.Token);
                 return;
             }
             var relay = new ExperimentalTcpRelay(new()
@@ -381,15 +456,40 @@ public sealed class ExperimentalIpv4Host
                 Revision = 1,
                 Upstream = plan.Upstream
             }, redirectIo,
-                socket => { lock (owned) owned.Add(socket); Track(socket); });
+                socket =>
+                {
+                    lock (owned)
+                        owned.Add(socket);
+                    Track(socket);
+                });
             await relay.RelayAcceptedAsync(accepted, socketsLifetime.Token);
         }
         catch (Exception e) when (e is IOException or InvalidDataException or SocketException or OperationCanceledException or ObjectDisposedException)
         { /* Connection fails closed. No retry/Direct; ordinary proxy failures do not grant forwarding. */
         }
-        catch (Exception e) { Fail(e); }
-        finally { lock (owned) foreach (var socket in owned) { socket.Dispose(); sockets.TryRemove(socket, out _); } }
+        catch (Exception e)
+        {
+            Fail(e);
+        }
+        finally
+        {
+            lock (owned)
+            foreach (var socket in owned)
+            {
+                socket.Dispose();
+                sockets.TryRemove(socket, out _);
+            }
+        }
     }
 }
 
-internal sealed record DailyHostStart(Guid RunId, Guid InstanceId, long SavedRevision, DailyConfiguration Configuration, string Owner, DailyStore Store, Func<string, DriverApplicationId> Resolve, DailyRecentConnections? Recent = null, DailyRelayCapture? Capture = null);
+internal sealed record DailyHostStart(
+    Guid RunId,
+    Guid InstanceId,
+    long SavedRevision,
+    DailyConfiguration Configuration,
+    string Owner,
+    DailyStore Store,
+    Func<string, DriverApplicationId> Resolve,
+    DailyRecentConnections? Recent = null,
+    DailyRelayCapture? Capture = null);

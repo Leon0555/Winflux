@@ -46,7 +46,10 @@ public sealed class ExperimentalTcpRelay(ExperimentalRelaySettings settings, IRe
         => (metadata.Context, metadata.Records ?? throw new InvalidDataException("Missing WFP redirect records."));
     internal static RedirectedDestination SnapshotAttributedDestination(RedirectedDestination context, ulong revision)
     {
-        if (context is null || revision == 0 || context.Revision != revision || context.AttributionProcessId == 0 || context.Destination is not { } target || target.AddressFamily != AddressFamily.InterNetwork || target.Port is < 1 or > 65535)
+        if (context is null ||
+            revision == 0 || context.Revision != revision || context.AttributionProcessId == 0 ||
+            context.Destination is not { } target || target.AddressFamily != AddressFamily.InterNetwork ||
+            target.Port is < 1 or > 65535)
             throw new InvalidDataException("Invalid attributed destination.");
         byte[] bytes = target.Address.GetAddressBytes();
         if (bytes[0] == 0 || bytes[0] >= 224 || IPAddress.IsLoopback(target.Address))
@@ -56,7 +59,11 @@ public sealed class ExperimentalTcpRelay(ExperimentalRelaySettings settings, IRe
             Destination = new IPEndPoint(new IPAddress(bytes), target.Port)
         };
     }
-    private async Task RelayCoreAsync(Socket accepted, CancellationToken sessionLifetime, Func<(RedirectedDestination Context, WfpRedirectRecords? Records)> readMetadata, Action<bool>? handshake = null)
+    private async Task RelayCoreAsync(
+        Socket accepted,
+        CancellationToken sessionLifetime,
+        Func<(RedirectedDestination Context, WfpRedirectRecords? Records)> readMetadata,
+        Action<bool>? handshake = null)
     {
         void Report(bool success)
         {
@@ -84,18 +91,33 @@ public sealed class ExperimentalTcpRelay(ExperimentalRelaySettings settings, IRe
             try
             {
                 connected = settings.DailyEndpoint is { } daily
-                ? await UpstreamConnector.ConnectDailyAsync(daily, destination.Destination.Address.ToString(), destination.Destination.Port, settings.HandshakeTimeout, sessionLifetime, trackOutbound, metadata.Records, io)
+                ? await UpstreamConnector.ConnectDailyAsync(
+                    daily, destination.Destination.Address.ToString(), destination.Destination.Port,
+                    settings.HandshakeTimeout, sessionLifetime, trackOutbound, metadata.Records, io)
                 : metadata.Records is { } records
-                ? await UpstreamConnector.ConnectRedirectedAsync(proxy, destination.Destination, records, io, settings.HandshakeTimeout, sessionLifetime, trackOutbound, settings.ResolveDailyEndpoint)
-                : await UpstreamConnector.ConnectDailyAsync(proxy, destination.Destination.Address.ToString(), destination.Destination.Port, settings.HandshakeTimeout, sessionLifetime, trackOutbound);
+                ? await UpstreamConnector.ConnectRedirectedAsync(
+                    proxy, destination.Destination, records, io, settings.HandshakeTimeout, sessionLifetime,
+                    trackOutbound, settings.ResolveDailyEndpoint)
+                : await UpstreamConnector.ConnectDailyAsync(
+                    proxy, destination.Destination.Address.ToString(), destination.Destination.Port,
+                    settings.HandshakeTimeout, sessionLifetime, trackOutbound);
             }
-            catch { if (!sessionLifetime.IsCancellationRequested) Report(false); throw; }
+            catch
+            {
+                if (!sessionLifetime.IsCancellationRequested)
+                    Report(false);
+                throw;
+            }
             await using var tunnel = connected;
             using var incoming = new NetworkStream(accepted, ownsSocket: false);
             using var pumps = CancellationTokenSource.CreateLinkedTokenSource(sessionLifetime);
             Report(true);
             Task upload = PumpAsync(incoming, tunnel.Stream, tunnel.CompleteWritesAsync, pumps.Token);
-            Task download = PumpAsync(tunnel.Stream, incoming, _ => { accepted.Shutdown(SocketShutdown.Send); return Task.CompletedTask; }, pumps.Token);
+            Task download = PumpAsync(tunnel.Stream, incoming, _ =>
+            {
+                accepted.Shutdown(SocketShutdown.Send);
+                return Task.CompletedTask;
+            }, pumps.Token);
             try
             {
                 Task first = await Task.WhenAny(upload, download);

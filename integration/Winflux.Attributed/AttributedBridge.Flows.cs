@@ -72,8 +72,8 @@ internal sealed partial class AttributedBridge
             {
                 long previous = flow?.Owner.At ?? 0;
                 if (flow != null)
-                lock (active)
-                    Retire(flow);
+                    lock (active)
+                        Retire(flow);
                 var sample = Find(key, BitConverter.ToInt64(addr), previous);
                 sample ??= LookupMissing(key, BitConverter.ToInt64(addr), previous);
                 if (sample == null)
@@ -104,7 +104,11 @@ internal sealed partial class AttributedBridge
                             flow.Lease = lease;
                             aliases.Add(flow.Alias, flow);
                         }
-                        catch { lease.Dispose(); throw; }
+                        catch
+                        {
+                            lease.Dispose();
+                            throw;
+                        }
                     }
                     active.Add(key, flow);
                 }

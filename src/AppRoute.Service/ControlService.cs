@@ -6,7 +6,13 @@ namespace AppRoute.Service;
 
 public sealed class ControlService(ConfigurationStore store, string ownerSid)
 {
-    public static EngineStatus Unavailable => new() { Backend = BackendState.Unavailable, NetworkLock = LockState.Unavailable, ActiveRevision = 0, ReasonCode = "backend_not_validated" };
+    public static EngineStatus Unavailable => new()
+    {
+        Backend = BackendState.Unavailable,
+        NetworkLock = LockState.Unavailable,
+        ActiveRevision = 0,
+        ReasonCode = "backend_not_validated"
+    };
     public ServiceResponse Handle(byte[] bytes, string authenticatedSid)
     {
         Guid id = Guid.Empty;
@@ -59,12 +65,18 @@ public sealed class ControlService(ConfigurationStore store, string ownerSid)
                 Payload = JsonSerializer.SerializeToElement(result, WireProtocol.Json)
             };
         }
-        catch (ControlException e) { return Failure(id, new(e.Code, e.Message, false)); }
+        catch (ControlException e)
+        {
+            return Failure(id, new(e.Code, e.Message, false));
+        }
         catch (Exception e) when (e is JsonException or DecoderFallbackException or InvalidOperationException or ArgumentException)
         {
             return Failure(id, new("invalid_request", "Malformed request.", false));
         }
-        catch (Exception) { return Failure(id, new("internal_error", "The operation could not be completed; reconcile saved revision before retrying.", false)); }
+        catch (Exception)
+        {
+            return Failure(id, new("internal_error", "The operation could not be completed; reconcile saved revision before retrying.", false));
+        }
     }
     private static void EmptyPayload(ServiceRequest request)
     {

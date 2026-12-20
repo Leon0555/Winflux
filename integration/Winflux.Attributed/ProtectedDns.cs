@@ -152,7 +152,10 @@ internal sealed partial class ProtectedDns : IDisposable
         {
             return await pool.Client.SendAsync(request, cancellation);
         } // response is buffered before return
-        finally { Release(pool); }
+        finally
+        {
+            Release(pool);
+        }
     }
 
     public void Dispose()

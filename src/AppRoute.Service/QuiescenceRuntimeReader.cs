@@ -9,19 +9,34 @@ internal sealed record DailyClosedConfigurationReadback(Guid RunId, long SavedRe
 internal static class QuiescenceRuntimeReader
 {
     // Internal seam: caller must bind the run to trusted normal-Stop evidence and verify protected paths.
-    internal static DailyClosedConfigurationReadback ReadDailyConfiguration(string runtime, string owner, Guid confirmedStoppedRun, Action<string, bool> verify, QuiescenceTrace? trace = null)
+    internal static DailyClosedConfigurationReadback ReadDailyConfiguration(
+        string runtime,
+        string owner,
+        Guid confirmedStoppedRun,
+        Action<string, bool> verify,
+        QuiescenceTrace? trace = null)
     {
         if (confirmedStoppedRun == Guid.Empty)
             throw new InvalidDataException("Confirmed stopped run required.");
         var result = ReadCore(runtime, owner, verify, trace, true, confirmedStoppedRun);
         var state = result.Daily!;
-        return new(confirmedStoppedRun, state.SavedRevision, Convert.ToHexString(SHA256.HashData(DailyStore.Bytes(state.SavedConfiguration))), result.Evidence.Files.Single().Sha256);
+        return new(
+            confirmedStoppedRun,
+            state.SavedRevision,
+            Convert.ToHexString(SHA256.HashData(DailyStore.Bytes(state.SavedConfiguration))),
+            result.Evidence.Files.Single().Sha256);
     }
     // The callback is the filesystem trust seam. Native mode supplies protected-ACL/reparse checks;
     // tests supply project-local paths. Never instantiate ExperimentalBrokerStore here.
     internal static QuiescenceRuntimeEvidence Read(string runtime, string owner, Action<string, bool> verify, QuiescenceTrace? trace = null, bool daily = false)
         => ReadCore(runtime, owner, verify, trace, daily, null).Evidence;
-    private static (QuiescenceRuntimeEvidence Evidence, DailyRoutingState? Daily) ReadCore(string runtime, string owner, Action<string, bool> verify, QuiescenceTrace? trace, bool daily, Guid? confirmedStoppedRun)
+    private static (QuiescenceRuntimeEvidence Evidence, DailyRoutingState? Daily) ReadCore(
+        string runtime,
+        string owner,
+        Action<string, bool> verify,
+        QuiescenceTrace? trace,
+        bool daily,
+        Guid? confirmedStoppedRun)
     {
         string path = Path.Combine(runtime, "experiment.db");
         string[] files = QuiescenceTrace.Call(trace, QuiescencePhase.RuntimeInventory, () =>
@@ -52,7 +67,14 @@ internal static class QuiescenceRuntimeReader
         });
         if (!daily)
             QuiescenceTrace.Call(trace, QuiescencePhase.RuntimeFormat, () => ExperimentalBrokerStore.VerifyCurrentFormatReadOnly(path, trace));
-        string connection = new SqliteConnectionStringBuilder { DataSource = path, Mode = SqliteOpenMode.ReadOnly, Cache = SqliteCacheMode.Private, Pooling = false, DefaultTimeout = 1 }.ToString();
+        string connection = new SqliteConnectionStringBuilder
+        {
+            DataSource = path,
+            Mode = SqliteOpenMode.ReadOnly,
+            Cache = SqliteCacheMode.Private,
+            Pooling = false,
+            DefaultTimeout = 1
+        }.ToString();
         string persistedState;
         DailyRoutingState? dailyState = null;
         using (var db = QuiescenceTrace.Own(trace, QuiescencePhase.StateConnectionCreate, QuiescencePhase.StateDispose, () => new SqliteConnection(connection)))
@@ -79,14 +101,20 @@ internal static class QuiescenceRuntimeReader
                 DailyStore.ValidateState(current);
                 if (current.State is not (ExperimentalRunState.Idle or ExperimentalRunState.Stopped))
                     throw new InvalidDataException("Daily state is not stopped.");
-                if (confirmedStoppedRun is { } run && (current.State != ExperimentalRunState.Stopped || current.RunId != run || current.ReasonCode != "daily_stopped" || current.SavedRevision < 1 || current.SavedConfiguration is null))
+                if (confirmedStoppedRun is { } run &&
+                    (current.State != ExperimentalRunState.Stopped ||
+                    current.RunId != run || current.ReasonCode != "daily_stopped" || current.SavedRevision < 1 ||
+                    current.SavedConfiguration is null))
                     throw new InvalidDataException("Closed configuration differs from confirmed stopped run.");
                 dailyState = current;
                 persistedState = current.State.ToString();
                 goto StateRead;
             }
             cmd.CommandText = "SELECT state FROM experiment WHERE id=1";
-            string json = QuiescenceTrace.Call(trace, QuiescencePhase.StateSelect, () => cmd.ExecuteScalar() is string text ? text : throw new InvalidDataException("Persisted experiment missing."));
+            string json = QuiescenceTrace.Call(
+                trace,
+                QuiescencePhase.StateSelect,
+                () => cmd.ExecuteScalar() is string text ? text : throw new InvalidDataException("Persisted experiment missing."));
             var state = QuiescenceTrace.Call(trace, QuiescencePhase.StateParse, () =>
             {
                 var parsed = ExperimentalProtocol.Parse<ExperimentalState>(Encoding.UTF8.GetBytes(json));
@@ -98,7 +126,11 @@ internal static class QuiescenceRuntimeReader
         StateRead:
             ;
         }
-        string hash = QuiescenceTrace.Call(trace, QuiescencePhase.DbHash, () => { guard.Value.Position = 0; return Convert.ToHexString(SHA256.HashData(guard.Value)); });
+        string hash = QuiescenceTrace.Call(trace, QuiescencePhase.DbHash, () =>
+        {
+            guard.Value.Position = 0;
+            return Convert.ToHexString(SHA256.HashData(guard.Value));
+        });
         QuiescenceTrace.Call(trace, QuiescencePhase.FinalRevalidation, () =>
         {
             if (Directory.EnumerateDirectories(runtime).Any() || !Directory.EnumerateFiles(runtime).SequenceEqual(files))

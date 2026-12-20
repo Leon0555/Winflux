@@ -32,14 +32,46 @@ internal sealed class DailyUpstreamProbe
             await verify(tunnel.Stream, deadline.Token);
             outcome = DailyTestOutcome.Succeeded;
         }
-        catch (OperationCanceledException) { outcome = DailyTestOutcome.Unavailable; reason = "probe_timeout"; }
-        catch (ProxyLoginRejectedException) { outcome = DailyTestOutcome.Failed; reason = "probe_auth_failed"; }
-        catch (AuthenticationException) { outcome = DailyTestOutcome.Failed; reason = connected ? "probe_tls_failed" : "proxy_tls_failed"; }
-        catch (InvalidDataException) { outcome = DailyTestOutcome.Failed; reason = "probe_response_failed"; }
-        catch (DailyProxyResolutionException) { outcome = DailyTestOutcome.Failed; reason = "probe_dns_failed"; }
-        catch (IOException) { outcome = DailyTestOutcome.Failed; reason = connected ? "probe_io_failed" : "probe_connect_failed"; }
-        catch (System.Net.Sockets.SocketException) { outcome = DailyTestOutcome.Failed; reason = "probe_connect_failed"; }
-        catch { outcome = DailyTestOutcome.Unavailable; reason = "probe_unavailable"; }
+        catch (OperationCanceledException)
+        {
+            outcome = DailyTestOutcome.Unavailable;
+            reason = "probe_timeout";
+        }
+        catch (ProxyLoginRejectedException)
+        {
+            outcome = DailyTestOutcome.Failed;
+            reason = "probe_auth_failed";
+        }
+        catch (AuthenticationException)
+        {
+            outcome = DailyTestOutcome.Failed;
+            reason = connected ? "probe_tls_failed" : "proxy_tls_failed";
+        }
+        catch (InvalidDataException)
+        {
+            outcome = DailyTestOutcome.Failed;
+            reason = "probe_response_failed";
+        }
+        catch (DailyProxyResolutionException)
+        {
+            outcome = DailyTestOutcome.Failed;
+            reason = "probe_dns_failed";
+        }
+        catch (IOException)
+        {
+            outcome = DailyTestOutcome.Failed;
+            reason = connected ? "probe_io_failed" : "probe_connect_failed";
+        }
+        catch (System.Net.Sockets.SocketException)
+        {
+            outcome = DailyTestOutcome.Failed;
+            reason = "probe_connect_failed";
+        }
+        catch
+        {
+            outcome = DailyTestOutcome.Unavailable;
+            reason = "probe_unavailable";
+        }
         return new()
         {
             UpstreamId = upstream.Id,
@@ -65,7 +97,9 @@ internal sealed class DailyUpstreamProbe
             if (used < 2 || line[used - 2] != 13 || line[used - 1] != 10)
                 continue;
             string[] status = Encoding.ASCII.GetString(line, 0, used - 2).Split(' ', 3);
-            if (status.Length < 2 || status[0] is not ("HTTP/1.0" or "HTTP/1.1") || status[1].Length != 3 || !int.TryParse(status[1], out int code) || code is < 200 or > 299)
+            if (status.Length < 2 ||
+                status[0] is not ("HTTP/1.0" or "HTTP/1.1") || status[1].Length != 3 || !int.TryParse(status[1], out int code) ||
+                code is < 200 or > 299)
                 throw new InvalidDataException();
             return;
         }

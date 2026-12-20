@@ -169,7 +169,11 @@ internal sealed class QuiescenceTrace
             End(frame, null);
             return value;
         }
-        catch (Exception e) { End(frame, e); throw; }
+        catch (Exception e)
+        {
+            End(frame, e);
+            throw;
+        }
     }
     internal void NativeResult(QuiescencePhase phase, uint code)
     {
@@ -179,7 +183,11 @@ internal sealed class QuiescenceTrace
             Add(new(activeId, 0, phase, QuiescenceTraceEvent.NativeResult, Now, QuiescenceErrorKind.None, 0, unchecked((int)code)));
     }
     internal static T Call<T>(QuiescenceTrace? trace, QuiescencePhase phase, Func<T> action) => trace is null ? action() : trace.Run(phase, action);
-    internal static void Call(QuiescenceTrace? trace, QuiescencePhase phase, Action action) => Call(trace, phase, () => { action(); return true; });
+    internal static void Call(QuiescenceTrace? trace, QuiescencePhase phase, Action action) => Call(trace, phase, () =>
+    {
+        action();
+        return true;
+    });
     internal sealed class Resource<T>(QuiescenceTrace? trace, QuiescencePhase dispose, T value) : IDisposable where T : IDisposable
     {
         internal T Value { get; } = value;
