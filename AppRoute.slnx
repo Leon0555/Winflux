@@ -2,9 +2,13 @@
   <Folder Name="/src/">
     <Project Path="src/AppRoute.Contracts/AppRoute.Contracts.csproj" />
     <Project Path="src/AppRoute.Service/AppRoute.Service.csproj" />
-    <Project Path="src/AppRoute.Desktop/AppRoute.Desktop.csproj" />
+    <Project Path="src/Winflux.Desktop/host/Winflux.Desktop.csproj" />
+  </Folder>
+  <Folder Name="/legacy/">
+    <Project Path="legacy/AppRoute.Desktop/AppRoute.Desktop.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/AppRoute.LegacyDesktop.Tests/AppRoute.LegacyDesktop.Tests.csproj" />
     <Project Path="docs/architecture/ContractChecks/ContractChecks.csproj" />
     <Project Path="tests/AppRoute.Service.Tests/AppRoute.Service.Tests.csproj" />
     <Project Path="tests/AppRoute.Contracts.Tests/AppRoute.Contracts.Tests.csproj" />

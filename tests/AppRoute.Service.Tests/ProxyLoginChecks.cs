@@ -48,7 +48,7 @@ internal static class ProxyLoginChecks
         var probe = new DailyUpstreamProbe(DailyUpstreamProbeChecks.ReadMarker);
         var broker = new DailyBroker(Owner, store, probe: probe);
         var map = new PendingLogins();
-        var editor = new ServiceEditor(new DailyClient(new EditorChecks.Transport(broker)), map);
+        var editor = new ServiceEditor(new RoutingClient(new EditorChecks.Transport(broker)), map);
         try
         {
             Require((await broker.HandleAsync(Request("protect_login", input), Owner + "0")).Error?.Code == "unauthorized", "Owner required.");

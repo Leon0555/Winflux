@@ -9,7 +9,7 @@ $dotnet=Join-Path $env:DOTNET_ROOT 'dotnet.exe'
 $env:DOTNET_CLI_HOME=(New-Item -ItemType Directory -Force -Path .tools/dotnet-home).FullName
 $env:DOTNET_CLI_TELEMETRY_OPTOUT='1'
 $env:DOTNET_NOLOGO='1'
-$astryx=Join-Path $root 'experiments/Winflux.Astryx'
+$desktopRoot=Join-Path $root 'src/Winflux.Desktop'
 $argsNet=@('--locked-mode','-p:NuGetAudit=false','--nologo')
 $argsJs=@('install','--frozen-lockfile','--ignore-scripts')
 if($Offline){
@@ -18,9 +18,9 @@ if($Offline){
 }
 & $dotnet restore src/AppRoute.Service/AppRoute.Service.csproj @argsNet --packages "$env:DOTNET_CLI_HOME/.nuget/packages"
 if($LASTEXITCODE){throw 'Service restore failed'}
-& $dotnet restore "$astryx/host/Winflux.Lab.csproj" @argsNet -p:WinfluxInstalled=true --packages "$astryx/.cache/nuget"
+& $dotnet restore "$desktopRoot/host/Winflux.Desktop.csproj" @argsNet -p:WinfluxInstalled=true --packages "$desktopRoot/.cache/nuget"
 if($LASTEXITCODE){throw 'Desktop restore failed'}
-Push-Location "$astryx/frontend"
+Push-Location "$desktopRoot/frontend"
 try{
     & pnpm.cmd @argsJs
     if($LASTEXITCODE){throw 'Frontend restore failed'}

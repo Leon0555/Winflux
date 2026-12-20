@@ -1,6 +1,13 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net10.0-windows</TargetFramework></PropertyGroup>
-  <ItemGroup><ProjectReference Include="../../src/AppRoute.Service/AppRoute.Service.csproj" /></ItemGroup>
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <DesktopRoot>../../src/Winflux.Desktop</DesktopRoot>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/AppRoute.Service/AppRoute.Service.csproj" />
+    <Compile Remove="Desktop/**/*.cs" />
+  </ItemGroup>
   <PropertyGroup Condition="'$(WinfluxAttributed)' == 'true'">
     <DefineConstants>$(DefineConstants);WINFLUX_ATTRIBUTED</DefineConstants>
   </PropertyGroup>
@@ -8,13 +15,11 @@
     <DefineConstants>$(DefineConstants);ASTRYX_CHECKS</DefineConstants>
   </PropertyGroup>
   <ItemGroup Condition="'$(AstryxChecks)' == 'true'">
-    <Compile Include="../../experiments/Winflux.Astryx/host/AppProcesses.cs" />
-    <Compile Include="../../experiments/Winflux.Astryx/host/ReleaseCheck.cs" />
-    <EmbeddedResource Include="../../integration/Winflux.Setup/Release.txt" LogicalName="Winflux.Release"/>
-    <Compile Include="../../experiments/Winflux.Astryx/host/AppPathUpdates.cs" />
-    <Compile Include="../../experiments/Winflux.Astryx/host/DesktopProduct.cs" />
-    <Compile Include="../../experiments/Winflux.Astryx/benchmarks/PathUpdateChecks.cs" />
-    <Compile Include="../../experiments/Winflux.Astryx/host/ServiceControl.cs" />
-    <Compile Include="../../src/AppRoute.Desktop/DailyClient.cs;../../src/AppRoute.Desktop/ExperimentalClient.cs;../../experiments/Winflux.Astryx/host/ServiceEditor.cs;../../experiments/Winflux.Astryx/benchmarks/EditorChecks.cs" />
+    <Compile Include="Desktop/**/*.cs" />
+    <Compile Include="$(DesktopRoot)/Client/IBrokerTransport.cs;$(DesktopRoot)/Client/RoutingClient.cs" />
+    <Compile Include="$(DesktopRoot)/host/AppProcesses.cs;$(DesktopRoot)/host/AppPathUpdates.cs" />
+    <Compile Include="$(DesktopRoot)/host/DesktopProduct.cs;$(DesktopRoot)/host/ReleaseCheck.cs" />
+    <Compile Include="$(DesktopRoot)/host/ServiceControl.cs;$(DesktopRoot)/host/ServiceEditor.cs" />
+    <EmbeddedResource Include="../../integration/Winflux.Setup/Release.txt" LogicalName="Winflux.Release" />
   </ItemGroup>
 </Project>

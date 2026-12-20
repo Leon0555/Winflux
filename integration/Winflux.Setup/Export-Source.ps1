@@ -4,22 +4,19 @@ param([Parameter(Mandatory)][string]$Destination)
 $ErrorActionPreference='Stop'
 $root=(Resolve-Path "$PSScriptRoot/../..").Path
 if((Get-Location).Path -ne $root){throw 'Run from the project root'}
-$a='experiments/Winflux.Astryx'
+$a='src/Winflux.Desktop'
 $paths=@(
-    '.gitignore','.gitattributes','Directory.Build.props','global.json','NuGet.Config','LICENSE','AppRoute.slnx',
-    'src','tests','integration/Winflux.Setup','integration/Winflux.Attributed','packaging/setup',
-    "$a/.gitignore","$a/host","$a/frontend","$a/mocks","$a/brand/Winflux.ico",
-    "$a/benchmarks/EditorChecks.cs","$a/benchmarks/PathUpdateChecks.cs","$a/benchmarks/service-control.cjs",
-    "$a/benchmarks/service-view.cjs","$a/benchmarks/service-editor.cjs","$a/benchmarks/ui.cjs",
-    'docs/coordinator/FnScm20261213/CheckEntry.ps1','docs/coordinator/Setup20261214/CheckProtocolPlan.ps1',
-    'scripts/bootstrap-dotnet.ps1'
+    '.gitignore','.gitattributes','.editorconfig','Directory.Build.props','global.json','NuGet.Config','LICENSE','AppRoute.slnx',
+    'README.md','CHANGELOG.md','docs/development.md','docs/screenshots.md','docs/guide.md','docs/images','docs/architecture',
+    'src','legacy/AppRoute.Desktop','tests','integration/Winflux.Setup','integration/Winflux.Attributed',
+    'packaging/alpha','packaging/daily','packaging/setup','scripts/bootstrap-dotnet.ps1'
 )
 $files=@(git -c core.quotepath=false ls-files --cached --others --exclude-standard -- @paths | Where-Object {
-    $_ -notmatch '^tests/.*\.ps1$' -and $_ -notmatch '(^|/)(\.scratch|bin|obj|publish[^/]*|node_modules|\.cache|dist(-installed)?|profiles)/' -and
-    $_ -match '(\.(cs|csproj|slnx|props|targets|cpp|vcxproj|h|inf|ts|tsx|cjs|css|mjs|html|svg|ico|xaml|ps1|md|gitignore|gitattributes)|(?:^|/)(Astryx-LICENSE\.txt|ThirdParty\.txt|Version\.txt|Release\.txt|Payload\.txt|pnpm-(lock|workspace)\.yaml|tsconfig\.json|packages\.lock\.json|package\.json|LICENSE|global\.json|NuGet\.Config))$'
+    $_ -notmatch '(^|/)(\.scratch|bin|obj|publish[^/]*|node_modules|\.cache|dist(-installed)?|profiles)/' -and
+    $_ -match '(\.(cs|csproj|slnx|props|targets|cpp|vcxproj|h|inf|ts|tsx|cjs|css|mjs|html|svg|ico|xaml|ps1|md|png|gitignore|gitattributes|editorconfig)|(?:^|/)(Astryx-LICENSE\.txt|ThirdParty\.txt|Version\.txt|Release\.txt|Payload\.txt|pnpm-(lock|workspace)\.yaml|tsconfig\.json|packages\.lock\.json|package\.json|LICENSE|global\.json|NuGet\.Config))$'
 } | Sort-Object -Unique)
 if($LASTEXITCODE){throw 'Source inventory failed'}
-foreach($required in 'integration/Winflux.Setup/ThirdParty.txt','integration/Winflux.Setup/Version.txt','integration/Winflux.Setup/Release.txt','integration/Winflux.Setup/Payload.txt',"$a/frontend/src/main.tsx","$a/frontend/pnpm-lock.yaml","$a/host/packages.lock.json",'src/AppRoute.Service/packages.lock.json'){
+foreach($required in 'integration/Winflux.Setup/ThirdParty.txt','integration/Winflux.Setup/Version.txt','integration/Winflux.Setup/Release.txt','integration/Winflux.Setup/Payload.txt',"$a/frontend/src/main.tsx","$a/frontend/pnpm-lock.yaml","$a/host/packages.lock.json","$a/host/Winflux.Desktop.csproj","tests/Winflux.Network/CheckEntry.ps1","tests/Winflux.Network/CheckProtocolPlan.ps1",'src/AppRoute.Service/packages.lock.json'){
     if($required -notin $files){throw "Missing $required"}
 }
 $out=New-Item -ItemType Directory -Path $Destination

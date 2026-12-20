@@ -12,9 +12,9 @@ if($release -cnotmatch '^(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)
 foreach($number in ($release -split '\.|-rc')){if($number -and ![int]::TryParse($number,[ref]$null)){throw 'Invalid release number'}}
 if($version -cnotmatch '^[0-9]{4}\.[0-9]{2}\.[0-9]{2}\.[0-9]+$'){throw 'Invalid Winflux release version'}
 $o="artifacts/winflux-setup-$version"
-$astryx=Join-Path $root 'experiments/Winflux.Astryx'
-$front=Join-Path $astryx 'frontend'
-$sdk=Join-Path $astryx '.cache/nuget/microsoft.web.webview2/1.0.4402.50'
+$desktopRoot=Join-Path $root 'src/Winflux.Desktop'
+$front=Join-Path $desktopRoot 'frontend'
+$sdk=Join-Path $desktopRoot '.cache/nuget/microsoft.web.webview2/1.0.4402.50'
 $driver='.tools/WinDivert/2.2.2/x64'
 if((Get-AuthenticodeSignature "$driver/WinDivert64.sys").Status -ne 'Valid'){throw 'Driver signature not verified'}
 $build=New-Item -ItemType Directory -Path "$o/$([guid]::NewGuid().ToString('N'))"
@@ -31,7 +31,7 @@ try{
     if($LASTEXITCODE){Get-Content "$build/vite.log" -Tail 12;throw 'Frontend build failed'}
 }finally{Pop-Location}
 try{
-    & $dotnet publish "$astryx/host/Winflux.Lab.csproj" @common -p:WinfluxInstalled=true -p:AppHostDotNetSearch=Global "-p:CustomAfterMicrosoftCommonTargets=$PSScriptRoot/FreshHost.targets" "-p:WinfluxHostFile=$build/desktop-host.exe" -o $desk
+    & $dotnet publish "$desktopRoot/host/Winflux.Desktop.csproj" @common -p:WinfluxInstalled=true -p:AppHostDotNetSearch=Global "-p:CustomAfterMicrosoftCommonTargets=$PSScriptRoot/FreshHost.targets" "-p:WinfluxHostFile=$build/desktop-host.exe" -o $desk
     if($LASTEXITCODE){throw 'Desktop publish failed'}
     & $dotnet publish src/AppRoute.Service/AppRoute.Service.csproj @common -p:AppHostDotNetSearch=Global "-p:CustomAfterMicrosoftCommonTargets=$PSScriptRoot/FreshHost.targets" "-p:WinfluxHostFile=$build/service-host.exe" -p:WinfluxAttributed=true -o $svc
     if($LASTEXITCODE){throw 'Service publish failed'}
@@ -39,8 +39,8 @@ try{
     & $dotnet build src/AppRoute.Service/AppRoute.Service.csproj @common
     if($LASTEXITCODE){throw 'Default service build failed'}
 }
-& ./docs/coordinator/FnScm20261213/CheckEntry.ps1 -Directory $svc
-& ./docs/coordinator/Setup20261214/CheckProtocolPlan.ps1 -ServiceDll "$svc/AppRoute.Service.dll"
+& ./tests/Winflux.Network/CheckEntry.ps1 -Directory $svc
+& ./tests/Winflux.Network/CheckProtocolPlan.ps1 -ServiceDll "$svc/AppRoute.Service.dll"
 if((Get-FileHash "$desk/AppRoute.Contracts.dll").Hash -ne (Get-FileHash "$svc/AppRoute.Contracts.dll").Hash){throw 'Contract mismatch'}
 $bundle=[Reflection.Assembly]::Load([IO.File]::ReadAllBytes("$desk/AppRoute.Desktop.dll"))
 $web=Join-Path $front 'dist-installed'
@@ -108,7 +108,7 @@ $source="namespace Winflux.Setup { internal static class PackagePins { internal 
 $files['SHA256SUMS']=$manifest
 $resources=foreach($key in $files.Keys){"/resource:$([IO.Path]::GetFullPath($files[$key])),Winflux.$key"}
 $exe="$build\WinfluxSetup.exe"
-& "$env:SystemRoot/Microsoft.NET/Framework64/v4.0.30319/csc.exe" /nologo /platform:x64 /target:winexe /optimize+ /warnaserror+ /codepage:65001 "/define:WINFLUX_SETUP;WINFLUX_ASTRYX" /main:Winflux.Setup.Program "/win32icon:$astryx\brand\Winflux.ico" /reference:System.ServiceProcess.dll /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Web.Extensions.dll /reference:Microsoft.CSharp.dll "/out:$exe" @resources "$build\Pins.cs" "$PSScriptRoot\Program.cs" "$PSScriptRoot\Install.cs" "$PSScriptRoot\Maintenance.cs" "$PSScriptRoot\Upgrade.cs" packaging\setup\SetupHandoffProbe.cs
+& "$env:SystemRoot/Microsoft.NET/Framework64/v4.0.30319/csc.exe" /nologo /platform:x64 /target:winexe /optimize+ /warnaserror+ /codepage:65001 "/define:WINFLUX_SETUP;WINFLUX_ASTRYX" /main:Winflux.Setup.Program "/win32icon:$desktopRoot\brand\Winflux.ico" /reference:System.ServiceProcess.dll /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Web.Extensions.dll /reference:Microsoft.CSharp.dll "/out:$exe" @resources "$build\Pins.cs" "$PSScriptRoot\Program.cs" "$PSScriptRoot\Install.cs" "$PSScriptRoot\Maintenance.cs" "$PSScriptRoot\Upgrade.cs" packaging\setup\SetupHandoffProbe.cs
 if($LASTEXITCODE){throw 'Setup compile failed'}
 $process=Start-Process -FilePath $exe -ArgumentList '--self-check' -WindowStyle Hidden -Wait -PassThru
 if($process.ExitCode -ne 0){throw "Setup internal checks failed $($process.ExitCode)"}
