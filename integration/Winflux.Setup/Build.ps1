@@ -48,6 +48,13 @@ $assets=Get-ChildItem -File -Recurse $web | Where-Object Name -ne 'frontend-lice
 if($assets.Count -lt 3 -or $assets.Name -notcontains 'index.html' -or $assets.Name -notcontains 'tide.svg'){throw 'Missing web assets'}
 $resources=@($bundle.GetManifestResourceNames() | Where-Object { $_.StartsWith('Winflux.Web/') })
 if($resources.Count -ne $assets.Count){throw 'Web asset count mismatch'}
+# The preview uses reserved example addresses and fixed timestamps. None belong in the installed bundle.
+foreach ($script in $assets | Where-Object Extension -eq '.js') {
+    $content = [IO.File]::ReadAllText($script.FullName)
+    if ($content -match '192\.0\.2\.10|proxy\.example|14:35:09|14:34:27') {
+        throw "Preview data in installed asset: $($script.Name)"
+    }
+}
 foreach($asset in $assets){
     $name='Winflux.Web/'+[IO.Path]::GetRelativePath($web,$asset.FullName).Replace('\','/')
     $resource=$resources | Where-Object { $_.Replace('\','/') -ceq $name }

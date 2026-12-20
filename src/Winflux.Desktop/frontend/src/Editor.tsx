@@ -3,7 +3,7 @@ import {Button} from '@astryxdesign/core/Button'
 import {describeChanges} from './Feedback'
 import {canEdit,controls,type PathChange,type Snapshot,type useService} from './Service'
 import {native} from './Picker'
-import type {Config,ProxyEntry} from '../../mocks/fixtures'
+import type {Config,ProxyEntry} from './Routing'
 
 type Reply={op:string;requestId:string;status:string;revision?:string;view?:Snapshot|null;operation?:string|null;auth?:string;pathNotice?:string}
 type Login={id:string;protocol:string;address:string;port:string;username:string;password:string}

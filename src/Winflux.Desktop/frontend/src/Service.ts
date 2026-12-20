@@ -1,7 +1,7 @@
 /// <reference types="vite/client" />
 import {useCallback,useEffect,useRef,useState} from 'react'
 import {native} from './Picker'
-import type {Config,RecordItem} from '../../mocks/fixtures'
+import type {Config,RecordItem} from './Routing'
 
 // No fallback to a simulated session if the installed bridge is unavailable.
 export const connected=import.meta.env.MODE==='installed'||(window as Window & {winfluxReadOnly?:boolean}).winfluxReadOnly===true

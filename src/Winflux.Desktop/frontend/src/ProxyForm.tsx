@@ -4,7 +4,7 @@ import {TextInput} from '@astryxdesign/core/TextInput'
 import {Selector} from '@astryxdesign/core/Selector'
 import {Switch} from '@astryxdesign/core/Switch'
 import {Trash2} from 'lucide-react'
-import type {ProxyEntry} from '../../mocks/fixtures'
+import type {ProxyEntry} from './Routing'
 
 type Props={
  proxy:ProxyEntry; original?:ProxyEntry; error:string

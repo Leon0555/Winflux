@@ -10,7 +10,8 @@ import {TextInput} from '@astryxdesign/core/TextInput'
 import {Switch} from '@astryxdesign/core/Switch'
 import {LayoutDashboard,Network,ArrowRightLeft,Settings2,Layers3,Power,Plus,ArrowUpRight,ChevronRight,Sun,Moon,Monitor,CircleAlert,Clock3,Check,Trash2,FlaskConical,Pen,ShieldBan,CornerUpRight,Server} from 'lucide-react'
 import {AppIcon,Picker,appName,native,useAppMetadata} from "./Picker"
-import {type Rule,initial,storedKey,sample,routeName,endpoint,type ProxyEntry,type Config,type RecordItem} from '../../mocks/fixtures'
+import {type Rule,routeName,endpoint,type ProxyEntry,type Config,type RecordItem} from './Routing'
+import {initial,sample} from '#startup-data'
 import {useEditor} from './Editor'
 import {canEdit,connected,controls,useService} from './Service'
 import {ProxyForm} from './ProxyForm'
@@ -23,6 +24,7 @@ const params=new URLSearchParams(location.search)
 const bench=params.has('bench')
 const persistent=!bench && !params.has('test')
 const empty:Config={rules:[],proxies:[]}
+const storedKey='winflux.lab.stored.v1'
 const read=()=>{try{return persistent ? JSON.parse(localStorage.getItem(storedKey)??'null') as Config|null : null}catch{return null}}
 const saved=connected?empty:read()
 const prefs=(key:string)=>persistent ? localStorage.getItem('lab:'+key) : null
@@ -59,7 +61,7 @@ const defaults={
  issue:'',
  unknown:false,
  failure:false,
- proxy:({...initial.proxies[0]}) as ProxyEntry,
+ proxy:({...(initial.proxies[0] ?? {id:'',name:'',address:'',port:'',protocol:'HTTP'})}) as ProxyEntry,
  error:'',
  removeApp:'',
  route:'',

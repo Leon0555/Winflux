@@ -1,4 +1,14 @@
 {
- "compilerOptions":{"target":"ES2022","module":"ESNext","moduleResolution":"Bundler","jsx":"react-jsx","strict":true,"skipLibCheck":true,"noEmit":true,"lib":["ES2022","DOM","DOM.Iterable"]},
- "include":["src","../mocks"]
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "jsx": "react-jsx",
+    "strict": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "paths": {"#startup-data": ["./src/InstalledData.ts"]}
+  },
+  "include": ["src", "../../../tests/Winflux.Desktop/Preview/fixtures.ts"]
 }

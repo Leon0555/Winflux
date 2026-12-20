@@ -3,13 +3,14 @@ import {Button} from '@astryxdesign/core/Button'
 import {Selector} from '@astryxdesign/core/Selector'
 import {TextInput} from '@astryxdesign/core/TextInput'
 import {AppWindow,FolderOpen,Flame,Globe2,Terminal} from 'lucide-react'
-import {apps,type Rule} from '../../mocks/fixtures'
+import type {Config,Rule} from './Routing'
+import {demo} from '#startup-data'
 
 type Item={path:string;name:string;running:boolean;icon?:string;background?:boolean;parents?:string[]}
 type Reply={op:string;rows?:Item[];unresolved?:string[];error?:string;cancel?:boolean;skipped?:number;status?:string;version?:string}
 type Listener=(e:MessageEvent<Reply>)=>void
 interface Bridge {
- postMessage:(message:{op:string;paths?:string[];requestId?:string;revision?:string;config?:import("../../mocks/fixtures").Config;confirmed?:boolean;proxyId?:string;ruleId?:string})=>void
+ postMessage:(message:{op:string;paths?:string[];requestId?:string;revision?:string;config?:Config;confirmed?:boolean;proxyId?:string;ruleId?:string})=>void
  postMessageWithAdditionalObjects?:(message:{op:string},files:File[])=>void
  addEventListener:(type:'message',handler:Listener)=>void
  removeEventListener:(type:'message',handler:Listener)=>void
@@ -17,7 +18,7 @@ interface Bridge {
 export const native=location.search?undefined:(window as Window & {chrome?:{webview?:Bridge}}).chrome?.webview
 export const appName=(r:Pick<Rule,'app'|'name'>)=>r.name||r.app.split('\\').pop()||r.app
 const key=(s:string)=>s.toLowerCase()
-const demo=apps.map((name,i)=>({name,path:name,running:i<3}))
+const apps=['Microsoft Edge','Firefox','Windows Terminal']
 const samples=['msedge.exe','firefox.exe','windowsterminal.exe']
 export function AppIcon({name,icon}:{name:string;icon?:string}){
  const n=apps.indexOf(name),Icon=[Globe2,Flame,Terminal][n]||AppWindow

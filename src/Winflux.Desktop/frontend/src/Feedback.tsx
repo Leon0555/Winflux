@@ -1,7 +1,7 @@
 import type {ReactNode} from 'react'
 import {Button} from '@astryxdesign/core/Button'
 import {CircleAlert,Clock3} from 'lucide-react'
-import {type Config,routeName} from '../../mocks/fixtures'
+import {type Config,routeName} from './Routing'
 import {appName} from './Picker'
 
 // Compare by identity so removing one row doesn't mark every subsequent row dirty.
