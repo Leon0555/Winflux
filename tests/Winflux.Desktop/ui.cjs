@@ -209,7 +209,8 @@ const path=require('node:path'),fs=require('node:fs'),assert=require('node:asser
  await scenario('正常运行');await click('代理');await click('编辑办公代理')
  await role('textbox','端口').fill('5555')
  await click('完成');await click('应用 1 项更改');await has('更改已生效');await click('概览')
- await has('暂无本线路握手');await has('换线前')
+ await p.getByRole('button',{name:/Microsoft Edge.*办公代理.*等待新连接/}).waitFor()
+ await has('换线前')
  console.log('PASS previous upstream after an address change')
  await p.goto('https://winflux.test/index.html?test=1')
  for(const [id,title] of [['blue','科技蓝'],['ember','落日橙']]){
