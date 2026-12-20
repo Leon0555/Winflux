@@ -131,7 +131,9 @@ const path=require('node:path'),fs=require('node:fs'),assert=require('node:asser
  const text=await p.locator('body').innerText()
  assert(!/模拟|STALE|线路甲|One.exe|代理已停止|代理未启动|代理已启动/.test(text))
  const messages=await p.evaluate(()=>window.messages.filter(m=>m.op).map(m=>m.op))
- assert(messages.every(m=>['daily.read','restore'].includes(m)))
+ const installed=process.argv.includes('--installed')
+ assert.equal(messages.filter(m=>m==='release.read').length,installed?1:0)
+ assert(messages.every(m=>['daily.read','release.read','restore'].includes(m)))
  assert.deepEqual(errors,[])
  console.log('PASS read-only screen, unavailable, two routes, failed handshake, history filter, partial availability, 1450, loss of service')
  }finally{await browser.close()}
