@@ -46,6 +46,9 @@ namespace Winflux.Setup
         const string Rc5FixManifest = "D1C19669BA4D6FF10EAAAD02F77C2A6E444F5BE78DC610C2442FF022469CC786";
         const string Rc5FixPackage = "59761FE260D3CEE40C515D090997F02CBD3E3741D2C2387D614B99227DF11DAA";
 
+        const string Rc6Manifest = "1B898FF8094DC5C19C073A7DB946CB55E725594A38180987EE9EA136EACD2B54";
+        const string Rc6Package = "E8CE25CB9AFFC4F393D4CD08C9955D7B30F82FF5009018F9378FBAD0D6607ABE";
+
         // Bind each supported predecessor to both its complete payload and its cached installer.
         // A saved configuration receipt alone is not authority to overwrite an installation.
         static bool CanUpgrade(string manifest, string cache)
@@ -63,11 +66,14 @@ namespace Winflux.Setup
                 (manifest == Rc3Manifest && cache == Rc3Package) ||
                 (manifest == Rc4Manifest && cache == Rc4Package) ||
                 (manifest == Rc5FirstManifest && cache == Rc5FirstPackage) ||
-                (manifest == Rc5FixManifest && cache == Rc5FixPackage);
+                (manifest == Rc5FixManifest && cache == Rc5FixPackage) ||
+                (manifest == Rc6Manifest && cache == Rc6Package);
         }
         static void CheckUpgradePolicy()
         {
-            Require(CanUpgrade(Rc5FixManifest, Rc5FixPackage) && !CanUpgrade(Rc5FirstManifest, Rc5FixPackage) &&
+            Require(CanUpgrade(Rc6Manifest, Rc6Package) && !CanUpgrade(Rc6Manifest, Rc5FixPackage) &&
+                !CanUpgrade(Rc5FixManifest, Rc6Package) && !CanUpgrade(Rc6Manifest, new string('0', 64)) &&
+                CanUpgrade(Rc5FixManifest, Rc5FixPackage) && !CanUpgrade(Rc5FirstManifest, Rc5FixPackage) &&
                 CanUpgrade(WpfManifest, WpfPackage) && CanUpgrade(AstryxManifest, AstryxPackage) &&
                 CanUpgrade(AstryxManifest, AstryxR2Package) && CanUpgrade(WpfManifest, WpfFallback) &&
                 CanUpgrade(Dec18R1Manifest, Dec18R1Package) &&
@@ -164,6 +170,13 @@ namespace Winflux.Setup
                 if (After != null)
                     Write(Staged, input, Public, After);
             }
+            internal void Clean()
+            {
+                File.Delete(Staged);
+                File.Delete(Backup);
+                File.Delete(Staged + ".displaced");
+                File.Delete(Backup + ".displaced");
+            }
             internal void Apply(bool reverse)
             {
                 string source = reverse ? Backup : Staged;
@@ -206,6 +219,9 @@ namespace Winflux.Setup
             readonly bool oldSplit = Split;
             readonly NewLayout layout = new NewLayout();
             readonly DirectoryLease priorLease = new DirectoryLease();
+            readonly bool reuseClient = Split && !Same(Previous, DefaultRoot) && Same(Previous, Target);
+            readonly List<Change> clientChanges = new List<Change>();
+            string clientWork;
             Change replacement;
             bool moved, redirected;
             string oldTree;
@@ -252,8 +268,7 @@ namespace Winflux.Setup
             }
 
 
-            // The old tree stays intact on its original volume until the new broker
-            // has read the saved revision and both registration records match.
+            // Retain the old service tree and rollback copies until the new broker is verified.
             void Prepare()
             {
                 TrustedParents(work);
@@ -261,6 +276,26 @@ namespace Winflux.Setup
                 created = true;
                 replacement = new Change(cache, oldHash, newHash, work);
                 using (var input = File.OpenRead(Setup)) replacement.Stage(input);
+                if (!reuseClient) return;
+
+                // File.Replace requires the same volume. Keep the registered directory
+                // pinned and its inventory intact while staging in a private sibling.
+                string folder = Path.Combine(Path.GetDirectoryName(Previous), "WinfluxClient-" + Guid.NewGuid().ToString("N"));
+                FreshDirectory(folder, Private);
+                priorLease.Hold(folder);
+                Protected(folder, true, true);
+                clientWork = folder;
+                foreach (string name in prior.Keys.Union(next.Keys).Where(ForClient))
+                {
+                    string before, after;
+                    prior.TryGetValue(name, out before);
+                    next.TryGetValue(name, out after);
+                    if (before == after) continue;
+                    var change = new Change(Path.Combine(Previous, name), before, after, clientWork);
+                    clientChanges.Add(change);
+                    using (var input = after == null ? null : Package.Open(name))
+                        change.Stage(input);
+                }
             }
 
             void SwitchLayout()
@@ -274,7 +309,8 @@ namespace Winflux.Setup
                 string previousDb = Path.Combine(oldSplit ? Path.Combine(oldTree,"Service") : oldTree, "runtime", "experiment.db");
                 Require(Digest(previousDb) == dbHash);
                 Split = Switching = true;
-                layout.Create(owner, next, previousDb, dbHash);
+                layout.Create(owner, next, previousDb, dbHash, reuseClient);
+                foreach (var change in clientChanges) change.Apply(false);
                 replacement.Apply(false);
                 RegisterVersion(false);
                 if (!oldSplit)
@@ -392,6 +428,8 @@ namespace Winflux.Setup
                         ExpectBroker(false);
                         if (moved)
                         {
+                            for (int i = clientChanges.Count - 1; i >= 0; i--)
+                                clientChanges[i].Apply(true);
                             try { layout.Undo(true); }
                             finally
                             {
@@ -420,7 +458,8 @@ namespace Winflux.Setup
                     string broker = oldSplit ? Path.Combine(oldTree, "Service") : oldTree;
                     string drivers = oldSplit ? Path.Combine(oldTree, "Driver") : oldTree;
                     string client = oldSplit && !Same(Previous, DefaultRoot) ? Previous : oldTree;
-                    var paths = PayloadPaths(prior, client, broker, drivers, oldSplit).ToArray();
+                    var paths = PayloadPaths(prior, client, broker, drivers, oldSplit)
+                        .Where(path => !reuseClient || !Same(Path.GetDirectoryName(path), client)).ToArray();
                     foreach (var path in paths)
                     {
                         Protected(path, false, false);
@@ -437,7 +476,7 @@ namespace Winflux.Setup
                     {
                         Directory.Delete(broker, false);
                         Directory.Delete(drivers, false);
-                        if (!Same(client, oldTree))
+                        if (!reuseClient && !Same(client, oldTree))
                         {
                             priorLease.Release();
                             Directory.Delete(client, false);
@@ -446,13 +485,14 @@ namespace Winflux.Setup
                     Directory.Delete(oldTree, false);
                 }
                 Protected(work, true, true);
-                if (replacement != null)
+                if (clientWork != null)
                 {
-                    File.Delete(replacement.Staged);
-                    File.Delete(replacement.Backup);
-                    File.Delete(replacement.Staged + ".displaced");
-                    File.Delete(replacement.Backup + ".displaced");
+                    Protected(clientWork, true, true);
+                    foreach (var change in clientChanges) change.Clean();
+                    priorLease.Release();
+                    Directory.Delete(clientWork, false);
                 }
+                if (replacement != null) replacement.Clean();
                 Directory.Delete(work, false);
             }
             internal int Run()

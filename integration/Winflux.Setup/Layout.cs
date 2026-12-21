@@ -70,18 +70,18 @@ namespace Winflux.Setup
             readonly DirectoryLease lease = new DirectoryLease();
             readonly List<string> written = new List<string>();
             bool home, broker, driver, custom, locked, runtime;
-            internal void Create(string owner, Dictionary<string,string> files, string sourceDb, string digest)
+            internal void Create(string owner, Dictionary<string,string> files, string sourceDb, string digest, bool reuseClient = false)
             {
                 Require(Split);
                 TrustedParents(DefaultRoot);
-                if (!Same(Client, DefaultRoot)) lease.HoldParents(Client);
+                if (!reuseClient && !Same(Client, DefaultRoot)) lease.HoldParents(Client);
                 FreshDirectory(DefaultRoot, Public);
                 home = true;
                 FreshDirectory(Root, Public);
                 broker = true;
                 FreshDirectory(Driver, Public);
                 driver = true;
-                if (!Same(Client, DefaultRoot))
+                if (!reuseClient && !Same(Client, DefaultRoot))
                 {
                     FreshDirectory(Client, Public);
                     custom = true;
@@ -91,6 +91,7 @@ namespace Winflux.Setup
                 }
                 foreach (string path in PayloadPaths(files))
                 {
+                    if (reuseClient && Same(Path.GetDirectoryName(path), Client)) continue;
                     string name = Path.GetFileName(path);
                     using (var src = Package.Open(name))
                         Write(path, src, Public, files[name]);

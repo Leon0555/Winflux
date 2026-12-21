@@ -73,7 +73,7 @@ namespace Winflux.Setup
         const string ProtocolV3Manifest = "37C9A70A31C9B483D4A33951F10DA329CAA22507D4BC0FF99FD61401361A8486";
         static readonly string[] CompatibleManifests ={
 #if WINFLUX_ASTRYX
-            Rc1Manifest, Rc1LocalManifest, Rc2Manifest, Rc3Manifest, Rc4Manifest, Rc5FirstManifest, Rc5FixManifest,
+            Rc1Manifest, Rc1LocalManifest, Rc2Manifest, Rc3Manifest, Rc4Manifest, Rc5FirstManifest, Rc5FixManifest, Rc6Manifest,
 #endif
             PreviousV3Manifest,ProtocolV3Manifest,PackagePins.Manifest,
 #if WINFLUX_ASTRYX_ROLLBACK
