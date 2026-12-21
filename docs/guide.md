@@ -2,44 +2,42 @@
 
 # 使用指南
 
-适用于 **Winflux 1.0.0-rc.3** 和 **RC4 至 RC6 本地候选版**。查看[更新日志](../CHANGELOG.md)或[界面预览](screenshots.md)。
+适用于 **Winflux 1.0.0-rc.6**。查看[更新日志](../CHANGELOG.md)或[界面预览](screenshots.md)。
 
 [安装](#安装与覆盖升级) · [认证](#代理与认证) · [规则](#应用和路径) · [换线](#保存与应用) · [DNS](#dns-查询) · [排查](#连接排查) · [更新](#检查更新)
 
 ## 安装与覆盖升级
 
-此预发布版适用于 Windows 11 x64。安装器未签名。请从 [GitHub Releases](https://github.com/Leon0555/Winflux/releases/tag/v1.0.0-rc.3) 获取轻量安装包和 `SHA256SUMS.txt`，核对 SHA-256 后再运行。
+此预发布版适用于 Windows 11 x64。安装器未签名。请从 [GitHub Releases](https://github.com/Leon0555/Winflux/releases/tag/v1.0.0-rc.6) 获取轻量安装包和 `SHA256SUMS.txt`，核对 SHA-256 后再运行。
 
 ### 首次安装
 
-1. [下载 Winflux-1.0.0-rc.3-win11-x64-setup.exe](https://github.com/Leon0555/Winflux/releases/download/v1.0.0-rc.3/Winflux-1.0.0-rc.3-win11-x64-setup.exe)。在下载目录打开 PowerShell，运行以下命令，将结果与发布页中的 SHA-256 逐位对照。如果不一致，请勿运行。
+1. [下载 Winflux-1.0.0-rc.6-win11-x64-setup.exe](https://github.com/Leon0555/Winflux/releases/download/v1.0.0-rc.6/Winflux-1.0.0-rc.6-win11-x64-setup.exe)。在下载目录打开 PowerShell，运行以下命令，将结果与发布页中的 SHA-256 逐位对照。如果不一致，请勿运行。
 
    ```powershell
-   Get-FileHash -Algorithm SHA256 .\Winflux-1.0.0-rc.3-win11-x64-setup.exe
+   Get-FileHash -Algorithm SHA256 .\Winflux-1.0.0-rc.6-win11-x64-setup.exe
    ```
 
 2. 用当前登录的管理员账号双击安装包。轻量版不包含 .NET 运行时。若出现提示，请点「前往微软官网下载」，在 [.NET 10 官方下载页](https://dotnet.microsoft.com/zh-cn/download/dotnet/10.0) 的「.NET 桌面运行时」中选择 **Windows x64**。完成安装后回到 Winflux 点「重新检查」。已有相应运行时可直接继续。
 3. 如 Windows 请求授权，请使用同一账号确认。若出现代码 `29`，请安装 [Microsoft Edge WebView2 运行时](https://developer.microsoft.com/microsoft-edge/webview2/)，再重试。
 
-> **安装时提示代码 14**　RC3 在安装程序已经具有管理员权限时可能拒绝安装。RC4 已支持这种启动方式。请使用当前登录的管理员账号打开完整的安装包，无需更改 Windows 安全设置。安装或更新时请勿切换账号。
+> **安装时提示代码 14**　RC3 在安装程序已经具有管理员权限时可能拒绝安装。RC6 已支持这种启动方式。请使用当前登录的管理员账号打开完整的安装包，无需更改 Windows 安全设置。安装或更新时请勿切换账号。
 
-**RC5 和 RC6 安装窗口**　点「立即安装」即使用默认位置，通常为 `C:\Program Files\Winflux`。新安装默认勾选「创建桌面快捷方式」，取消后仍可从开始菜单打开 Winflux。完成后可选「打开 Winflux」或「稍后打开」。
+**安装窗口**　点「立即安装」即使用默认位置，通常为 `C:\Program Files\Winflux`。新安装默认勾选「创建桌面快捷方式」，取消后仍可从开始菜单打开 Winflux。完成后可选「打开 Winflux」或「稍后打开」。
 
-**RC6 自定义安装**　展开「自定义安装」，用「浏览」选择已有的上级目录，或填入完整路径，例如 `D:\Program Files\Winflux`。请使用本机固定 NTFS 磁盘，目标文件夹由安装器新建。不要提前创建 Winflux 文件夹或修改磁盘权限。安装位置仅决定客户端放在哪里。后台服务、驱动和受保护的运行数据始终在系统盘。
+**自定义安装**　展开「自定义安装」，用「浏览」选择已有的上级目录，或填入完整路径，例如 `D:\Program Files\Winflux`。请使用本机固定 NTFS 磁盘，目标文件夹由安装器新建。不要提前创建 Winflux 文件夹或修改磁盘权限。安装位置仅决定客户端放在哪里。后台服务、驱动和受保护的运行数据始终在系统盘。
 
 首次打开 Winflux 时，默认需要手动启动代理。首次添加代理或规则时，请阅读并确认一次代理范围。以后可在「设置 → 关于 → 代理范围」再次查看说明。
 
 ### 覆盖升级
 
-**RC6（构建号 `2026.12.21.4`）** 支持从公开版 RC1 至 RC3、本地 RC4 和两版 RC5 直接升级。可在「自定义安装」里更改客户端路径。未更改时，旧的 `WinfluxExperimental` 目录默认迁移到 `C:\Program Files\Winflux`，RC5 自选的目录默认沿用。
+RC1 至 RC5 用户可直接升级到 RC6，无需先卸载。若「设置 → 关于」已显示构建号 `2026.12.21.4`，无需重复安装。升级前，请先完成 Winflux 中的编辑。
 
-**RC5（构建号 `2026.12.21.3`）** 支持从公开版 RC1、RC2、RC3、本地 RC4 和 RC5 初版（`2026.12.21.2`）直接更新。更新时沿用原目录，无需重新选择位置。若想补上桌面图标，勾选「创建桌面快捷方式」后点「立即更新」。
-
-RC3 支持从公开版 RC1、RC2 覆盖升级。RC4 还支持从公开版 RC3 覆盖升级。无需卸载。其他旧版需由安装器核对。如果「设置 → 关于」已显示目标构建号（RC3 为 `2026.12.20.3`，RC4 为 `2026.12.21.1`），无需重复安装。升级前，请先完成 Winflux 中的编辑。
+默认情况下，旧的 `WinfluxExperimental` 目录会迁移到 `C:\Program Files\Winflux`，RC5 自选目录会保留。需要换盘时，在「自定义安装」中选择新的客户端位置。
 
 1. 在「概览」或托盘菜单停止代理，等到显示「代理未启动」。如果状态未知，先点「重新核查」。
 2. 右键托盘图标，选择「退出 Winflux」。仅关闭窗口会保留托盘图标。
-3. 用原来的 Windows 账号运行安装包。受支持的升级会重启后台服务，保留代理、规则和已确认的代理范围。
+3. 用原来的 Windows 账号运行安装包，按需选择客户端位置和桌面快捷方式，点「立即更新」。升级会重启后台服务，保留代理、规则和已确认的代理范围。
 4. 在「设置 → 关于」核对版本，打开「规则」核对应用和线路。若此前启用了「打开 Winflux 时自动启动代理」，升级后仍按原设置执行。
 
 安装器拒绝覆盖时，请记录提示和错误代码，保留原安装目录与配置。不要手动删除服务、驱动或数据库。
