@@ -77,14 +77,14 @@
      <Border x:Name="Settings" Margin="0,5,0,0" BorderBrush="#E9E9E9" BorderThickness="0,1,0,0" Padding="0,12,0,0" Visibility="Collapsed">
       <StackPanel>
        <Grid Height="24">
-        <TextBlock Text="安装位置" FontWeight="SemiBold" VerticalAlignment="Center"/>
+        <TextBlock Text="客户端安装位置" FontWeight="SemiBold" VerticalAlignment="Center"/>
         <Button x:Name="Reset" Visibility="Hidden" Content="恢复默认" HorizontalAlignment="Right" Width="65" Height="24" Foreground="#AD3813" FontSize="13"/>
        </Grid>
        <Grid Height="40" Margin="0,7,0,0">
         <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="89"/></Grid.ColumnDefinitions>
         <Border CornerRadius="10" BorderThickness="1">
          <Border.Style><Style TargetType="Border"><Setter Property="BorderBrush" Value="#96979B"/><Style.Triggers><Trigger Property="IsKeyboardFocusWithin" Value="True"><Setter Property="BorderBrush" Value="#BA4017"/></Trigger></Style.Triggers></Style></Border.Style>
-         <TextBox x:Name="Folder" AutomationProperties.Name="安装位置" VerticalContentAlignment="Center" Background="Transparent" Padding="9,0" BorderThickness="0" MaxLength="160"/>
+         <TextBox x:Name="Folder" ToolTip="后台服务和驱动始终安装在系统盘" AutomationProperties.Name="安装位置" VerticalContentAlignment="Center" Background="Transparent" Padding="9,0" BorderThickness="0" MaxLength="160"/>
         </Border>
         <Button x:Name="Browse" Grid.Column="1" Margin="8,0,0,0" Background="#F2F2F2" AutomationProperties.Name="浏览">
          <StackPanel Orientation="Horizontal">
@@ -93,6 +93,7 @@
          </StackPanel>
         </Button>
        </Grid>
+       <TextBlock Text="后台服务和驱动安装在系统盘" Foreground="#656367" FontSize="12" Margin="0,7,0,0"/>
       </StackPanel>
      </Border>
     </StackPanel>

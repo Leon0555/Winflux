@@ -73,7 +73,7 @@ namespace Winflux.Setup
         const string ProtocolV3Manifest = "37C9A70A31C9B483D4A33951F10DA329CAA22507D4BC0FF99FD61401361A8486";
         static readonly string[] CompatibleManifests ={
 #if WINFLUX_ASTRYX
-            Rc1Manifest, Rc1LocalManifest, Rc2Manifest, Rc3Manifest, Rc4Manifest,
+            Rc1Manifest, Rc1LocalManifest, Rc2Manifest, Rc3Manifest, Rc4Manifest, Rc5FirstManifest, Rc5FixManifest,
 #endif
             PreviousV3Manifest,ProtocolV3Manifest,PackagePins.Manifest,
 #if WINFLUX_ASTRYX_ROLLBACK
@@ -163,7 +163,8 @@ namespace Winflux.Setup
                     return null; // First FN build predates the Windows Apps entry.
 #endif
                 string file = CacheName(key.GetValue("CacheId") as string);
-                Require((string)key.GetValue("InstallLocation") == Root &&
+                Require((string)key.GetValue("InstallLocation") == Client &&
+                    (Split ? (string)key.GetValue("ServiceRoot") == Root : key.GetValue("ServiceRoot") == null) &&
                     (string)key.GetValue("OwnerSid") == owner && (string)key.GetValue("Manifest") == manifest &&
                     (string)key.GetValue("UninstallString") == "\"" + file + "\" --uninstall");
                 TrustedParents(file);
@@ -205,7 +206,8 @@ namespace Winflux.Setup
                     key.SetValue("DisplayVersion",CurrentVersion);
 #endif
                     key.SetValue("DisplayIcon", Desktop);
-                    key.SetValue("InstallLocation", Root);
+                    key.SetValue("InstallLocation", Client);
+                    key.SetValue("ServiceRoot", Root);
                     key.SetValue("UninstallString", "\"" + file + "\" --uninstall");
                     key.SetValue("NoModify", 1);
                     key.SetValue("NoRepair", 1);
@@ -314,7 +316,8 @@ namespace Winflux.Setup
             dynamic link = shell.CreateShortcut(path);
             try
             {
-                return string.Equals(link.TargetPath, Desktop, StringComparison.OrdinalIgnoreCase) &&
+                return (Same((string)link.TargetPath, Desktop) ||
+                    (Existing && Same((string)link.TargetPath, Path.Combine(Previous, "AppRoute.Desktop.exe")))) &&
                     string.IsNullOrEmpty(link.Arguments);
             }
             finally
@@ -393,11 +396,24 @@ namespace Winflux.Setup
         {
             TrustedParents(Root);
             TrustedParents(Gate);
-            Inventory(Root, files.Keys.Concat(new[] { "owner-config.json", ".winflux-install-owner.json", "runtime" }), false);
+            var names = Split ? files.Keys.Where(ForBroker) : files.Keys.AsEnumerable();
+            Inventory(Root, names.Concat(new[] { "owner-config.json", ".winflux-install-owner.json", "runtime" }), false);
+            if (Split)
+            {
+                Inventory(Driver, files.Keys.Where(AppRoute.Contracts.InstallLocation.DriverFile), false);
+                Protected(DefaultRoot, true, false);
+                Protected(Client, true, false);
+                var expected = new HashSet<string>(files.Keys.Where(ForClient), StringComparer.Ordinal);
+                if (Same(Client, DefaultRoot)) expected.UnionWith(new[] { "Service", "Driver" });
+                Require(expected.SetEquals(Directory.GetFileSystemEntries(Client).Select(Path.GetFileName)));
+            }
             Inventory(Runtime, new[] { "experiment.db" }, true);
             Inventory(Gate, new[] { "registration.lock" }, true);
-            foreach (var pair in files)
-                Require(Digest(Path.Combine(Root, pair.Key)) == pair.Value);
+            foreach (string file in PayloadPaths(files))
+            {
+                Protected(file, false, false);
+                Require(Digest(file) == files[Path.GetFileName(file)]);
+            }
             string marker = Path.Combine(Root, ".winflux-install-owner.json");
             var json = new JavaScriptSerializer();
             Require(File.ReadAllText(marker) == json.Serialize(new
@@ -410,7 +426,7 @@ namespace Winflux.Setup
         }
         static bool OwnedDriver(int type, string image, string digest)
         {
-            return type == 1 && image == @"\??\" + Path.Combine(Root, "WinDivert64.sys") && digest == PackagePins.Driver;
+            return type == 1 && image == @"\??\" + Path.Combine(Driver, "WinDivert64.sys") && digest == PackagePins.Driver;
         }
         static bool DriverPresent()
         {
@@ -420,7 +436,7 @@ namespace Winflux.Setup
                     return false;
                 Require(OwnedDriver((int)key.GetValue("Type"),
                     (string)key.GetValue("ImagePath", null, RegistryValueOptions.DoNotExpandEnvironmentNames),
-                    Digest(Path.Combine(Root, "WinDivert64.sys"))));
+                    Digest(Path.Combine(Driver, "WinDivert64.sys"))));
                 return true;
             }
         }
@@ -497,9 +513,13 @@ namespace Winflux.Setup
         {
             int code = 30;
             bool restart = false, retired = false;
+            using (var lease = new DirectoryLease())
             try
             {
                 var files = Package.Read();
+                Require(Split);
+                lease.HoldParents(Client);
+                lease.Hold(Client);
                 ValidateTree(owner, files);
                 string cache = Registered(owner);
                 bool installed = BrokerPresent();
@@ -538,8 +558,8 @@ namespace Winflux.Setup
                     CheckStopped(owner);
                     ValidateTree(owner, files);
                     Require(Process.GetProcessesByName("AppRoute.Desktop").Length == 0);
-                    foreach (string name in files.Keys)
-                        using (File.Open(Path.Combine(Root, name), FileMode.Open, FileAccess.Read, FileShare.None))
+                    foreach (string path in PayloadPaths(files))
+                        using (File.Open(path, FileMode.Open, FileAccess.Read, FileShare.None))
                         {
                         }
                     string preserved = Preserve(owner);
@@ -555,11 +575,14 @@ namespace Winflux.Setup
                     Require(ReadSave(owner) == Digest(Db));
                     File.Delete(Db);
                     Directory.Delete(Runtime, false);
-                    foreach (string file in files.Keys)
-                        File.Delete(Path.Combine(Root, file));
+                    foreach (string file in PayloadPaths(files)) File.Delete(file);
                     File.Delete(Path.Combine(Root, ".winflux-install-owner.json"));
                     File.Delete(Path.Combine(Root, "owner-config.json"));
                     Directory.Delete(Root, false);
+                    Directory.Delete(Driver, false);
+                    lease.Release();
+                    if (!Same(Client, DefaultRoot)) Directory.Delete(Client, false);
+                    Directory.Delete(DefaultRoot, false);
                 }
                 File.Delete(registration);
                 Directory.Delete(Gate, false);

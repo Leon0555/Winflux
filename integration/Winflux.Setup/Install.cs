@@ -20,8 +20,13 @@ namespace Winflux.Setup
         const string Data = "O:BAD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)";
         static readonly string PF = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
         internal static readonly string DefaultRoot = Path.Combine(PF, "Winflux");
-        internal static string Root = DefaultRoot;
-        internal static string Desktop { get { return Path.Combine(Root, "AppRoute.Desktop.exe"); } }
+        internal static string Previous = "", Target = DefaultRoot;
+        internal static bool Split = true;
+        internal static string Root { get { return Split ? AppRoute.Contracts.InstallLocation.Expected() : Previous; } }
+        internal static bool Switching;
+        static string Client { get { return Existing && !Switching ? Previous : Target; } }
+        static string Driver { get { return Split ? AppRoute.Contracts.InstallLocation.DriverRoot : Previous; } }
+        internal static string Desktop { get { return Path.Combine(Client, "AppRoute.Desktop.exe"); } }
         static readonly string Gate = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "WinfluxV3Lifecycle");
         static string Runtime { get { return Path.Combine(Root, "runtime"); } }
         static string Marker { get { return Path.Combine(Runtime, "first-install.sha256"); } }
@@ -178,7 +183,7 @@ namespace Winflux.Setup
                     !AcceptedReceipt(receipt, "owner", "changed"));
             }
             Require(!AcceptedReceipt(Proof("owner", "hash", new string('0', 64)), "owner", "hash"));
-            string image = @"\??\" + Path.Combine(Root, "WinDivert64.sys");
+            string image = @"\??\" + Path.Combine(Driver, "WinDivert64.sys");
             Require(OwnedDriver(1, image, PackagePins.Driver) && !OwnedDriver(1, image, "changed") &&
                 !OwnedDriver(1, image + ".other", PackagePins.Driver) && !OwnedDriver(16, image, PackagePins.Driver));
             Require(CanRetireDriver(ServiceControllerStatus.Stopped, 0, 3) &&
@@ -234,7 +239,7 @@ namespace Winflux.Setup
             if (File.Exists(target))
             {
                 Require(IsProductLink(target));
-                return;
+                if (Same(Previous, Client)) return;
             }
             dynamic shell = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell", true));
             string staged = Path.Combine(programs, "Winflux-" + Guid.NewGuid().ToString("N") + ".lnk");
@@ -242,10 +247,15 @@ namespace Winflux.Setup
             try
             {
                 link.TargetPath = Desktop;
-                link.WorkingDirectory = Root;
+                link.WorkingDirectory = Client;
                 link.IconLocation = Desktop + ",0";
                 link.Save();
-                File.Move(staged, target);
+                if (File.Exists(target))
+                {
+                    Require(IsProductLink(target));
+                    File.Replace(staged, target, null);
+                }
+                else File.Move(staged, target);
             }
             finally
             {
@@ -275,9 +285,10 @@ namespace Winflux.Setup
         internal static int Run(string owner)
         {
             int stage = 15;
-            bool root = false, gate = false, data = false;
+            bool gate = false;
+            var layout = new NewLayout();
             IntPtr service = IntPtr.Zero;
-            var paths = new List<string>();
+            string registration = Path.Combine(Gate, "registration.lock");
             string saved = null, cache = null;
             try
             {
@@ -290,15 +301,15 @@ namespace Winflux.Setup
                 stage = 48;
                 VerifyDestination();
                 stage = 20;
-                TrustedParents(Root);
+                TrustedParents(Split ? DefaultRoot : Root);
                 TrustedParents(Gate);
 #if WINFLUX_ASTRYX
-                if(Directory.Exists(Root)) return Upgrade(owner,files);
+                if (Existing) return Upgrade(owner, files);
 #endif
                 using (var keys = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services"))
                     if (keys.GetSubKeyNames().Any(Conflict))
                         return 20;
-                foreach (string path in new[] { Root, Gate })
+                foreach (string path in new[] { DefaultRoot, Gate })
                     if (Directory.Exists(path) || File.Exists(path))
                         return 20;
 
@@ -319,46 +330,9 @@ namespace Winflux.Setup
                 SetupHandoffProbe.Progress(30);
                 FreshDirectory(Gate, Private);
                 gate = true;
-                string registration = Path.Combine(Gate, "registration.lock");
-                paths.Add(registration);
                 WriteText(registration, "", Private);
-                FreshDirectory(Root, Public);
-                root = true;
-                int written = 0;
-                foreach (var item in files)
-                {
-                    string path = Path.Combine(Root, item.Key);
-                    paths.Add(path);
-                    using (var src = Package.Open(item.Key))
-                        Write(path, src, Public, item.Value);
-                    SetupHandoffProbe.Progress(30 + 30 * ++written / files.Count);
-                }
-                string marker = Path.Combine(Root, ".winflux-install-owner.json");
-                string config = Path.Combine(Root, "owner-config.json");
-                paths.Add(marker);
-                paths.Add(config);
-                var serializer = new System.Web.Script.Serialization.JavaScriptSerializer();
-                WriteText(marker, serializer.Serialize(new
-                {
-                    Schema = "Winflux.AlphaOwnership.v1",
-                    OwnerSid = owner,
-                    InstallRoot = Root
-                }), Public);
-                WriteText(config, OwnerConfig(owner, PackagePins.Manifest), Public);
-                FreshDirectory(Runtime, Data);
-                data = true;
-                if (saved == null)
-                {
-                    paths.Add(Marker);
-                    WriteText(Marker, PackagePins.Manifest, Private);
-                }
-                else
-                {
-                    stage = 25;
-                    using (var src = File.OpenRead(SavedDb))
-                        Write(Db, src, Private, saved);
-                    CheckStopped(owner);
-                }
+                SetupHandoffProbe.Progress(38);
+                layout.Create(owner, files, SavedDb, saved);
                 stage = 26;
                 cache = AddRegistration(owner, ref stage);
                 SetupHandoffProbe.Progress(65);
@@ -404,18 +378,12 @@ namespace Winflux.Setup
                     }
                     if (cache != null)
                         RemoveRegistration(owner, cache);
-                    if (saved != null && data && File.Exists(Db) && ReadSave(owner) == saved && Digest(Db) == saved)
-                        File.Delete(Db);
-                    if (data && Directory.EnumerateFileSystemEntries(Runtime).Any(p => p != Marker))
-                        return 24;
-                    foreach (string path in paths)
-                        File.Delete(path);
-                    if (data)
-                        Directory.Delete(Runtime, false);
-                    if (root)
-                        Directory.Delete(Root, false);
+                    layout.Undo(saved != null && ReadSave(owner) == saved);
                     if (gate)
+                    {
+                        File.Delete(registration);
                         Directory.Delete(Gate, false);
+                    }
                     return stage;
                 }
                 catch
@@ -425,6 +393,7 @@ namespace Winflux.Setup
             }
             finally
             {
+                layout.Dispose();
                 if (service != IntPtr.Zero)
                     CloseServiceHandle(service);
             }

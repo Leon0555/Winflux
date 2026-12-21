@@ -4,6 +4,7 @@ using System.Text;
 using System.Security.AccessControl;
 using System.Runtime.InteropServices;
 using AppRoute.Contracts;
+using Microsoft.Win32;
 
 namespace Winflux.Setup
 {
@@ -15,7 +16,13 @@ namespace Winflux.Setup
         {
             string prior = InstallLocation.Registered();
             Existing = prior.Length != 0;
-            Root = Existing ? prior : DefaultRoot;
+            Previous = prior;
+            using (var key = Registry.LocalMachine.OpenSubKey(Apps))
+            {
+                Split = !Existing || (key != null && key.GetValue("ServiceRoot") != null);
+                if (Existing && Split) Require((string)key.GetValue("ServiceRoot") == InstallLocation.Expected());
+            }
+            Target = Existing && !Same(prior, Path.Combine(PF, "WinfluxExperimental")) ? prior : DefaultRoot;
         }
 
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
@@ -34,11 +41,8 @@ namespace Winflux.Setup
         internal static string ValidateDestination(string value)
         {
             string path = InstallLocation.Validate(value);
-            if (Existing)
-            {
-                if (path != Root) throw new InvalidDataException();
-                return path;
-            }
+            if (Same(path, DefaultRoot)) path = DefaultRoot;
+            else if (Same(path, Previous)) path = Previous;
             var device = new StringBuilder(1024);
             if (QueryDosDevice(path.Substring(0, 2), device, device.Capacity) == 0 ||
                 !device.ToString().StartsWith(@"\Device\HarddiskVolume", StringComparison.OrdinalIgnoreCase))
@@ -51,12 +55,16 @@ namespace Winflux.Setup
                 string directory = Environment.GetFolderPath(blocked);
                 if (path.StartsWith(directory + "\\", StringComparison.OrdinalIgnoreCase)) throw new UnauthorizedAccessException();
             }
+            if (Same(path, Previous) || (Split && Existing && Same(path, DefaultRoot))) return path;
+            foreach (string system in new[] { DefaultRoot, Gate, Saved, Previous })
+                if (system.Length > 0 && (path.StartsWith(system + "\\", StringComparison.OrdinalIgnoreCase)
+                    || system.StartsWith(path + "\\", StringComparison.OrdinalIgnoreCase))) throw new DestinationOccupiedException();
             if (Directory.Exists(path) || File.Exists(path) ||
                 string.Equals(path, Saved, StringComparison.OrdinalIgnoreCase) ||
                 string.Equals(path, Path.Combine(PF, "WinfluxExperimental"), StringComparison.OrdinalIgnoreCase))
                 throw new DestinationOccupiedException();
             if (!Directory.Exists(Path.GetDirectoryName(path))) throw new DirectoryNotFoundException();
-            TrustedParents(path);
+            using (var lease = new DirectoryLease()) lease.HoldParents(path);
             return path;
         }
 
@@ -73,7 +81,7 @@ namespace Winflux.Setup
             if (error is DirectoryNotFoundException)
                 return "找不到上级文件夹。请用「浏览」选择已有目录。";
             if (error is UnauthorizedAccessException)
-                return "上级目录的权限无法保护后台服务，请换一个位置。";
+                return "无法安全访问上级目录，请选择其他本地文件夹。";
             return "无法检查这个位置，请选择其他本地目录。";
         }
 
@@ -92,9 +100,8 @@ namespace Winflux.Setup
         static void VerifyDestination()
         {
             string current = InstallLocation.Registered();
-            if (Existing ? current != Root || !Directory.Exists(Root) : current.Length != 0)
-                throw new InvalidDataException();
-            ValidateDestination(Root);
+            if (current != Previous || (Existing && !Directory.Exists(Root))) throw new InvalidDataException();
+            Require(ValidateDestination(Target) == Target);
         }
 
         static void CheckLocations()

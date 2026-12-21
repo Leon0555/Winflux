@@ -37,11 +37,24 @@ namespace AppRoute.Contracts
             }
         }
 
-        public static string Expected()
+        // The caller-selected desktop folder must never select privileged code.
+        public static string SystemRoot
         {
-            string root = Registered();
-            return root.Length != 0 ? root :
-                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "WinfluxExperimental");
+            get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Winflux"); }
+        }
+        public static string DriverRoot { get { return Path.Combine(SystemRoot, "Driver"); } }
+        public static string Expected() { return Path.Combine(SystemRoot, "Service"); }
+
+        public static bool DesktopOnly(string name)
+        {
+            return name.StartsWith("AppRoute.Desktop.", StringComparison.Ordinal) ||
+                name.StartsWith("Microsoft.Web.WebView2.", StringComparison.Ordinal) ||
+                name == "WebView2Loader.dll" || name == "Winflux.ico" || name == "Notices.txt";
+        }
+
+        public static bool DriverFile(string name)
+        {
+            return name == "WinDivert.dll" || name == "WinDivert64.sys" || name == "WinDivert-LICENSE.txt";
         }
 
         public static string Validate(string path)

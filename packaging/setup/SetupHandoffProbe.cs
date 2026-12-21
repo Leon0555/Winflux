@@ -43,7 +43,7 @@ namespace Winflux.Setup
 
         static string Destination()
         {
-            return (Install.Existing ? "upgrade\n" : "install\n") + Install.Root;
+            return (Install.Existing ? "upgrade\n" + Install.Previous + "\n" : "install\n") + Install.Target;
         }
 
         internal static int Execute(string[] args, Func<string, int> install)
@@ -265,8 +265,9 @@ namespace Winflux.Setup
                     if (action == "install")
                     {
                         string choice = Receive(pipe);
-                        if (!Install.Existing && choice.StartsWith("install\n", StringComparison.Ordinal))
-                            Install.Root = AppRoute.Contracts.InstallLocation.Validate(choice.Substring(8));
+                        string prefix = Install.Existing ? "upgrade\n" + Install.Previous + "\n" : "install\n";
+                        if (!choice.StartsWith(prefix, StringComparison.Ordinal)) throw new UnauthorizedAccessException();
+                        Install.Target = AppRoute.Contracts.InstallLocation.Validate(choice.Substring(prefix.Length));
                         if (choice != Destination()) throw new UnauthorizedAccessException("Installation changed.");
                         Send(pipe, choice);
                     }

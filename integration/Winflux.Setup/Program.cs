@@ -373,7 +373,7 @@ namespace Winflux.Setup
                     message = "无法确认代理已停止。请打开 Winflux 核查运行状态后重试，原版未被替换。";
                     break;
                 case 48:
-                    message = "无法使用这个安装位置。请选择受保护目录中的新文件夹，或恢复默认位置。";
+                    message = "无法使用这个安装位置。请选择本地磁盘上的新文件夹，或恢复默认位置。";
                     break;
                 case 49:
                     message = "无法显示安装窗口，请检查 Windows 桌面环境。";

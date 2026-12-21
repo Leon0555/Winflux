@@ -120,7 +120,7 @@ $exe="$build\WinfluxSetup.exe"
 $wpf=Join-Path $env:SystemRoot 'Microsoft.NET\Framework64\v4.0.30319\WPF'
 $ui=@("/reference:$wpf\WindowsBase.dll","/reference:$wpf\PresentationCore.dll","/reference:$wpf\PresentationFramework.dll",
     '/reference:System.Xaml.dll',"$PSScriptRoot\SetupWindow.cs","$PSScriptRoot\SetupArt.cs","$PSScriptRoot\FolderPicker.cs",
-    "$PSScriptRoot\Destination.cs","$root\src\AppRoute.Contracts\InstallLocation.cs")
+    "$PSScriptRoot\Layout.cs","$PSScriptRoot\Destination.cs","$root\src\AppRoute.Contracts\InstallLocation.cs")
 & "$env:SystemRoot/Microsoft.NET/Framework64/v4.0.30319/csc.exe" /nologo /platform:x64 /target:winexe /optimize+ /warnaserror+ /codepage:65001 "/define:WINFLUX_SETUP;WINFLUX_ASTRYX" /main:Winflux.Setup.Program "/win32icon:$desktopRoot\brand\Winflux.ico" /reference:System.ServiceProcess.dll /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Web.Extensions.dll /reference:Microsoft.CSharp.dll "/out:$exe" @resources @ui "$build\Pins.cs" "$PSScriptRoot\Program.cs" "$PSScriptRoot\Install.cs" "$PSScriptRoot\Maintenance.cs" "$PSScriptRoot\Upgrade.cs" packaging\setup\SetupHandoffProbe.cs
 if($LASTEXITCODE){throw 'Setup compile failed'}
 $process=Start-Process -FilePath $exe -ArgumentList '--self-check' -WindowStyle Hidden -Wait -PassThru

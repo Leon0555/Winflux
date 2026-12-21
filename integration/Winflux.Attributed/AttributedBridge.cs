@@ -14,6 +14,15 @@ namespace AppRoute.Service;
 internal sealed partial class AttributedBridge : IAttributedBridge
 {
     private const string Library = "WinDivert.dll";
+
+    static AttributedBridge()
+    {
+        NativeLibrary.SetDllImportResolver(typeof(AttributedBridge).Assembly,
+            (name, assembly, search) => name == Library
+                ? NativeLibrary.Load(Path.Combine(InstallLocation.DriverRoot, Library), assembly,
+                    DllImportSearchPath.System32 | DllImportSearchPath.UseDllDirectoryForDependencies)
+                : IntPtr.Zero);
+    }
     private const DllImportSearchPath Search = DllImportSearchPath.AssemblyDirectory | DllImportSearchPath.System32;
     [DllImport(Library, SetLastError = true), DefaultDllImportSearchPaths(Search)]
     private static extern IntPtr WinDivertOpen(string filter, int layer, short priority, ulong flags);

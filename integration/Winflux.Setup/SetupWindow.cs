@@ -49,7 +49,7 @@ namespace Winflux.Setup
             };
             art = new SetupArt(Find<Canvas>("Artwork"), Find<System.Windows.Shapes.Path>("Logo"));
             Text("Version", PackagePins.Release);
-            Folder.Text = Install.Root;
+            Folder.Text = Install.Target;
             Btn("Min").Click += delegate { view.WindowState = WindowState.Minimized; };
             Btn("Exit").Click += delegate { view.Close(); };
             view.Closing += delegate(object sender, System.ComponentModel.CancelEventArgs e) { e.Cancel = busy; };
@@ -66,9 +66,9 @@ namespace Winflux.Setup
             };
             if (upgrade)
             {
-                Text("Lead", "更新将保留现有配置和安装位置");
+                Text("Lead", "更新将保留你的代理、规则和偏好设置");
                 Btn("InstallNow").Content = "立即更新";
-                Btn("Custom").Visibility = Visibility.Collapsed;
+                Show("Reset", Folder.Text != Install.DefaultRoot);
                 Link.IsChecked = Install.HasDesktopLink();
             }
             Btn("Custom").Click += delegate { Expand(!Folder.IsVisible); };
@@ -128,12 +128,11 @@ namespace Winflux.Setup
         {
             if (busy || finished) return;
             Notice("");
-            if (!upgrade)
             {
                 try
                 {
                     Folder.Text = Install.InputPath(Folder.Text);
-                    Install.Root = Install.ValidateDestination(Folder.Text);
+                    Install.Target = Install.ValidateDestination(Folder.Text);
                 }
                 catch (Exception error)
                 {
@@ -208,13 +207,15 @@ namespace Winflux.Setup
                 Btn("Exit").IsEnabled = true;
                 Show("Working", false);
                 Show("Entry", true);
-                Text("Lead", upgrade ? "更新将保留现有配置和安装位置" : "让每个应用走自己的线路");
-                if (code == 48 && !upgrade) Expand(true);
+                Text("Lead", upgrade ? "更新将保留你的代理、规则和偏好设置" : "让每个应用走自己的线路");
+                if (code == 48) Expand(true);
                 Notice(code == 1223 ? "已取消授权，未开始安装。" : Program.ErrorText(code) + "（代码 " + code + "）");
                 result = code;
                 return;
             }
 
+            Install.Split = true;
+            Install.Switching = true;
             Report(96);
             string warning = code == 38 ? "旧配置备份未能清理，请先保留。" :
                 code == 44 ? "旧文件备份未能清理，请先保留。" : "";
@@ -246,10 +247,10 @@ namespace Winflux.Setup
         {
             try
             {
-                if (AppRoute.Contracts.InstallLocation.Registered() != Install.Root || !File.Exists(Install.Desktop))
+                if (AppRoute.Contracts.InstallLocation.Registered() != Install.Target || !File.Exists(Install.Desktop))
                     throw new IOException();
                 if (!Install.IsAdministrator())
-                    Process.Start(new ProcessStartInfo(Install.Desktop) { WorkingDirectory = Install.Root, UseShellExecute = false });
+                    Process.Start(new ProcessStartInfo(Install.Desktop) { WorkingDirectory = Install.Target, UseShellExecute = false });
                 else
                 {
                     // Let the signed-in shell launch the desktop with its own token.
@@ -260,7 +261,7 @@ namespace Winflux.Setup
                     object location = 0, root = null;
                     int hwnd;
                     dynamic shell = windows.FindWindowSW(ref location, ref root, 8, out hwnd, 1);
-                    shell.Document.Application.ShellExecute(Install.Desktop, "", Install.Root, "open", 1);
+                    shell.Document.Application.ShellExecute(Install.Desktop, "", Install.Target, "open", 1);
                 }
                 view.Close();
             }

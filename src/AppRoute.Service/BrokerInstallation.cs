@@ -43,7 +43,7 @@ internal sealed class BrokerInstallation
     {
         Root = root;
         OwnerSid = config.OwnerSid;
-        DriverImage = Below(root, config.DriverImageRelativePath);
+        DriverImage = Below(config.Schema == AttributedSchema ? InstallLocation.DriverRoot : root, config.DriverImageRelativePath);
         ManifestSha256 = config.ManifestSha256.ToUpperInvariant();
         InstallMarkerSha256 = config.InstallMarkerSha256.ToUpperInvariant();
     }
@@ -90,7 +90,12 @@ internal sealed class BrokerInstallation
             string row = line.TrimEnd('\r');
             if (row.Length < 67 || row[64..66] != "  " || !Hash(row[..64]))
                 throw new InvalidDataException("Invalid manifest row.");
-            string path = Below(root, row[66..]);
+            string name = row[66..];
+            // Desktop-only entries are checked by Setup. Never access the configurable
+            // client directory from this SYSTEM process.
+            if (attributed && InstallLocation.DesktopOnly(name)) continue;
+            string baseDir = attributed && InstallLocation.DriverFile(name) ? InstallLocation.DriverRoot : root;
+            string path = Below(baseDir, name);
             if (!files.Add(path) || files.Count > 512)
                 throw new InvalidDataException("Duplicate/oversized manifest.");
             manifestHashes.Add(row[66..], row[..64]);
@@ -119,6 +124,7 @@ internal sealed class BrokerInstallation
         // No unmanifested DLL/runtime components may be injected through the application directory.
         var folders = new Queue<string>();
         folders.Enqueue(root);
+        if (attributed) folders.Enqueue(InstallLocation.DriverRoot);
         int folderCount = 0;
         while (folders.TryDequeue(out var folder))
         {
