@@ -218,7 +218,6 @@ internal sealed class BrokerInstallation
     internal static void AssertTrustedAncestors(string root)
     {
         const string installer = "S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464";
-        const FileSystemRights replacement = FileSystemRights.DeleteSubdirectoriesAndFiles | FileSystemRights.Delete | FileSystemRights.ChangePermissions | FileSystemRights.TakeOwnership;
         for (string? path = Path.GetDirectoryName(root); path is not null; path = Path.GetDirectoryName(path))
         {
             if (File.GetAttributes(path).HasFlag(FileAttributes.ReparsePoint))
@@ -229,7 +228,8 @@ internal sealed class BrokerInstallation
                 throw new UnauthorizedAccessException("Untrusted install ancestor ownership.");
             foreach (FileSystemAccessRule rule in acl.GetAccessRules(true, true, typeof(SecurityIdentifier)))
                 if (rule.AccessControlType == AccessControlType.Allow && (rule.PropagationFlags & PropagationFlags.InheritOnly) == 0 &&
-                    rule.IdentityReference.Value is not ("S-1-5-18" or "S-1-5-32-544") && rule.IdentityReference.Value != installer && (rule.FileSystemRights & replacement) != 0)
+                    rule.IdentityReference.Value is not ("S-1-5-18" or "S-1-5-32-544") && rule.IdentityReference.Value != installer &&
+                    InstallLocation.AllowsAncestorReplacement(path, rule.FileSystemRights))
                     throw new UnauthorizedAccessException("Ancestor allows untrusted replacement/repermission.");
         }
     }

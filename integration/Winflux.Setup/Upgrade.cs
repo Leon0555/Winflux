@@ -40,6 +40,8 @@ namespace Winflux.Setup
         const string Rc3Package = "E9639C56CFF7E32083C016AEEB4C05B59659137445CF5E6AC8166293F1B2186E";
         const string Rc4Manifest = "4E16E9949BDBEDD8B77B584674EE73D1070CB19FA068BAA60A062F158508F56E";
         const string Rc4Package = "A5D2AC1906736E97331A882F575D3F291FF7FB79728F85A99FCBBFD7CDF5A007";
+        const string Rc5FirstManifest = "CB4D5D3101F3F0677BAB0F4FFFB2C6EE378DAD0D3929B2FCA348E8540972F89E";
+        const string Rc5FirstPackage = "D071111F89E3BB0CDD1A7B5C67DF621FF0D30414204CB7BB307E89F21215E1BE";
 
         // Bind each supported predecessor to both its complete payload and its cached installer.
         // A saved configuration receipt alone is not authority to overwrite an installation.
@@ -56,7 +58,8 @@ namespace Winflux.Setup
                 (manifest == Rc2PreviewManifest && cache == Rc2PreviewPackage) ||
                 (manifest == Rc2Manifest && cache == Rc2Package) ||
                 (manifest == Rc3Manifest && cache == Rc3Package) ||
-                (manifest == Rc4Manifest && cache == Rc4Package);
+                (manifest == Rc4Manifest && cache == Rc4Package) ||
+                (manifest == Rc5FirstManifest && cache == Rc5FirstPackage);
         }
         static void CheckUpgradePolicy()
         {
@@ -70,6 +73,8 @@ namespace Winflux.Setup
                 CanUpgrade(Rc2PreviewManifest, Rc2PreviewPackage) && CanUpgrade(Rc2Manifest, Rc2Package) &&
                 CanUpgrade(Rc3Manifest, Rc3Package) && !CanUpgrade(Rc3Manifest, Rc2Package) &&
                 CanUpgrade(Rc4Manifest, Rc4Package) && !CanUpgrade(Rc4Manifest, Rc3Package) &&
+                CanUpgrade(Rc5FirstManifest, Rc5FirstPackage) && !CanUpgrade(Rc5FirstManifest, Rc4Package) &&
+                !CanUpgrade(Rc4Manifest, Rc5FirstPackage) && !CanUpgrade(Rc5FirstManifest, new string('0', 64)) &&
                 !CanUpgrade(Rc3Manifest, Rc4Package) && !CanUpgrade(Rc4Manifest, new string('0', 64)) &&
                 !CanUpgrade(Rc2Manifest, Rc3Package) && !CanUpgrade(Rc3Manifest, new string('0', 64)) &&
                 !CanUpgrade(Rc2PreviewManifest, Rc2Package) && !CanUpgrade(Rc2Manifest, Rc2PreviewPackage) &&

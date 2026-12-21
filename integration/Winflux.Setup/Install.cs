@@ -65,7 +65,6 @@ namespace Winflux.Setup
         {
             if (!Path.IsPathRooted(path) || path.StartsWith(@"\\") || path != Path.GetFullPath(path))
                 throw new IOException();
-            const FileSystemRights replace = FileSystemRights.DeleteSubdirectoriesAndFiles | FileSystemRights.Delete | FileSystemRights.ChangePermissions | FileSystemRights.TakeOwnership;
             Func<string, bool> trusted = sid => sid == "S-1-5-18" || sid == "S-1-5-32-544" ||
                 sid == "S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464";
             for (var parent = Directory.GetParent(path); parent != null; parent = parent.Parent)
@@ -77,7 +76,8 @@ namespace Winflux.Setup
                     throw new UnauthorizedAccessException();
                 foreach (FileSystemAccessRule rule in acl.GetAccessRules(true, true, typeof(SecurityIdentifier)))
                     if (rule.AccessControlType == AccessControlType.Allow && (rule.PropagationFlags & PropagationFlags.InheritOnly) == 0 &&
-                       !trusted(rule.IdentityReference.Value) && (rule.FileSystemRights & replace) != 0)
+                        !trusted(rule.IdentityReference.Value) &&
+                        AppRoute.Contracts.InstallLocation.AllowsAncestorReplacement(parent.FullName, rule.FileSystemRights))
                         throw new UnauthorizedAccessException();
             }
         }

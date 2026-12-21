@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Security.AccessControl;
 using System.Text.RegularExpressions;
 using Microsoft.Win32;
 
@@ -12,6 +13,17 @@ namespace AppRoute.Contracts
 #endif
     public static class InstallLocation
     {
+        // DELETE applies to the object itself. A drive root cannot be renamed
+        // away, but DELETE_CHILD on that root can still remove our directory.
+        public static bool AllowsAncestorReplacement(string directory, FileSystemRights granted)
+        {
+            const FileSystemRights unsafeRights = FileSystemRights.DeleteSubdirectoriesAndFiles |
+                FileSystemRights.ChangePermissions | FileSystemRights.TakeOwnership;
+            bool driveRoot = directory.Length == 3 && directory[1] == ':' && directory[2] == '\\' &&
+                ((directory[0] >= 'A' && directory[0] <= 'Z') || (directory[0] >= 'a' && directory[0] <= 'z'));
+            return (granted & unsafeRights) != 0 || (!driveRoot && (granted & FileSystemRights.Delete) != 0);
+        }
+
         public const string Registration = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Winflux";
 
         public static string Registered()

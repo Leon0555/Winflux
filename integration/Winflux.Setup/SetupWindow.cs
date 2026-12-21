@@ -84,6 +84,12 @@ namespace Winflux.Setup
                 catch { Notice("无法打开文件夹选择器。请直接填写安装位置。"); }
             };
             Btn("Reset").Click += delegate { Folder.Text = Install.DefaultRoot; Folder.Focus(); };
+            Btn("OtherPath").Click += delegate
+            {
+                Folder.Text = (string)Btn("OtherPath").Tag;
+                Folder.Focus();
+                Folder.CaretIndex = Folder.Text.Length;
+            };
             Folder.TextChanged += delegate
             {
                 Show("Reset", Folder.Text != Install.DefaultRoot);
@@ -111,6 +117,7 @@ namespace Winflux.Setup
 
         void Notice(string message)
         {
+            Show("OtherPath", false);
             Text("Notice", message);
             Show("Notice", message.Length != 0);
             if (message.Length != 0)
@@ -123,11 +130,22 @@ namespace Winflux.Setup
             Notice("");
             if (!upgrade)
             {
-                try { Install.Root = Install.ValidateDestination(Folder.Text.TrimEnd('\\')); }
-                catch
+                try
+                {
+                    Folder.Text = Install.InputPath(Folder.Text);
+                    Install.Root = Install.ValidateDestination(Folder.Text);
+                }
+                catch (Exception error)
                 {
                     Expand(true);
-                    Notice("请选择本机固定 NTFS 磁盘上的新文件夹。上级目录须已存在且受保护，也可恢复默认位置。");
+                    Notice(Install.DestinationError(error));
+                    string alternative = Install.Alternative(Folder.Text);
+                    if (alternative.Length != 0)
+                    {
+                        Btn("OtherPath").Tag = alternative;
+                        Btn("OtherPath").Content = "改用 " + alternative;
+                        Show("OtherPath", true);
+                    }
                     return;
                 }
             }

@@ -196,11 +196,11 @@ internal sealed class WindowsBrokerInspector(int version = 2) : IBrokerInspector
     }
     internal static bool IsInCodeTree(string root, string path) => string.Equals(root, path, StringComparison.OrdinalIgnoreCase) ||
         path.StartsWith(root.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
-    internal static bool DangerousRights(FileSystemRights rights, bool inCodeTree)
+    internal static bool DangerousRights(FileSystemRights rights, bool inCodeTree, string path = "")
     {
-        const FileSystemRights replacement = FileSystemRights.Delete | FileSystemRights.DeleteSubdirectoriesAndFiles | FileSystemRights.ChangePermissions | FileSystemRights.TakeOwnership;
         const FileSystemRights write = FileSystemRights.WriteData | FileSystemRights.AppendData | FileSystemRights.WriteExtendedAttributes | FileSystemRights.WriteAttributes;
-        return (rights & (replacement | (inCodeTree ? write : 0))) != 0;
+        return InstallLocation.AllowsAncestorReplacement(inCodeTree ? "" : path, rights) ||
+            (inCodeTree && (rights & write) != 0);
     }
     static string[] Arguments(string command)
     {
@@ -266,7 +266,7 @@ internal sealed class WindowsBrokerInspector(int version = 2) : IBrokerInspector
             {
                 string who = ((SecurityIdentifier)rule.IdentityReference).Value;
                 if (AppliesHere(rule.PropagationFlags) &&
-                    rule.AccessControlType == AccessControlType.Allow && DangerousRights(rule.FileSystemRights, inCodeTree) &&
+                    rule.AccessControlType == AccessControlType.Allow && DangerousRights(rule.FileSystemRights, inCodeTree, current.FullName) &&
                     who != "S-1-5-18" && who != "S-1-5-32-544" &&
                     who != "S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464")
                     throw Fail();
