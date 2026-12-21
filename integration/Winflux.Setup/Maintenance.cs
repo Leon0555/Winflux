@@ -261,15 +261,23 @@ namespace Winflux.Setup
             out Microsoft.Win32.SafeHandles.SafeAccessTokenHandle result);
         internal static void RemoveLink()
         {
-            // Settings may start the cached uninstaller elevated. Never clean a user-writable
-            // Start menu with administrator rights.
+            WithUserAccess(RemoveUserLink);
+        }
+        internal static bool IsAdministrator()
+        {
+            using (var current = WindowsIdentity.GetCurrent())
+                return new WindowsPrincipal(current).IsInRole(WindowsBuiltInRole.Administrator);
+        }
+        // Never edit a user-writable Start menu with administrator rights.
+        static void WithUserAccess(Action updateLink)
+        {
+            if (!IsAdministrator())
+            {
+                updateLink();
+                return;
+            }
             using (var current = WindowsIdentity.GetCurrent())
             {
-                if (!new WindowsPrincipal(current).IsInRole(WindowsBuiltInRole.Administrator))
-                {
-                    RemoveUserLink();
-                    return;
-                }
                 const uint DisableMaxPrivilege = 1, LuaToken = 4;
                 Microsoft.Win32.SafeHandles.SafeAccessTokenHandle handle;
                 if (!CreateRestrictedToken(current.Token, DisableMaxPrivilege | LuaToken, 0, IntPtr.Zero,
@@ -280,7 +288,7 @@ namespace Winflux.Setup
                 using (var user = WindowsIdentity.GetCurrent())
                 {
                     Require(user.User == current.User && !new WindowsPrincipal(user).IsInRole(WindowsBuiltInRole.Administrator));
-                    RemoveUserLink();
+                    updateLink();
                 }
             }
         }

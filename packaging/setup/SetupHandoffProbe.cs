@@ -86,6 +86,18 @@ namespace Winflux.Setup
             var owner = new Endpoint(ownerSid, 1, 0x2000, false, false, true);
             var elevatedSameAccount = new Endpoint(ownerSid, 1, 0x3000, true, true, true);
             ValidateSetupBinding(owner, elevatedSameAccount, request, operation, "install", "LAB", setupImage);
+            // Both a normal desktop and an already-elevated desktop can own an elevated installation.
+            ValidateElevatedInstaller(elevatedSameAccount, owner);
+            ValidateElevatedInstaller(elevatedSameAccount, elevatedSameAccount);
+            Reject(delegate { ValidateElevatedInstaller(owner, owner); });
+            Reject(delegate { ValidateElevatedInstaller(elevatedSameAccount, null); });
+            Reject(delegate { ValidateElevatedInstaller(elevatedSameAccount, new Endpoint(ownerSid, 2, 0x2000, false, false, true)); });
+            Reject(delegate { ValidateElevatedInstaller(new Endpoint(ownerSid, 1, 0x3000, true, false, true), owner); });
+            Reject(delegate { ValidateElevatedInstaller(new Endpoint(ownerSid, 1, 0x3000, true, true, false), owner); });
+            Reject(delegate { ValidateElevatedInstaller(new Endpoint(ownerSid, 0, 0x3000, true, true, true), owner); });
+            Reject(delegate { RequireSetupInitiator(elevatedSameAccount, "uninstall"); });
+            Reject(delegate { ValidateElevatedInstaller(elevatedSameAccount,
+                new Endpoint("S-1-5-21-100-200-300-1002", 1, 0x2000, false, false, true)); });
             Reject(delegate
             {
                 var otherAdministrator = new Endpoint("S-1-5-21-100-200-300-1002", 1, 0x3000, true, true, true);
@@ -119,9 +131,28 @@ namespace Winflux.Setup
             Reject(delegate { ValidateContinueBinding(BuildInstallContinue(operation, "uninstall", ownerSid, "LAB", setupImage), operation, "install", ownerSid, "LAB", setupImage); });
         }
 
+        static void ValidateElevatedInstaller(Endpoint installer, Endpoint desktop)
+        {
+            RequireExecution(installer);
+            if (desktop == null || installer.Session != desktop.Session || installer.Sid != desktop.Sid)
+                throw new UnauthorizedAccessException("The installer must belong to the interactive desktop account.");
+            if (desktop.Elevated) RequireExecution(desktop);
+            else RequireOwner(desktop);
+        }
+
+        static void RequireSetupInitiator(Endpoint owner, string action)
+        {
+            // An already-elevated launch has no lower-privilege parent to establish the owner.
+            // Both ends of the handoff check the live desktop before the worker can write.
+            if (action == "install" && owner.Elevated)
+                ValidateElevatedInstaller(owner, Native.ReadDesktopOwner());
+            else
+                RequireOwner(owner);
+        }
+
         static int LaunchForAction(Endpoint owner, string action)
         {
-            RequireOwner(owner);
+            RequireSetupInitiator(owner, action);
             CheckPackagePinStrings();
             string operation = Guid.NewGuid().ToString("N");
             string imagePath = ImagePath();
@@ -140,8 +171,8 @@ namespace Winflux.Setup
                     FileName = imagePath,
                     Arguments = (action == "install" ? "--worker " : "--uninstall-worker ") + operation,
                     WorkingDirectory = Environment.SystemDirectory,
-                    UseShellExecute = true,
-                    Verb = "runas"
+                    UseShellExecute = !owner.Elevated,
+                    Verb = owner.Elevated ? "" : "runas"
                 }))
                 {
                     if (child == null) throw new IOException("Windows did not return the elevated process.");
@@ -216,7 +247,7 @@ namespace Winflux.Setup
 
         static void ValidateSetupBinding(Endpoint owner, Endpoint execution, string request, string operation, string action, string machine, string setupImage)
         {
-            RequireOwner(owner);
+            RequireSetupInitiator(owner, action);
             RequireExecution(execution);
             CheckPackagePinStrings();
             if (owner.Sid != execution.Sid || owner.Session != execution.Session ||
@@ -619,6 +650,31 @@ namespace Winflux.Setup
         const ushort Amd64 = 0x8664;
         const uint PipeAccessDuplex = 3, FirstPipeInstance = 0x80000, Overlapped = 0x40000000;
         const uint RejectRemoteClients = 8;
+
+#if WINFLUX_SETUP
+        [DllImport("user32.dll")]
+        static extern IntPtr GetShellWindow();
+        [DllImport("user32.dll")]
+        static extern uint GetWindowThreadProcessId(IntPtr window, out uint processId);
+
+        internal static Endpoint ReadDesktopOwner()
+        {
+            IntPtr window = GetShellWindow();
+            uint pid, current;
+            if (window == IntPtr.Zero || GetWindowThreadProcessId(window, out pid) == 0 || pid == 0)
+                throw new UnauthorizedAccessException("No interactive desktop.");
+            using (var shell = OpenPeerForToken(pid))
+            {
+                string explorer = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe");
+                var desktop = ReadEndpoint(shell.DangerousGetHandle());
+                if (!string.Equals(ImagePath(shell), explorer, StringComparison.OrdinalIgnoreCase) ||
+                    GetShellWindow() != window || GetWindowThreadProcessId(window, out current) == 0 ||
+                    current != pid || !IsLive(shell))
+                    throw new UnauthorizedAccessException("The interactive desktop could not be verified.");
+                return desktop;
+            }
+        }
+#endif
 
         internal static Endpoint ReadEndpoint(IntPtr process)
         {

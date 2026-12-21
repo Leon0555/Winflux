@@ -163,7 +163,7 @@ namespace Winflux.Setup
                     title, MessageBoxButtons.RetryCancel, MessageBoxIcon.Information) != DialogResult.Retry)
                     return 1223;
             } while (true);
-            return Finish(code, remove, title);
+            return Finish(code, remove, title, upgrade);
         }
         const string RuntimePage = "https://dotnet.microsoft.com/zh-cn/download/dotnet/10.0";
         static bool DesktopRuntimeReady(string title)
@@ -295,7 +295,7 @@ namespace Winflux.Setup
             }
             return code;
         }
-        static int Finish(int code, bool remove, string title)
+        static int Finish(int code, bool remove, string title, bool upgrade = false)
         {
             if (code == 1223)
                 return code;
@@ -324,14 +324,23 @@ namespace Winflux.Setup
                     MessageBox.Show("已安装，旧配置备份未能清理。请先保留备份。", title);
                 if (code == 44)
                     MessageBox.Show("更新已完成，旧文件备份未能清理。请先保留备份。", title);
-                // The shortcut belongs to the initiating account. Do not write into its shell folders as admin.
+                // A child process would inherit the installer's privileges.
+                bool elevated = true;
                 try
                 {
+                    elevated = Install.IsAdministrator();
                     Install.MakeLink();
+                    if (elevated)
+                    {
+                        MessageBox.Show((upgrade ? "更新完成，配置已保留。" : "已安装 Winflux。") +
+                            "请从开始菜单打开 Winflux。", title, MessageBoxButtons.OK, MessageBoxIcon.Information);
+                        return 0;
+                    }
                 }
                 catch
                 {
-                    MessageBox.Show("无法创建开始菜单快捷方式。可从此位置打开 Winflux。\n" + Install.Desktop, title);
+                    MessageBox.Show("已安装 Winflux，但未能创建开始菜单快捷方式。可从此位置打开 Winflux。\n" + Install.Desktop, title);
+                    if (elevated) return 0;
                 }
                 try
                 {
@@ -347,7 +356,7 @@ namespace Winflux.Setup
             switch (code)
             {
                 case 14:
-                    message = "无法验证安装授权。请用当前管理员账号从普通桌面双击安装程序。";
+                    message = "无法验证安装授权。请用当前登录的管理员账号打开本机的完整安装包，授权时请勿切换账号。";
                     break;
                 case 15:
                     message = "安装包校验失败，请重新获取完整安装包。";

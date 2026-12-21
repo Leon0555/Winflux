@@ -36,6 +36,8 @@ namespace Winflux.Setup
 
         const string Rc2Manifest = "5EDDB9F12765A257D3C6B5911B4501D5A74367E9AFD4EF4158985B4ABA63AFA9";
         const string Rc2Package = "713341787D01EFF98EA8A9A2C0F24F9473A3E1B95172BAFD8AEA98F6261BDC8E";
+        const string Rc3Manifest = "03AAEF22D2FAA116E835664E2895C3879B61788EF32D603A2BE7672823963CBF";
+        const string Rc3Package = "E9639C56CFF7E32083C016AEEB4C05B59659137445CF5E6AC8166293F1B2186E";
 
         // Bind each supported predecessor to both its complete payload and its cached installer.
         // A saved configuration receipt alone is not authority to overwrite an installation.
@@ -50,7 +52,8 @@ namespace Winflux.Setup
                 (manifest == Rc1Manifest && cache == Rc1Package) ||
                 (manifest == Rc1LocalManifest && cache == Rc1LocalPackage) ||
                 (manifest == Rc2PreviewManifest && cache == Rc2PreviewPackage) ||
-                (manifest == Rc2Manifest && cache == Rc2Package);
+                (manifest == Rc2Manifest && cache == Rc2Package) ||
+                (manifest == Rc3Manifest && cache == Rc3Package);
         }
         static void CheckUpgradePolicy()
         {
@@ -62,6 +65,8 @@ namespace Winflux.Setup
                 CanUpgrade(Dec18R4Manifest, Dec18R4Package) &&
                 CanUpgrade(Rc1Manifest, Rc1Package) && CanUpgrade(Rc1LocalManifest, Rc1LocalPackage) &&
                 CanUpgrade(Rc2PreviewManifest, Rc2PreviewPackage) && CanUpgrade(Rc2Manifest, Rc2Package) &&
+                CanUpgrade(Rc3Manifest, Rc3Package) && !CanUpgrade(Rc3Manifest, Rc2Package) &&
+                !CanUpgrade(Rc2Manifest, Rc3Package) && !CanUpgrade(Rc3Manifest, new string('0', 64)) &&
                 !CanUpgrade(Rc2PreviewManifest, Rc2Package) && !CanUpgrade(Rc2Manifest, Rc2PreviewPackage) &&
                 !CanUpgrade(Rc2Manifest, new string('0', 64)) &&
                 !CanUpgrade(Rc2PreviewManifest, Rc1Package) && !CanUpgrade(Rc1LocalManifest, Rc2PreviewPackage) &&

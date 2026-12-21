@@ -190,6 +190,10 @@ namespace Winflux.Setup
 
         internal static void MakeLink()
         {
+            WithUserAccess(MakeUserLink);
+        }
+        static void MakeUserLink()
+        {
             string programs = Environment.GetFolderPath(Environment.SpecialFolder.Programs, Environment.SpecialFolderOption.Create);
             if (!Path.IsPathRooted(programs))
                 throw new IOException();
