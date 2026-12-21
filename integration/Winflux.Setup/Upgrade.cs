@@ -38,6 +38,8 @@ namespace Winflux.Setup
         const string Rc2Package = "713341787D01EFF98EA8A9A2C0F24F9473A3E1B95172BAFD8AEA98F6261BDC8E";
         const string Rc3Manifest = "03AAEF22D2FAA116E835664E2895C3879B61788EF32D603A2BE7672823963CBF";
         const string Rc3Package = "E9639C56CFF7E32083C016AEEB4C05B59659137445CF5E6AC8166293F1B2186E";
+        const string Rc4Manifest = "4E16E9949BDBEDD8B77B584674EE73D1070CB19FA068BAA60A062F158508F56E";
+        const string Rc4Package = "A5D2AC1906736E97331A882F575D3F291FF7FB79728F85A99FCBBFD7CDF5A007";
 
         // Bind each supported predecessor to both its complete payload and its cached installer.
         // A saved configuration receipt alone is not authority to overwrite an installation.
@@ -53,7 +55,8 @@ namespace Winflux.Setup
                 (manifest == Rc1LocalManifest && cache == Rc1LocalPackage) ||
                 (manifest == Rc2PreviewManifest && cache == Rc2PreviewPackage) ||
                 (manifest == Rc2Manifest && cache == Rc2Package) ||
-                (manifest == Rc3Manifest && cache == Rc3Package);
+                (manifest == Rc3Manifest && cache == Rc3Package) ||
+                (manifest == Rc4Manifest && cache == Rc4Package);
         }
         static void CheckUpgradePolicy()
         {
@@ -66,6 +69,8 @@ namespace Winflux.Setup
                 CanUpgrade(Rc1Manifest, Rc1Package) && CanUpgrade(Rc1LocalManifest, Rc1LocalPackage) &&
                 CanUpgrade(Rc2PreviewManifest, Rc2PreviewPackage) && CanUpgrade(Rc2Manifest, Rc2Package) &&
                 CanUpgrade(Rc3Manifest, Rc3Package) && !CanUpgrade(Rc3Manifest, Rc2Package) &&
+                CanUpgrade(Rc4Manifest, Rc4Package) && !CanUpgrade(Rc4Manifest, Rc3Package) &&
+                !CanUpgrade(Rc3Manifest, Rc4Package) && !CanUpgrade(Rc4Manifest, new string('0', 64)) &&
                 !CanUpgrade(Rc2Manifest, Rc3Package) && !CanUpgrade(Rc3Manifest, new string('0', 64)) &&
                 !CanUpgrade(Rc2PreviewManifest, Rc2Package) && !CanUpgrade(Rc2Manifest, Rc2PreviewPackage) &&
                 !CanUpgrade(Rc2Manifest, new string('0', 64)) &&
@@ -191,6 +196,7 @@ namespace Winflux.Setup
             readonly Dictionary<string, string> next;
             readonly List<Change> changes = new List<Change>();
             readonly string work = Path.Combine(PF, "WinfluxUpgrade-" + Guid.NewGuid().ToString("N"));
+            string volumeWork;
             Dictionary<string, string> prior;
             string cache, oldHash, newHash, oldVersion, dbHash, saved;
             bool created, wasRunning, stopping, editing, registered, started;
@@ -231,7 +237,7 @@ namespace Winflux.Setup
             {
                 using (input)
                 {
-                    var change = new Change(path, before, after, work);
+                    var change = new Change(path, before, after, path == cache ? work : volumeWork);
                     changes.Add(change);
                     change.Stage(input);
                 }
@@ -241,6 +247,15 @@ namespace Winflux.Setup
                 TrustedParents(work);
                 FreshDirectory(work, Private);
                 created = true;
+                // File.Replace requires staging and rollback copies on the destination volume.
+                volumeWork = work;
+                if (!string.Equals(Path.GetPathRoot(Root), Path.GetPathRoot(work), StringComparison.OrdinalIgnoreCase))
+                {
+                    var dir = Path.Combine(Path.GetDirectoryName(Root), Path.GetFileName(work));
+                    TrustedParents(dir);
+                    FreshDirectory(dir, Private);
+                    volumeWork = dir;
+                }
                 foreach (string name in prior.Keys.Union(next.Keys, StringComparer.OrdinalIgnoreCase))
                 {
                     string before, after;
@@ -352,6 +367,7 @@ namespace Winflux.Setup
                 if (!created)
                     return;
                 Protected(work, true, true);
+                if (volumeWork != work) Protected(volumeWork, true, true);
                 foreach (var change in changes)
                 {
                     File.Delete(change.Staged);
@@ -360,6 +376,7 @@ namespace Winflux.Setup
                     File.Delete(change.Backup + ".displaced");
                 }
                 File.Delete(Path.Combine(work, "experiment.db"));
+                if (volumeWork != work) Directory.Delete(volumeWork, false);
                 Directory.Delete(work, false);
             }
             internal int Run()
@@ -387,7 +404,9 @@ namespace Winflux.Setup
                         using (File.Open(cache, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
                         {
                         }
+                        SetupHandoffProbe.Progress(30);
                         Prepare();
+                        SetupHandoffProbe.Progress(46);
                         // Recheck after staging. Keep the executable closed to new launches while
                         // confirming the original broker is inactive and stopping the Windows service.
                         if (DesktopOpen())
@@ -414,9 +433,11 @@ namespace Winflux.Setup
                         using (var src = File.OpenRead(Db))
                             Write(Path.Combine(work, "experiment.db"), src, Private, dbHash);
                         editing = true;
+                        SetupHandoffProbe.Progress(58);
                         foreach (var change in changes)
                             change.Apply(false);
                         RegisterVersion(false);
+                        SetupHandoffProbe.Progress(72);
                         Verify(false);
                     }
                     if (stopping || !wasRunning)
@@ -426,6 +447,7 @@ namespace Winflux.Setup
                     }
                     Verify(false);
                     ExpectBroker(true);
+                    SetupHandoffProbe.Progress(91);
                 }
                 catch
                 {

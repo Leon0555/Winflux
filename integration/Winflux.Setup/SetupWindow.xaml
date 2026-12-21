@@ -1,0 +1,123 @@
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="安装 Winflux" WindowStartupLocation="CenterScreen"
+ WindowStyle="None" ResizeMode="CanMinimize" Width="608" SizeToContent="Height"
+ Background="White" Foreground="#1E1E20" FontFamily="Segoe UI, Microsoft YaHei UI" FontSize="14"
+ UseLayoutRounding="True" TextOptions.TextFormattingMode="Ideal" Language="zh-CN">
+ <Window.Resources>
+  <Style TargetType="Button">
+   <Setter Property="Cursor" Value="Hand"/><Setter Property="Background" Value="Transparent"/>
+   <Setter Property="Foreground" Value="#47474B"/><Setter Property="Height" Value="40"/>
+   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
+    <Border x:Name="surface" Background="{TemplateBinding Background}" CornerRadius="10">
+     <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" RecognizesAccessKey="True"/>
+    </Border>
+    <ControlTemplate.Triggers>
+     <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="surface" Property="Background" Value="#EEEFF0"/></Trigger>
+     <Trigger Property="IsPressed" Value="True"><Setter TargetName="surface" Property="Opacity" Value="0.76"/></Trigger>
+     <Trigger Property="IsEnabled" Value="False"><Setter TargetName="surface" Property="Opacity" Value="0.35"/></Trigger>
+    </ControlTemplate.Triggers>
+   </ControlTemplate></Setter.Value></Setter>
+  </Style>
+  <Style x:Key="CTA" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+   <Setter Property="Foreground" Value="White"/><Setter Property="FontSize" Value="16"/><Setter Property="FontWeight" Value="SemiBold"/>
+   <Setter Property="Height" Value="48"/>
+   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
+    <Border x:Name="base" CornerRadius="10">
+     <Border.Background><LinearGradientBrush StartPoint="0,0.5" EndPoint="1,0.5"><GradientStop Color="#C74A18" Offset="0"/><GradientStop Color="#BC4015" Offset="1"/></LinearGradientBrush></Border.Background>
+     <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="Center"/>
+    </Border>
+    <ControlTemplate.Triggers>
+     <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="base" Property="Background" Value="#B33B11"/></Trigger>
+     <Trigger Property="IsPressed" Value="True"><Setter TargetName="base" Property="Background" Value="#9F3210"/></Trigger>
+    </ControlTemplate.Triggers>
+   </ControlTemplate></Setter.Value></Setter>
+  </Style>
+ </Window.Resources>
+ <Grid>
+  <Canvas x:Name="Artwork" Width="608" Height="254" VerticalAlignment="Top" ClipToBounds="True" IsHitTestVisible="False">
+   <Canvas.Background><RadialGradientBrush Center=".5,.5" GradientOrigin=".5,.5" RadiusX=".66" RadiusY=".96"><GradientStop Color="#FFF2E7" Offset="0"/><GradientStop Color="White" Offset="1"/></RadialGradientBrush></Canvas.Background>
+  </Canvas>
+  <ScrollViewer x:Name="Scroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
+   <StackPanel Width="336" HorizontalAlignment="Center">
+    <Grid Height="274">
+     <Viewbox Width="92" Height="92" VerticalAlignment="Top" Margin="0,63,0,0">
+      <Canvas Width="64" Height="64">
+       <Path x:Name="Logo">
+        <Path.Fill><LinearGradientBrush StartPoint=".5,0" EndPoint=".5,1"><GradientStop Color="#FFBE50" Offset="0"/><GradientStop Color="#FF782A" Offset=".5"/><GradientStop Color="#F24421" Offset="1"/></LinearGradientBrush></Path.Fill>
+       </Path>
+      </Canvas>
+     </Viewbox>
+     <!-- Figtree Bold wordmark. Font attribution ships in Notices.txt. -->
+     <Path Data="M9.03 36 0.34 6.6H6.17L12.14 27.18L17.81 6.6H23.52L29.23 26.89L35.2 6.6H41.03L32.26 36H26.21L20.66 15.59L15.04 36ZM42.6 36V15H48.14V36ZM45.37 11.6Q44.11 11.6 43.15 10.65Q42.18 9.71 42.18 8.41Q42.18 7.1 43.15 6.16Q44.11 5.21 45.37 5.21Q46.67 5.21 47.62 6.16Q48.56 7.1 48.56 8.41Q48.56 9.71 47.62 10.65Q46.67 11.6 45.37 11.6ZM51.77 36V15H56.98L57.23 17.86Q58.24 16.22 59.81 15.36Q61.39 14.5 63.4 14.5Q65.88 14.5 67.64 15.5Q69.41 16.51 70.33 18.63Q71.26 20.75 71.21 24.11V36H65.67V25.25Q65.67 23.11 65.19 21.93Q64.7 20.75 63.82 20.23Q62.94 19.7 61.76 19.7Q59.62 19.66 58.47 21.01Q57.31 22.35 57.31 25V36ZM76.22 36V19.45H72.74V15H76.22V12.9Q76.22 9.54 77.95 7.67Q79.67 5.8 83.2 5.8Q84.41 5.8 85.78 6.22Q87.14 6.64 88.28 7.23L86.22 11.22Q85.55 10.88 85 10.72Q84.46 10.55 83.99 10.55Q82.86 10.55 82.31 11.32Q81.77 12.1 81.77 13.82V15H86.93V19.45H81.77V36ZM89.13 36V6.6H94.67V36ZM105.44 36.5Q102.92 36.5 101.18 35.5Q99.43 34.49 98.51 32.37Q97.58 30.25 97.58 26.89V15H103.13V25.75Q103.13 27.85 103.61 29.05Q104.09 30.25 105 30.77Q105.9 31.3 107.03 31.3Q109.22 31.34 110.35 29.97Q111.49 28.61 111.49 26V15H117.03V36H111.82L111.61 33.14Q110.56 34.74 108.99 35.62Q107.41 36.5 105.44 36.5ZM118.34 36 126.16 25.12 118.89 15H125.44L129.22 20.63L132.96 15H139.51L132.29 25.16L140.02 36H133.42L129.22 29.66L124.98 36Z" Fill="#1E1E20" Width="140" Height="45" VerticalAlignment="Top" Margin="0,166,0,0" AutomationProperties.Name="Winflux"/>
+     <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Top" Height="26" Margin="0,222,0,0">
+      <Path x:Name="Tick" Visibility="Collapsed" VerticalAlignment="Center" Margin="0,1,8,0" Stroke="#117555" StrokeThickness="1.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Data="M 9,1 A8,8 0 1 0 9,17 A8,8 0 1 0 9,1 M5.7 9l2.1 2.2 4.6-4.7"/>
+      <TextBlock x:Name="Lead" VerticalAlignment="Center" Foreground="#5E5E62" FontSize="16" Text="让每个应用走自己的线路"/>
+     </StackPanel>
+    </Grid>
+    <StackPanel x:Name="Entry">
+     <Button x:Name="InstallNow" IsDefault="True" Style="{StaticResource CTA}" Content="立即安装"/>
+     <Grid Height="53">
+      <CheckBox x:Name="Link" Content="创建桌面快捷方式" Foreground="#47474B" Margin="0,9,0,0" HorizontalAlignment="Left" VerticalAlignment="Center" Cursor="Hand" IsChecked="True">
+       <CheckBox.Template><ControlTemplate TargetType="CheckBox">
+        <StackPanel Orientation="Horizontal" Height="38">
+         <Border x:Name="Box" Width="17" Height="17" CornerRadius="5" BorderBrush="#85858A" BorderThickness="1" Background="White">
+          <Path x:Name="Check" Data="M3 7.5 L6 10.5 12 4.5" Stroke="White" StrokeThickness="1.8" StrokeLineJoin="Round" StrokeEndLineCap="Round" StrokeStartLineCap="Round" Visibility="Hidden"/>
+         </Border>
+         <ContentPresenter Margin="8,0,0,0" VerticalAlignment="Center"/>
+        </StackPanel>
+        <ControlTemplate.Triggers>
+         <Trigger Property="IsChecked" Value="True"><Setter TargetName="Box" Property="Background" Value="#BA4017"/><Setter TargetName="Box" Property="BorderBrush" Value="#BA4017"/><Setter TargetName="Check" Property="Visibility" Value="Visible"/></Trigger>
+        </ControlTemplate.Triggers>
+       </ControlTemplate></CheckBox.Template>
+      </CheckBox>
+      <Button x:Name="Custom" Margin="0,9,-5,0" Width="102" HorizontalAlignment="Right" AutomationProperties.Name="自定义安装">
+       <StackPanel Orientation="Horizontal"><TextBlock Text="自定义安装"/><Path x:Name="Arrow" Margin="8,0,0,0" VerticalAlignment="Center" Data="M0,0 L4.5,4.5 9,0" Stroke="{Binding Foreground,ElementName=Custom}" StrokeThickness="1.2" RenderTransformOrigin=".5,.5"/></StackPanel>
+      </Button>
+     </Grid>
+     <Border x:Name="Settings" Margin="0,5,0,0" BorderBrush="#E9E9E9" BorderThickness="0,1,0,0" Padding="0,12,0,0" Visibility="Collapsed">
+      <StackPanel>
+       <Grid Height="24">
+        <TextBlock Text="安装位置" FontWeight="SemiBold" VerticalAlignment="Center"/>
+        <Button x:Name="Reset" Visibility="Hidden" Content="恢复默认" HorizontalAlignment="Right" Width="65" Height="24" Foreground="#AD3813" FontSize="13"/>
+       </Grid>
+       <Grid Height="40" Margin="0,7,0,0">
+        <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="89"/></Grid.ColumnDefinitions>
+        <Border CornerRadius="10" BorderThickness="1">
+         <Border.Style><Style TargetType="Border"><Setter Property="BorderBrush" Value="#96979B"/><Style.Triggers><Trigger Property="IsKeyboardFocusWithin" Value="True"><Setter Property="BorderBrush" Value="#BA4017"/></Trigger></Style.Triggers></Style></Border.Style>
+         <TextBox x:Name="Folder" AutomationProperties.Name="安装位置" VerticalContentAlignment="Center" Background="Transparent" Padding="9,0" BorderThickness="0" MaxLength="160"/>
+        </Border>
+        <Button x:Name="Browse" Grid.Column="1" Margin="8,0,0,0" Background="#F2F2F2" AutomationProperties.Name="浏览">
+         <StackPanel Orientation="Horizontal">
+          <Path VerticalAlignment="Center" Margin="0,0,7,0" Data="M1 12V3Q1 1 3 1H6L8 3H14V6 M1 12L3 6H16L14 13H1Z" Stroke="#AD3813" StrokeLineJoin="Round" StrokeThickness="1.2"/>
+          <TextBlock Text="浏览"/>
+         </StackPanel>
+        </Button>
+       </Grid>
+      </StackPanel>
+     </Border>
+    </StackPanel>
+    <StackPanel x:Name="Working" Height="101" Visibility="Collapsed">
+     <Grid Margin="0,15,0,14" Height="8">
+      <Border Background="#F0EEED" CornerRadius="4"/>
+      <Border x:Name="Progress" CornerRadius="4" HorizontalAlignment="Left" Width="0">
+       <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,0"><GradientStop Color="#FF9F37" Offset="0"/><GradientStop Color="#F2521F" Offset="1"/></LinearGradientBrush></Border.Background>
+      </Border>
+     </Grid>
+     <Grid><TextBlock x:Name="Step" Foreground="#59595D"/><TextBlock x:Name="Percent" FontSize="15" HorizontalAlignment="Right" FontWeight="Bold"/></Grid>
+    </StackPanel>
+    <StackPanel x:Name="Finish" Visibility="Collapsed" Height="101">
+     <Button x:Name="Open" Style="{StaticResource CTA}" Content="打开 Winflux"/>
+     <Button x:Name="Later" Margin="0,11,0,0" HorizontalAlignment="Center" Width="100" Content="稍后打开"/>
+    </StackPanel>
+    <TextBlock x:Name="Notice" Visibility="Collapsed" TextWrapping="Wrap" Foreground="#A22631" Margin="0,10,0,0" LineHeight="21"/>
+    <TextBlock x:Name="Version" Foreground="#727277" FontSize="13" TextAlignment="Center" Height="20" Margin="0,23,0,28"/>
+   </StackPanel>
+  </ScrollViewer>
+  <Grid Height="34" VerticalAlignment="Top" Background="Transparent" x:Name="Caption">
+   <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+    <Button x:Name="Min" Height="34" Width="46" AutomationProperties.Name="最小化"><Path Data="M0,1 H10" Stroke="#242424"/></Button>
+    <Button x:Name="Exit" Height="34" Width="46" AutomationProperties.Name="关闭"><Path Data="M0,0 L10,10 M10,0 L0,10" Stroke="#242424"/></Button>
+   </StackPanel>
+  </Grid>
+ </Grid>
+</Window>

@@ -17,14 +17,14 @@ namespace Winflux.Setup
 {
     internal static partial class Install
     {
-        const string Apps = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Winflux";
+        const string Apps = AppRoute.Contracts.InstallLocation.Registration;
         const string Services = @"SYSTEM\CurrentControlSet\Services\";
         static readonly string Saved = Path.Combine(PF, "WinfluxSaved");
         static readonly string SavedDb = Path.Combine(Saved, "experiment.db");
         static readonly string Receipt = Path.Combine(Saved, "owner.sha256");
         static readonly string Setup = Assembly.GetExecutingAssembly().Location;
-        static readonly string Command = "\"" + Path.Combine(Root, "AppRoute.Service.exe") + "\" --daily-broker-service \"" +
-            Path.Combine(Root, "owner-config.json") + "\"";
+        static string Command { get { return "\"" + Path.Combine(Root, "AppRoute.Service.exe") + "\" --daily-broker-service \"" +
+            Path.Combine(Root, "owner-config.json") + "\""; } }
 
         [DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
         static extern IntPtr OpenService(IntPtr manager, string name, uint access);
@@ -72,6 +72,9 @@ namespace Winflux.Setup
         // Installed v3 build before the first-open failure fix. Same configuration schema.
         const string ProtocolV3Manifest = "37C9A70A31C9B483D4A33951F10DA329CAA22507D4BC0FF99FD61401361A8486";
         static readonly string[] CompatibleManifests ={
+#if WINFLUX_ASTRYX
+            Rc1Manifest, Rc1LocalManifest, Rc2Manifest, Rc3Manifest, Rc4Manifest,
+#endif
             PreviousV3Manifest,ProtocolV3Manifest,PackagePins.Manifest,
 #if WINFLUX_ASTRYX_ROLLBACK
             PackagePins.RollbackFrom,
@@ -160,7 +163,8 @@ namespace Winflux.Setup
                     return null; // First FN build predates the Windows Apps entry.
 #endif
                 string file = CacheName(key.GetValue("CacheId") as string);
-                Require((string)key.GetValue("OwnerSid") == owner && (string)key.GetValue("Manifest") == manifest &&
+                Require((string)key.GetValue("InstallLocation") == Root &&
+                    (string)key.GetValue("OwnerSid") == owner && (string)key.GetValue("Manifest") == manifest &&
                     (string)key.GetValue("UninstallString") == "\"" + file + "\" --uninstall");
                 TrustedParents(file);
                 Inventory(Path.GetDirectoryName(file), new[] { Path.GetFileName(file) }, false);
@@ -294,9 +298,13 @@ namespace Winflux.Setup
         }
         static void RemoveUserLink()
         {
-            string path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), "Winflux.lnk");
-            if (File.Exists(path) && IsProductLink(path))
-                File.Delete(path);
+            foreach (var folder in new[] { Environment.SpecialFolder.Programs, Environment.SpecialFolder.DesktopDirectory })
+            {
+                string parent = Environment.GetFolderPath(folder);
+                if (!Path.IsPathRooted(parent)) continue;
+                string path = Path.Combine(parent, "Winflux.lnk");
+                if (File.Exists(path) && IsProductLink(path)) File.Delete(path);
+            }
         }
         static bool IsProductLink(string path)
         {

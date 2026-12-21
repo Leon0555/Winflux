@@ -111,11 +111,17 @@ $bh=(Get-FileHash "$svc/AppRoute.Service.dll").Hash
 $dh=(Get-FileHash "$driver/WinDivert64.sys").Hash
 $desktopHash=(Get-FileHash "$desk/AppRoute.Desktop.dll").Hash
 $source="namespace Winflux.Setup { internal static class PackagePins { internal const int Count=$($rows.Count); internal const string Version=""$version"",Desktop=""$desktopHash"",Manifest=""$mh"",Broker=""$bh"",Driver=""$dh""; } }"
+$layout=[IO.File]::ReadAllText("$PSScriptRoot/SetupWindow.xaml").Replace('"','""')
+$source=$source.Replace('internal const int Count',('internal const string Release="'+$release+'", Layout=@"'+$layout+'"; internal const int Count'))
 [IO.File]::WriteAllText("$build/Pins.cs",$source)
 $files['SHA256SUMS']=$manifest
 $resources=foreach($key in $files.Keys){"/resource:$([IO.Path]::GetFullPath($files[$key])),Winflux.$key"}
 $exe="$build\WinfluxSetup.exe"
-& "$env:SystemRoot/Microsoft.NET/Framework64/v4.0.30319/csc.exe" /nologo /platform:x64 /target:winexe /optimize+ /warnaserror+ /codepage:65001 "/define:WINFLUX_SETUP;WINFLUX_ASTRYX" /main:Winflux.Setup.Program "/win32icon:$desktopRoot\brand\Winflux.ico" /reference:System.ServiceProcess.dll /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Web.Extensions.dll /reference:Microsoft.CSharp.dll "/out:$exe" @resources "$build\Pins.cs" "$PSScriptRoot\Program.cs" "$PSScriptRoot\Install.cs" "$PSScriptRoot\Maintenance.cs" "$PSScriptRoot\Upgrade.cs" packaging\setup\SetupHandoffProbe.cs
+$wpf=Join-Path $env:SystemRoot 'Microsoft.NET\Framework64\v4.0.30319\WPF'
+$ui=@("/reference:$wpf\WindowsBase.dll","/reference:$wpf\PresentationCore.dll","/reference:$wpf\PresentationFramework.dll",
+    '/reference:System.Xaml.dll',"$PSScriptRoot\SetupWindow.cs","$PSScriptRoot\SetupArt.cs","$PSScriptRoot\FolderPicker.cs",
+    "$PSScriptRoot\Destination.cs","$root\src\AppRoute.Contracts\InstallLocation.cs")
+& "$env:SystemRoot/Microsoft.NET/Framework64/v4.0.30319/csc.exe" /nologo /platform:x64 /target:winexe /optimize+ /warnaserror+ /codepage:65001 "/define:WINFLUX_SETUP;WINFLUX_ASTRYX" /main:Winflux.Setup.Program "/win32icon:$desktopRoot\brand\Winflux.ico" /reference:System.ServiceProcess.dll /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Web.Extensions.dll /reference:Microsoft.CSharp.dll "/out:$exe" @resources @ui "$build\Pins.cs" "$PSScriptRoot\Program.cs" "$PSScriptRoot\Install.cs" "$PSScriptRoot\Maintenance.cs" "$PSScriptRoot\Upgrade.cs" packaging\setup\SetupHandoffProbe.cs
 if($LASTEXITCODE){throw 'Setup compile failed'}
 $process=Start-Process -FilePath $exe -ArgumentList '--self-check' -WindowStyle Hidden -Wait -PassThru
 if($process.ExitCode -ne 0){throw "Setup internal checks failed $($process.ExitCode)"}

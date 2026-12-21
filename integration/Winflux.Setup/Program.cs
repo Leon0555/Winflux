@@ -113,6 +113,12 @@ namespace Winflux.Setup
                     return 12;
                 }
             }
+            try { Install.SelectInstallation(); }
+            catch
+            {
+                if (args.Length > 1) return 46;
+                return Finish(46, false, "Winflux");
+            }
             bool remove = args.Length == 1 && args[0] == "--uninstall";
             if (!remove && args.Length != 0)
             {
@@ -128,45 +134,19 @@ namespace Winflux.Setup
                 }
             }
             Application.EnableVisualStyles();
-            bool upgrade = false;
-#if WINFLUX_ASTRYX
-            upgrade=!remove && Directory.Exists(Install.Root);
-#endif
-            string title = remove ? "卸载 Winflux" : upgrade ? "更新 Winflux" : "安装 Winflux";
             if (!remove)
             {
-                try
-                {
-                    if (!DesktopRuntimeReady(title))
-                        return 1223;
-                }
-                catch
-                {
-                    return Finish(21, false, title);
-                }
+                try { return new SetupWindow().Run(); }
+                catch { return Finish(49, false, "Winflux"); }
             }
+            const string title = "卸载 Winflux";
             if (remove && MessageBox.Show("卸载 Winflux 和后台服务？\n\n请先停止分流并退出 Winflux。代理与规则将保留在本机，原账号重装此版本后自动恢复。",
                     title, MessageBoxButtons.OKCancel, MessageBoxIcon.Information) != DialogResult.OK)
                 return 1223;
-            int code;
-            do
-            {
-#if WINFLUX_ASTRYX
-                if(upgrade && Install.DesktopOpen() && !Install.MayBeCurrent()) code=40;
-                else
-#endif
-                code = Execute(args, remove, upgrade, title);
-                if ((code != 40 && code != 47) || !upgrade)
-                    break;
-                string reason = code == 47 ? "无法确认代理已停止。请打开 Winflux 核查状态。" : "Winflux 仍在运行。";
-                if (MessageBox.Show(reason + "\n\n请先停止代理，确认已停止后退出 Winflux。若托盘中仍有图标，请右键选择「退出 Winflux」。\n\n完成后点「重试」继续更新，代理和规则会保留。",
-                    title, MessageBoxButtons.RetryCancel, MessageBoxIcon.Information) != DialogResult.Retry)
-                    return 1223;
-            } while (true);
-            return Finish(code, remove, title, upgrade);
+            return Finish(ExecuteUninstall(args, title), true, title);
         }
         const string RuntimePage = "https://dotnet.microsoft.com/zh-cn/download/dotnet/10.0";
-        static bool DesktopRuntimeReady(string title)
+        internal static bool DesktopRuntimeReady(string title)
         {
             // Run in the initiating user's UI only. The elevated worker checks again before writing.
             if (Install.RuntimePresent())
@@ -240,7 +220,20 @@ namespace Winflux.Setup
                 return dialog.ShowDialog() == DialogResult.OK;
             }
         }
-        static int Execute(string[] args, bool remove, bool upgrade, string title)
+        internal static int Perform(string[] args)
+        {
+            try
+            {
+                Package.Read();
+                return SetupHandoffProbe.Execute(args, Install.Run, Install.Remove, Install.IsRegisteredUninstaller);
+            }
+            catch (Win32Exception ex) { return ex.NativeErrorCode == 1223 ? 1223 : 14; }
+            catch (InvalidDataException) { return 15; }
+            catch (PlatformNotSupportedException) { return 16; }
+            catch { return 14; }
+        }
+
+        static int ExecuteUninstall(string[] args, string title)
         {
             int code = 14;
             using (var wait = new Form
@@ -255,7 +248,7 @@ namespace Winflux.Setup
             {
                 wait.Controls.Add(new Label
                 {
-                    Text = remove ? "正在保留配置并卸载 Winflux，请稍候…" : upgrade ? "正在保留配置并更新 Winflux，请稍候…" : "正在检查环境并安装 Winflux，请稍候…",
+                    Text = "正在保留配置并卸载 Winflux，请稍候…",
                     AutoSize = true,
                     Left = 24,
                     Top = 24
@@ -265,27 +258,7 @@ namespace Winflux.Setup
                 {
                     var thread = new Thread(new ThreadStart(delegate
                     {
-                        try
-                        {
-                            Package.Read();
-                            code = SetupHandoffProbe.Execute(args, Install.Run, Install.Remove, Install.IsRegisteredUninstaller);
-                        }
-                        catch (Win32Exception ex)
-                        {
-                            code = ex.NativeErrorCode == 1223 ? 1223 : 14;
-                        }
-                        catch (InvalidDataException)
-                        {
-                            code = 15;
-                        }
-                        catch (PlatformNotSupportedException)
-                        {
-                            code = 16;
-                        }
-                        catch
-                        {
-                            code = 14;
-                        }
+                        code = Perform(args);
                         wait.BeginInvoke(new Action(wait.Close));
                     }));
                     thread.SetApartmentState(ApartmentState.STA);
@@ -295,7 +268,7 @@ namespace Winflux.Setup
             }
             return code;
         }
-        static int Finish(int code, bool remove, string title, bool upgrade = false)
+        static int Finish(int code, bool remove, string title)
         {
             if (code == 1223)
                 return code;
@@ -313,45 +286,11 @@ namespace Winflux.Setup
                 MessageBox.Show("已卸载 Winflux，配置已保留。" + (code == 36 ? "\n重启电脑后将清理正在使用的卸载程序。" : ""), title);
                 return 0;
             }
-            if (!remove && code == 43)
-            {
-                MessageBox.Show("已安装当前版本，无需更新。", title, MessageBoxButtons.OK, MessageBoxIcon.Information);
-                return 0;
-            }
-            if (!remove && (code == 0 || code == 38 || code == 39 || code == 44))
-            {
-                if (code == 38)
-                    MessageBox.Show("已安装，旧配置备份未能清理。请先保留备份。", title);
-                if (code == 44)
-                    MessageBox.Show("更新已完成，旧文件备份未能清理。请先保留备份。", title);
-                // A child process would inherit the installer's privileges.
-                bool elevated = true;
-                try
-                {
-                    elevated = Install.IsAdministrator();
-                    Install.MakeLink();
-                    if (elevated)
-                    {
-                        MessageBox.Show((upgrade ? "更新完成，配置已保留。" : "已安装 Winflux。") +
-                            "请从开始菜单打开 Winflux。", title, MessageBoxButtons.OK, MessageBoxIcon.Information);
-                        return 0;
-                    }
-                }
-                catch
-                {
-                    MessageBox.Show("已安装 Winflux，但未能创建开始菜单快捷方式。可从此位置打开 Winflux。\n" + Install.Desktop, title);
-                    if (elevated) return 0;
-                }
-                try
-                {
-                    Process.Start(new ProcessStartInfo(Install.Desktop) { WorkingDirectory = Install.Root, UseShellExecute = false });
-                    return 0;
-                }
-                catch
-                {
-                    code = 27;
-                }
-            }
+            MessageBox.Show(ErrorText(code) + "\n\n代码 " + code, title, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            return code;
+        }
+        internal static string ErrorText(int code)
+        {
             string message;
             switch (code)
             {
@@ -433,6 +372,12 @@ namespace Winflux.Setup
                 case 47:
                     message = "无法确认代理已停止。请打开 Winflux 核查运行状态后重试，原版未被替换。";
                     break;
+                case 48:
+                    message = "无法使用这个安装位置。请选择受保护目录中的新文件夹，或恢复默认位置。";
+                    break;
+                case 49:
+                    message = "无法显示安装窗口，请检查 Windows 桌面环境。";
+                    break;
                 case 3010:
                     message = "请重启电脑，再次打开此安装包完成安装。";
                     break;
@@ -440,8 +385,7 @@ namespace Winflux.Setup
                     message = "安装意外中断。请检查 Windows 安装状态。";
                     break;
             }
-            MessageBox.Show(message + "\n\n代码 " + code, title, MessageBoxButtons.OK, MessageBoxIcon.Warning);
-            return code;
+            return message;
         }
     }
 }

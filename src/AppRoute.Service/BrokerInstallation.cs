@@ -15,7 +15,7 @@ internal sealed class BrokerInstallation
     internal const string AttributedSchema = "Winflux.Attributed.Install.v1";
     internal const string AttributedDllSha256 = "C1E060EE19444A259B2162F8AF0F3FE8C4428A1C6F694DCE20DE194AC8D7D9A2";
     internal const string AttributedDriverSha256 = "8DA085332782708D8767BCACE5327A6EC7283C17CFB85E40B03CD2323A90DDC2";
-    internal static string ExpectedRoot => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "WinfluxExperimental");
+    internal static string ExpectedRoot => InstallLocation.Expected();
     internal string Root
     {
         get;
@@ -57,7 +57,7 @@ internal sealed class BrokerInstallation
         QuiescenceTrace.Call(trace, QuiescencePhase.SystemIdentity, () => DriverDeviceAuthorization.AssertCurrent(true));
         string root = Path.GetFullPath(AppContext.BaseDirectory).TrimEnd('\\');
         if (!Environment.Is64BitProcess || !string.Equals(root, ExpectedRoot, StringComparison.OrdinalIgnoreCase))
-            throw new InvalidDataException("Only the fixed x64 ProgramFiles/WinfluxExperimental installation is accepted.");
+            throw new InvalidDataException("The x64 service must match its registered install location.");
         AssertProtected(root, true);
         AssertTrustedAncestors(root);
         string configPath = Path.Combine(root, "owner-config.json");

@@ -148,7 +148,7 @@ internal sealed class WindowsBrokerInspector(int version = 2) : IBrokerInspector
                     string config = Canonical(args[2]);
                     if (!Environment.Is64BitProcess)
                         throw Fail();
-                    string root = Canonical(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "WinfluxExperimental"));
+                    string root = RegisteredRoot.Value;
                     if (!IsExpectedInstallation(root, image, config))
                         throw Fail();
                     if (!QueryServiceStatusEx(service, 0, out var status, (uint)Marshal.SizeOf<ServiceStatus>(), out _) ||
@@ -187,9 +187,10 @@ internal sealed class WindowsBrokerInspector(int version = 2) : IBrokerInspector
         string.Equals(image, Path.Combine(root, "AppRoute.Service.exe"), StringComparison.OrdinalIgnoreCase) &&
         string.Equals(config, Path.Combine(root, "owner-config.json"), StringComparison.OrdinalIgnoreCase);
     internal static bool AppliesHere(PropagationFlags flags) => (flags & PropagationFlags.InheritOnly) == 0;
+    static readonly Lazy<string> RegisteredRoot = new(() => Canonical(InstallLocation.Expected()));
     internal static bool IsPrivateRuntimeDirectory(string parent, string item)
     {
-        string fixedRoot = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "WinfluxExperimental");
+        string fixedRoot = RegisteredRoot.Value;
         return string.Equals(parent, fixedRoot, StringComparison.OrdinalIgnoreCase) &&
             string.Equals(item, Path.Combine(fixedRoot, "runtime"), StringComparison.OrdinalIgnoreCase);
     }
@@ -251,7 +252,7 @@ internal sealed class WindowsBrokerInspector(int version = 2) : IBrokerInspector
     {
         string full = Canonical(path);
         var current = directory ? new DirectoryInfo(full) : new FileInfo(full) as FileSystemInfo;
-        string codeRoot = Canonical(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "WinfluxExperimental"));
+        string codeRoot = RegisteredRoot.Value;
         while (current != null)
         {
             if ((current.Attributes & FileAttributes.ReparsePoint) != 0)

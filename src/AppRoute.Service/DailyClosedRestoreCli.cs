@@ -30,7 +30,7 @@ internal sealed class WindowsDailyClosedRestoreEnvironment : IDailyClosedRestore
     public DailyMigrationIdentity VerifyInstallation()
     {
         var identity = current.VerifyInstallation();
-        if (identity.InstallRoot != @"C:\Program Files\WinfluxExperimental")
+        if (!string.Equals(identity.InstallRoot, BrokerInstallation.ExpectedRoot, StringComparison.OrdinalIgnoreCase))
             throw new InvalidDataException("Fixed reinstall root required.");
         return identity;
     }

@@ -1,0 +1,53 @@
+using System;
+using System.IO;
+using System.Text.RegularExpressions;
+using Microsoft.Win32;
+
+namespace AppRoute.Contracts
+{
+    // Compiled into setup too. A user preference or a command line must never select
+    // a service image. Both clients still validate the actual image and its ACL.
+#if !WINFLUX_SETUP
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+#endif
+    public static class InstallLocation
+    {
+        public const string Registration = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Winflux";
+
+        public static string Registered()
+        {
+            using (var key = Registry.LocalMachine.OpenSubKey(Registration))
+            {
+                if (key == null) return "";
+                if (key.GetValueKind("InstallLocation") != RegistryValueKind.String)
+                    throw new InvalidDataException("Invalid installation record.");
+                return Validate(Convert.ToString(key.GetValue("InstallLocation")) ?? "");
+            }
+        }
+
+        public static string Expected()
+        {
+            string root = Registered();
+            return root.Length != 0 ? root :
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "WinfluxExperimental");
+        }
+
+        public static string Validate(string path)
+        {
+            if (string.IsNullOrEmpty(path) || path.Length > 160 ||
+                !Regex.IsMatch(path, @"\A[A-Za-z]:\\") || path.IndexOf(':', 2) >= 0 ||
+                path.IndexOf('/') >= 0 || path.IndexOf('%') >= 0)
+                throw new InvalidDataException("Invalid local path.");
+            foreach (string part in path.Substring(3).Split('\\'))
+            {
+                if (part.Length == 0 || part.Trim() != part || part.EndsWith(".", StringComparison.Ordinal) ||
+                    part.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 ||
+                    Regex.IsMatch(part, @"\A(?:CON|NUL|PRN|AUX|COM[0-9¹²³]|LPT[0-9¹²³]) *(?:\.|\z)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant))
+                    throw new InvalidDataException("Invalid folder name.");
+            }
+            if (!string.Equals(Path.GetFullPath(path), path, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException("Noncanonical path.");
+            return path;
+        }
+    }
+}

@@ -19,12 +19,13 @@ namespace Winflux.Setup
         const string Public = Private + "(A;;0x1200a9;;;BU)";
         const string Data = "O:BAD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)";
         static readonly string PF = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
-        internal static readonly string Root = Path.Combine(PF, "WinfluxExperimental");
-        internal static readonly string Desktop = Path.Combine(Root, "AppRoute.Desktop.exe");
+        internal static readonly string DefaultRoot = Path.Combine(PF, "Winflux");
+        internal static string Root = DefaultRoot;
+        internal static string Desktop { get { return Path.Combine(Root, "AppRoute.Desktop.exe"); } }
         static readonly string Gate = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "WinfluxV3Lifecycle");
-        static readonly string Runtime = Path.Combine(Root, "runtime");
-        static readonly string Marker = Path.Combine(Runtime, "first-install.sha256");
-        static readonly string Db = Path.Combine(Runtime, "experiment.db");
+        static string Runtime { get { return Path.Combine(Root, "runtime"); } }
+        static string Marker { get { return Path.Combine(Runtime, "first-install.sha256"); } }
+        static string Db { get { return Path.Combine(Runtime, "experiment.db"); } }
 
         [StructLayout(LayoutKind.Sequential)]
         struct Attributes
@@ -157,6 +158,7 @@ namespace Winflux.Setup
         }
         internal static void CheckPolicy()
         {
+            CheckLocations();
 #if WINFLUX_ASTRYX
             CheckUpgradePolicy();
 #endif
@@ -188,13 +190,44 @@ namespace Winflux.Setup
                 throw new InvalidDataException();
         }
 
-        internal static void MakeLink()
+        internal static void MakeLink(bool desktop)
         {
-            WithUserAccess(MakeUserLink);
+            WithUserAccess(delegate { MakeUserLink(desktop); });
         }
-        static void MakeUserLink()
+        static string DesktopLink()
         {
-            string programs = Environment.GetFolderPath(Environment.SpecialFolder.Programs, Environment.SpecialFolderOption.Create);
+            string folder = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
+            Require(Path.IsPathRooted(folder));
+            return Path.Combine(folder, "Winflux.lnk");
+        }
+        internal static bool HasDesktopLink()
+        {
+            bool found = false;
+            try
+            {
+                WithUserAccess(delegate
+                {
+                    string link = DesktopLink();
+                    found = File.Exists(link) && IsProductLink(link);
+                });
+            }
+            catch { }
+            return found;
+        }
+        internal static void SetDesktopLink(bool enabled)
+        {
+            if (enabled) MakeLink(true);
+            else if (Existing)
+                WithUserAccess(delegate
+                {
+                    string link = DesktopLink();
+                    if (File.Exists(link) && IsProductLink(link)) File.Delete(link);
+                });
+        }
+        static void MakeUserLink(bool desktop)
+        {
+            var folder = desktop ? Environment.SpecialFolder.DesktopDirectory : Environment.SpecialFolder.Programs;
+            string programs = Environment.GetFolderPath(folder, Environment.SpecialFolderOption.Create);
             if (!Path.IsPathRooted(programs))
                 throw new IOException();
             string target = Path.Combine(programs, "Winflux.lnk");
@@ -248,11 +281,14 @@ namespace Winflux.Setup
             string saved = null, cache = null;
             try
             {
+                SetupHandoffProbe.Progress(16);
                 var files = Package.Read();
 #if WINFLUX_ASTRYX
                 stage=29;
                 if(!WebViewPresent())return stage;
 #endif
+                stage = 48;
+                VerifyDestination();
                 stage = 20;
                 TrustedParents(Root);
                 TrustedParents(Gate);
@@ -280,6 +316,7 @@ namespace Winflux.Setup
                     return runtime;
 
                 stage = 22;
+                SetupHandoffProbe.Progress(30);
                 FreshDirectory(Gate, Private);
                 gate = true;
                 string registration = Path.Combine(Gate, "registration.lock");
@@ -287,12 +324,14 @@ namespace Winflux.Setup
                 WriteText(registration, "", Private);
                 FreshDirectory(Root, Public);
                 root = true;
+                int written = 0;
                 foreach (var item in files)
                 {
                     string path = Path.Combine(Root, item.Key);
                     paths.Add(path);
                     using (var src = Package.Open(item.Key))
                         Write(path, src, Public, item.Value);
+                    SetupHandoffProbe.Progress(30 + 30 * ++written / files.Count);
                 }
                 string marker = Path.Combine(Root, ".winflux-install-owner.json");
                 string config = Path.Combine(Root, "owner-config.json");
@@ -322,8 +361,10 @@ namespace Winflux.Setup
                 }
                 stage = 26;
                 cache = AddRegistration(owner, ref stage);
+                SetupHandoffProbe.Progress(65);
                 stage = 23;
                 service = Register();
+                SetupHandoffProbe.Progress(80);
                 using (var controller = new ServiceController(Service))
                 {
                     controller.Start();
@@ -333,6 +374,7 @@ namespace Winflux.Setup
                 }
                 if (saved != null)
                 {
+                    SetupHandoffProbe.Progress(91);
                     try
                     {
                         ClearSave(owner, saved);

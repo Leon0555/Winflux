@@ -35,6 +35,17 @@ namespace Winflux.Setup
         static readonly Encoding WireText = new UTF8Encoding(false, true);
 
 #if WINFLUX_SETUP
+        internal static Action<int> OnProgress;
+        internal static void Progress(int value)
+        {
+            if (OnProgress != null) OnProgress(value);
+        }
+
+        static string Destination()
+        {
+            return (Install.Existing ? "upgrade\n" : "install\n") + Install.Root;
+        }
+
         internal static int Execute(string[] args, Func<string, int> install)
         {
             return Execute(args, install, null, null);
@@ -192,10 +203,28 @@ namespace Winflux.Setup
                         if (!Native.IsLive(worker) || Native.ClientPid(pipe.SafePipeHandle) != clientPid)
                             throw new UnauthorizedAccessException("The elevated pipe peer changed before the handoff.");
                         Send(pipe, request);
+                        if (action == "install")
+                        {
+                            string choice = Destination();
+                            Send(pipe, choice);
+                            if (Receive(pipe) != choice)
+                                throw new UnauthorizedAccessException("The worker did not confirm the installation location.");
+                        }
                         ValidateReceiptBinding(Receive(pipe), operation, action, owner.Sid, owner.Sid, setupImage);
                         Send(pipe, BuildInstallContinue(operation, action, owner.Sid, Environment.MachineName, setupImage));
                     }
                     // The bounded pipe operations finish before install starts; installation itself has no handshake timeout.
+                    if (action == "install")
+                    {
+                        // The authenticated worker owns the result. Progress is advisory only.
+                        try
+                        {
+                            int value;
+                            while ((value = pipe.ReadByte()) >= 0)
+                                if (value > 0 && value < 100) Progress(value);
+                        }
+                        catch (IOException) { }
+                    }
                     child.WaitForExit();
                     return child.ExitCode;
                 }
@@ -233,6 +262,14 @@ namespace Winflux.Setup
                     ValidateSetupBinding(owner, execution, request, operation, action, Environment.MachineName, setupImage);
                     if (!Native.IsLive(ownerProcess) || Native.ServerPid(pipe.SafePipeHandle) != serverPid)
                         throw new UnauthorizedAccessException("The initiating pipe peer changed before acknowledgement.");
+                    if (action == "install")
+                    {
+                        string choice = Receive(pipe);
+                        if (!Install.Existing && choice.StartsWith("install\n", StringComparison.Ordinal))
+                            Install.Root = AppRoute.Contracts.InstallLocation.Validate(choice.Substring(8));
+                        if (choice != Destination()) throw new UnauthorizedAccessException("Installation changed.");
+                        Send(pipe, choice);
+                    }
                     Send(pipe, BuildInstallReceipt(operation, action, owner.Sid, execution.Sid, setupImage));
                     string proceed = Receive(pipe);
                     ValidateContinueBinding(proceed, operation, action, owner.Sid, Environment.MachineName, setupImage);
@@ -240,7 +277,14 @@ namespace Winflux.Setup
                     ValidateSetupBinding(owner, execution, request, operation, action, Environment.MachineName, setupImage);
                     if (!Native.IsLive(ownerProcess) || Native.ServerPid(pipe.SafePipeHandle) != serverPid || Native.ImagePath(ownerProcess) != imagePath)
                         throw new UnauthorizedAccessException("The initiating process changed before installation started.");
-                    return callback(owner.Sid);
+                    if (action == "install")
+                        OnProgress = delegate(int value)
+                        {
+                            try { pipe.WriteByte((byte)value); }
+                            catch (IOException) { OnProgress = null; }
+                        };
+                    try { return callback(owner.Sid); }
+                    finally { OnProgress = null; }
                 }
             }
         }
