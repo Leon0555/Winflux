@@ -19,6 +19,12 @@ Winflux 的桌面窗口由 .NET 10 WPF 承载，界面使用 React、Astryx 和 
 | [`tests`](../tests) | 回归检查、预览数据与测试替身 |
 | [`legacy/AppRoute.Desktop`](../legacy/AppRoute.Desktop) | 原 WPF 界面，仅用于兼容回归 |
 
+### 网络层与历史驱动
+
+安装包使用 WinDivert 2.2.2 的 `WinDivert64.sys` 和 `WinDivert.dll`。后台服务编入 [Winflux.Attributed](../integration/Winflux.Attributed)，通过 [ProtocolBlocks.cs](../integration/Winflux.Attributed/ProtocolBlocks.cs) 调用 Windows 自带的 WFP 管理接口设置过滤规则。
+
+早期自研的 [AppRoute.Driver](../legacy/AppRoute.Driver) 已归档。构建当前版本无需 WDK。旧版安装识别和恢复检查仍保留对历史驱动路径的引用。
+
 ### 从一次操作看代码
 
 以手动换线为例，页面通过 [ServiceEditor](../src/Winflux.Desktop/host/ServiceEditor.cs) 编辑草稿。用户点击「应用」后，[RoutingClient](../src/Winflux.Desktop/Client/RoutingClient.cs) 向 [RoutingBroker](../src/AppRoute.Service/Routing/RoutingBroker.cs) 提交变更。后台核实生效状态，新连接使用新线路，原有连接继续使用建立时的线路。
@@ -40,6 +46,8 @@ pnpm.cmd run dev
 打开终端显示的本地地址。浏览器预览使用示例数据，适合检查页面和交互。Windows 窗口、托盘、后台服务和真实网络行为需要在相应环境中验证。
 
 ## 回归检查
+
+[Routing CI](https://github.com/Leon0555/Winflux/actions/workflows/routing.yml) 在推送到 `main`、向 `main` 提交拉取请求或手动触发时，在 Windows 上运行下方同一条命令。检查使用 [global.json](../global.json) 指定的 SDK。工作流不安装驱动、不接管网络、不发布安装包。
 
 在 Windows 11 x64 上准备好 .NET 10 SDK，使用 PowerShell 7 从仓库根目录运行。
 

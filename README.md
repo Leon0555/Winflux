@@ -7,11 +7,15 @@
 
 <p align="center">
   <strong>让不同应用同时使用不同代理</strong><br>
-  Windows 11 x64 &nbsp;·&nbsp; 1.0.0-rc.6 &nbsp;·&nbsp; <a href="LICENSE">MPL 2.0</a>
+  Windows 11 x64 &nbsp;·&nbsp; 1.0.0 &nbsp;·&nbsp; <a href="LICENSE">MPL 2.0</a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/Leon0555/Winflux/releases/download/v1.0.0-rc.6/Winflux-1.0.0-rc.6-win11-x64-setup.exe"><strong>下载安装包</strong></a> &nbsp;·&nbsp;
+  <a href="https://github.com/Leon0555/Winflux/actions/workflows/routing.yml"><img src="https://github.com/Leon0555/Winflux/actions/workflows/routing.yml/badge.svg?branch=main" alt="Routing CI"></a>
+</p>
+
+<p align="center">
+  <a href="https://github.com/Leon0555/Winflux/releases/download/v1.0.0/Winflux-1.0.0-win11-x64-setup.exe"><strong>下载安装包</strong></a> &nbsp;·&nbsp;
   <a href="CHANGELOG.md">更新日志</a> &nbsp;·&nbsp;
   <a href="#快速开始">快速开始</a> &nbsp;·&nbsp;
   <a href="docs/screenshots.md">界面预览</a> &nbsp;·&nbsp;
@@ -30,9 +34,9 @@
 
 只给需要的应用添加规则，其他应用照常联网。Winflux 不改系统代理，不使用 TUN，也不解密 HTTPS。
 
-**[下载 Windows 11 x64 轻量安装包](https://github.com/Leon0555/Winflux/releases/download/v1.0.0-rc.6/Winflux-1.0.0-rc.6-win11-x64-setup.exe)** · [版本说明与 SHA-256](https://github.com/Leon0555/Winflux/releases/tag/v1.0.0-rc.6) · [安装与升级](docs/guide.md#安装与覆盖升级)
+**[下载 Windows 11 x64 轻量安装包](https://github.com/Leon0555/Winflux/releases/download/v1.0.0/Winflux-1.0.0-win11-x64-setup.exe)** · [版本说明与 SHA-256](https://github.com/Leon0555/Winflux/releases/tag/v1.0.0) · [安装与升级](docs/guide.md#安装与覆盖升级)
 
-RC6 是预发布版，安装器尚未签名。请自备代理服务。缺少 [.NET 10 桌面运行时（x64）](https://dotnet.microsoft.com/zh-cn/download/dotnet/10.0) 时，安装器会引导你前往微软官网下载。
+安装器尚未签名。请自备代理服务。缺少 [.NET 10 桌面运行时（x64）](https://dotnet.microsoft.com/zh-cn/download/dotnet/10.0) 时，安装器会引导你前往微软官网下载。
 
 1. **添加代理**　填写 HTTP、HTTPS 或 SOCKS5 代理信息。首次添加时确认代理范围，保存后点「测试」。
 2. **选择线路**　在「规则 → 添加应用」中搜索应用或拖入 `.exe`、`.lnk` 文件，为应用选择线路。
