@@ -1,4 +1,4 @@
-import {useEffect,useRef,useState,type ReactNode} from 'react'
+import {useEffect,useRef,useState} from 'react'
 import {Button} from '@astryxdesign/core/Button'
 import {TextInput} from '@astryxdesign/core/TextInput'
 import {Selector} from '@astryxdesign/core/Selector'
@@ -9,8 +9,8 @@ import type {ProxyEntry} from './Routing'
 type Props={
  proxy:ProxyEntry; original?:ProxyEntry; error:string
  edit:(p:ProxyEntry)=>void; invalid:(error:string)=>void; validate:(p:ProxyEntry)=>string
- commit:(p:ProxyEntry)=>void; close:()=>void; remove:()=>void; preview?:ReactNode
- protect?:(p:ProxyEntry,user:string,password:string)=>Promise<string|undefined>
+ commit:(p:ProxyEntry)=>void; close:()=>void; remove:()=>void
+ protect:(p:ProxyEntry,user:string,password:string)=>Promise<string|undefined>
 }
 
 function loginError(protocol:string,user:string,password:string){
@@ -22,7 +22,7 @@ function loginError(protocol:string,user:string,password:string){
 }
 
 // Secret input never enters the proxy draft, the tray snapshot, or browser storage.
-export function ProxyForm({proxy,original,error,edit,invalid,validate,commit,close,remove,preview,protect}:Props){
+export function ProxyForm({proxy,original,error,edit,invalid,validate,commit,close,remove,protect}:Props){
  const [enabled,enable]=useState(!!proxy.auth)
  const [replace,setReplace]=useState(false)
  const [user,setUser]=useState(''),[password,setPassword]=useState('')
@@ -48,7 +48,7 @@ export function ProxyForm({proxy,original,error,edit,invalid,validate,commit,clo
      const issue=loginError(p.protocol,user,password)
      if(issue){setFault(issue);return}
      wait(true);setFault('')
-     const key=await protect?.(p,user,password)
+     const key=await protect(p,user,password)
      if(!live.current)return
      wait(false)
      if(!key){setFault('无法加密保存认证信息，请核查后台后重试');return}
@@ -65,7 +65,7 @@ export function ProxyForm({proxy,original,error,edit,invalid,validate,commit,clo
      <TextInput label="地址" status={bad('请填写 IPv4 地址或域名')} placeholder="IPv4 或域名" value={proxy.address} isDisabled={working} onChange={address=>change({address})}/>
      <TextInput label="端口" status={bad('端口范围为 1 至 65535')} value={proxy.port} isDisabled={working} onChange={port=>change({port})}/>
    </div><small className="fieldError" role="alert" style={{textAlign:error.startsWith('端口')?'right':'left'}}>{!named&&error}</small></div>
-   {protect&&<div className="proxyLogin">
+   <div className="proxyLogin">
      <div className="authChoice"><strong>账号密码认证</strong>
        {enabled&&reuse&&<><span className="sub">已设置</span><button type="button" className="link" onClick={()=>setReplace(true)}>更换</button></>}
        {enabled&&replace&&same&&<button type="button" className="link" disabled={working} onClick={()=>{clear();setReplace(false)}}>保留原凭据</button>}
@@ -79,10 +79,10 @@ export function ProxyForm({proxy,original,error,edit,invalid,validate,commit,clo
        <small role="alert" className={fault?'danger':'muted'}>{fault||(original?.auth&&!same?'代理地址、端口或协议已变更，请重新填写认证信息。':
         proxy.protocol==='HTTPS'?'凭据仅在本机加密保存。':'此协议不加密传给代理服务器的账号密码。')}</small>
      </>}
-   </div>}
+   </div>
    <footer>
      {original&&<button type="button" className="deleteProxy" title="删除代理" aria-label="删除代理" disabled={working} onClick={remove}><Trash2 size={16}/></button>}
-     {preview}<div style={{flex:1}}/><Button label="取消" variant="ghost" onClick={close}/>
+     <div style={{flex:1}}/><Button label="取消" variant="ghost" onClick={close}/>
      <Button label={original?'完成':'添加代理'} variant="primary" isLoading={working} onClick={submit}/>
    </footer>
  </>

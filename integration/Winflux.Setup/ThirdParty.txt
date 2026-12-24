@@ -2,9 +2,10 @@ Winflux — source code and third-party components
 Copyright (c) 2026 AppRoute contributors
 
 Winflux source (MPL-2.0)
-https://github.com/Leon0555/Winflux
-Source, build scripts and dependency information for release builds are
-available at the matching version tag, e.g. v1.0.0-rc.1, under that repository.
+Winflux 2.0.0 source code, build scripts and dependency information
+https://github.com/Leon0555/Winflux/tree/v2.0.0
+The desktop client includes Electron and Serein. The UI directory
+contains their licenses and the notices for other frontend components.
 
 WinDivert 2.2.2 (LGPL-3.0)
 Winflux uses WinDivert.dll and WinDivert64.sys from the upstream Windows
@@ -13,7 +14,7 @@ Upstream source and build files
 https://github.com/basil00/WinDivert/tree/v2.2.2
 https://github.com/basil00/WinDivert/archive/refs/tags/v2.2.2.zip
 Source and build instructions for the application using this library
-https://github.com/Leon0555/Winflux/blob/v1.0.0-rc.1/docs/development.md
+https://github.com/Leon0555/Winflux/blob/v2.0.0/docs/development.md
 
 Microsoft.Data.Sqlite.Core 10.0.0 and .NET native apphost
 https://github.com/dotnet/efcore

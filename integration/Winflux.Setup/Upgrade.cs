@@ -49,6 +49,42 @@ namespace Winflux.Setup
         const string Rc6Manifest = "1B898FF8094DC5C19C073A7DB946CB55E725594A38180987EE9EA136EACD2B54";
         const string Rc6Package = "E8CE25CB9AFFC4F393D4CD08C9955D7B30F82FF5009018F9378FBAD0D6607ABE";
 
+        const string Stable100Manifest = "A1A79E058889CE956C99FED4EEE6C153F15AED14C8D363FADCB6F191D1F9B9F3";
+        const string Stable100Package = "8261BE024480DEDBC8FCAE5DD9AA5506AE59E1CCF8B96B6EA4634EA493F59DAC";
+        const string Preview110Manifest = "8D413865FE8D50D57F3ABF4D55F1B45B2F1E05245114E1E8B04BCC8550DDEC47";
+        const string Preview110Package = "D1F7C25EEC196BDAF28F9560C21431230AFFF5907613F13E6EA957CED9F762C3";
+        const string Preview110BManifest = "34889005C6D58481E79B96FD816D684A7453B3F661748838551A6650B7BD9A7D";
+        const string Preview110BPackage = "561CBCA0D981421BB498C622D40D0730B73B6794ED9382C091CB83941E2E73D9";
+        const string Preview110CManifest = "1427C892C07D8EE1B5B2858D60BD5C24FCD9C4862C8CE269532193620FE03175";
+        const string Preview110CPackage = "86F6F4723B0DA018CA2F14BAE74E4D5CB30C599F5158EF0E8B61ABE61A70AF93";
+        const string Preview110DManifest = "63FE64352C9C2BF5111F5798CA18D25E9AB342F734C48CEBFA0806EDBF927DEE";
+        const string Preview110DPackage = "6BF66FB53B7982EE9A0CB86D77395770DB6BD42EA02C60B635D8FEC11FB3147A";
+        const string Preview110EManifest = "27953659ED19379769A9BC1404D72D18CC2A7A84886D11C23ECFB8022203157D";
+        const string Preview110EPackage = "0E7573CBD42868FBC371754F6712E52F2CB7E86BE56D8E1BA436BB15B397CB63";
+        const string Preview110FManifest = "B71F4D92F1BF161034D4A6E847B52311FA61D745C7B583E14405B4C10D5F8FF3";
+        const string Preview110FPackage = "F22B21113CFEBDD5D401FCB00D0E7E5B6EAD148A75B70C335A13E66728FF7D37";
+        const string Preview110GManifest = "AA1A508B990E09AB9A2A0CEEB27A9B0FEAD71A64EE5C5B65D76B759BB2361D61";
+        const string Preview110GPackage = "56F388193A2C6240F40733B46852DA4D09CFBB8469ADE114593389F709D413D5";
+        const string Preview110HManifest = "8072F9CA726190B40D95869DC9A489616796467663275CB3BF95A942E044F9B7";
+        const string Preview110HPackage = "410E634969B25D9CB81AD3C175CB923E1A14340FB61D00A1F925D81F29A6DE40";
+        const string Preview110IManifest = "7C7A30687D9EAECC33B64350E92C8FB2B894D16ACB5CFA99F83DFC1161A70E81";
+        const string Preview110IPackage = "5084D1CD85D36E665BC09E800A867F7BAAF429C9DA3249FE89A4E5C507D1DE42";
+        // Last WebView2 build (2026.12.24.9).
+        const string Final110Manifest = "146FBC53D98C376686F204DF5EB473A1F0CEF067F13BAA65BF144C0DE703B110";
+        const string Final110Package = "88F7B96D1D9C4BD10C03B2E5EBECC83311386A2E11CF2EA2B27FBDB4D9F03652";
+        // First self-use Electron build (2026.12.24.10).
+        const string Preview200Manifest = "E10D650E4EC7C2208B3DBF84E774A0EC4A7E32FC82E930953905877DDDD61DF4";
+        const string Preview200Package = "DB1CA7071031F18A291B7FF939FF5BF5C3821742EB6A2835F6B779863310154E";
+        // Last build caching the complete installer and using AppRoute.Desktop.exe.
+        const string Preview200BManifest = "D95FCED3AC16239BF5E69433AF15493A38AFA724F867549C7DBC5BB100F3BD5C";
+        const string Preview200BPackage = "93B4749D452FABBDE790952296F4B734B75F6764D93B4561C1F2B98804D818CC";
+        // 2026.12.24.12 caches the maintenance executable, not the full installer.
+        const string Preview200CManifest = "0C20931706719784B1721A7CE703A4559F9B06F8B759DB079B8A4E8C8E9B92E3";
+        const string Preview200CMaintenance = "EB2E40C63973C6DA360044DB945D55F02129D2ED2CB7CC9180A336D9B5ABE52B";
+        // 2026.12.24.13, the last preview before the public 2.0.0 build.
+        const string Preview200DManifest = "568B44249871CB77A4C9C674CA12560AE827E14B4FA49A88DFFF56DAC896372F";
+        const string Preview200DMaintenance = "B383B1F195271DAEEEBF35CA919A0EF85F6497817F3399A33257FD6D869897AC";
+
         // Bind each supported predecessor to both its complete payload and its cached installer.
         // A saved configuration receipt alone is not authority to overwrite an installation.
         static bool CanUpgrade(string manifest, string cache)
@@ -67,10 +103,57 @@ namespace Winflux.Setup
                 (manifest == Rc4Manifest && cache == Rc4Package) ||
                 (manifest == Rc5FirstManifest && cache == Rc5FirstPackage) ||
                 (manifest == Rc5FixManifest && cache == Rc5FixPackage) ||
-                (manifest == Rc6Manifest && cache == Rc6Package);
+                (manifest == Rc6Manifest && cache == Rc6Package) ||
+                (manifest == Stable100Manifest && cache == Stable100Package) ||
+                (manifest == Preview110Manifest && cache == Preview110Package) ||
+                (manifest == Preview110BManifest && cache == Preview110BPackage) ||
+                (manifest == Preview110CManifest && cache == Preview110CPackage) ||
+                (manifest == Preview110DManifest && cache == Preview110DPackage) ||
+                (manifest == Preview110EManifest && cache == Preview110EPackage) ||
+                (manifest == Preview110FManifest && cache == Preview110FPackage) ||
+                (manifest == Preview110GManifest && cache == Preview110GPackage) ||
+                (manifest == Preview110HManifest && cache == Preview110HPackage) ||
+                (manifest == Preview110IManifest && cache == Preview110IPackage) ||
+                (manifest == Final110Manifest && cache == Final110Package) ||
+                (manifest == Preview200Manifest && cache == Preview200Package) ||
+                (manifest == Preview200BManifest && cache == Preview200BPackage) ||
+                (manifest == Preview200CManifest && cache == Preview200CMaintenance) ||
+                (manifest == Preview200DManifest && cache == Preview200DMaintenance);
         }
         static void CheckUpgradePolicy()
         {
+            Require(CanUpgrade(Preview200DManifest, Preview200DMaintenance) &&
+                !CanUpgrade(Preview200DManifest, Preview200CMaintenance) && !CanUpgrade(Preview200CManifest, Preview200DMaintenance) &&
+                !CanUpgrade(Preview200DManifest, "51E29FF712D9CCA01E20F4165D60DD3422CBD9276D04362389BFF2F4EAB382B0"));
+            Require(CanUpgrade(Preview200CManifest, Preview200CMaintenance) &&
+                !CanUpgrade(Preview200CManifest, Preview200BPackage) && !CanUpgrade(Preview200BManifest, Preview200CMaintenance) &&
+                !CanUpgrade(Preview200CManifest, "2B83495425190864A3D47FB551FDCABBD488C2CD778FB8D695B43C0C3991E96B"));
+            Require(CanUpgrade(Preview200BManifest, Preview200BPackage) && !CanUpgrade(Preview200BManifest, Preview200Package) &&
+                !CanUpgrade(Preview200Manifest, Preview200BPackage) && !CanUpgrade(Preview200BManifest, new string('0', 64)));
+            Require(CanUpgrade(Preview200Manifest, Preview200Package) && !CanUpgrade(Preview200Manifest, Final110Package) &&
+                !CanUpgrade(Final110Manifest, Preview200Package) && !CanUpgrade(Preview200Manifest, new string('0', 64)));
+            Require(CanUpgrade(Final110Manifest, Final110Package) && !CanUpgrade(Final110Manifest, Preview110IPackage) &&
+                !CanUpgrade(Preview110IManifest, Final110Package) && !CanUpgrade(Final110Manifest, new string('0', 64)));
+            Require(CanUpgrade(Preview110IManifest, Preview110IPackage) && !CanUpgrade(Preview110IManifest, Preview110HPackage) &&
+                !CanUpgrade(Preview110HManifest, Preview110IPackage) && !CanUpgrade(Preview110IManifest, new string('0', 64)));
+            Require(CanUpgrade(Preview110HManifest, Preview110HPackage) && !CanUpgrade(Preview110HManifest, Preview110GPackage) &&
+                !CanUpgrade(Preview110GManifest, Preview110HPackage) && !CanUpgrade(Preview110HManifest, new string('0', 64)));
+            Require(CanUpgrade(Preview110GManifest, Preview110GPackage) && !CanUpgrade(Preview110GManifest, Preview110FPackage) &&
+                !CanUpgrade(Preview110FManifest, Preview110GPackage) && !CanUpgrade(Preview110GManifest, new string('0', 64)));
+            Require(CanUpgrade(Preview110FManifest, Preview110FPackage) && !CanUpgrade(Preview110FManifest, Preview110EPackage) &&
+                !CanUpgrade(Preview110EManifest, Preview110FPackage) && !CanUpgrade(Preview110FManifest, new string('0', 64)));
+            Require(CanUpgrade(Preview110EManifest, Preview110EPackage) && !CanUpgrade(Preview110EManifest, Preview110DPackage) &&
+                !CanUpgrade(Preview110DManifest, Preview110EPackage) && !CanUpgrade(Preview110EManifest, new string('0', 64)));
+            Require(CanUpgrade(Preview110DManifest, Preview110DPackage) && !CanUpgrade(Preview110DManifest, Preview110CPackage) &&
+                !CanUpgrade(Preview110CManifest, Preview110DPackage) && !CanUpgrade(Preview110DManifest, new string('0', 64)));
+            Require(CanUpgrade(Preview110CManifest, Preview110CPackage) && !CanUpgrade(Preview110CManifest, Preview110BPackage) &&
+                !CanUpgrade(Preview110BManifest, Preview110CPackage) && !CanUpgrade(Preview110CManifest, new string('0', 64)));
+            Require(CanUpgrade(Preview110BManifest, Preview110BPackage) && !CanUpgrade(Preview110BManifest, Preview110Package) &&
+                !CanUpgrade(Preview110Manifest, Preview110BPackage) && !CanUpgrade(Preview110BManifest, new string('0', 64)));
+            Require(CanUpgrade(Preview110Manifest, Preview110Package) && !CanUpgrade(Preview110Manifest, Stable100Package) &&
+                !CanUpgrade(Stable100Manifest, Preview110Package) && !CanUpgrade(Preview110Manifest, new string('0', 64)));
+            Require(CanUpgrade(Stable100Manifest, Stable100Package) && !CanUpgrade(Stable100Manifest, Rc6Package) &&
+                !CanUpgrade(Rc6Manifest, Stable100Package) && !CanUpgrade(Stable100Manifest, new string('0', 64)));
             Require(CanUpgrade(Rc6Manifest, Rc6Package) && !CanUpgrade(Rc6Manifest, Rc5FixPackage) &&
                 !CanUpgrade(Rc5FixManifest, Rc6Package) && !CanUpgrade(Rc6Manifest, new string('0', 64)) &&
                 CanUpgrade(Rc5FixManifest, Rc5FixPackage) && !CanUpgrade(Rc5FirstManifest, Rc5FixPackage) &&
@@ -113,10 +196,14 @@ namespace Winflux.Setup
         }
         internal static bool DesktopOpen()
         {
-            var processes = Process.GetProcessesByName("AppRoute.Desktop");
-            foreach (var process in processes)
-                process.Dispose();
-            return processes.Length != 0;
+            foreach (string name in new[] { "Winflux", "AppRoute.Desktop", "Winflux.UI" })
+            {
+                var processes = Process.GetProcessesByName(name);
+                foreach (var process in processes)
+                    process.Dispose();
+                if (processes.Length != 0) return true;
+            }
+            return false;
         }
         // A launcher hint only. The worker still validates the entire installation and its owner.
         internal static bool MayBeCurrent()
@@ -125,7 +212,7 @@ namespace Winflux.Setup
             {
                 using (var key = Registry.LocalMachine.OpenSubKey(Apps))
                     return key != null && (string)key.GetValue("Manifest") == PackagePins.Manifest &&
-                        (string)key.GetValue("CacheHash") == Digest(Setup);
+                        (string)key.GetValue("CacheHash") == PackagePins.Maintenance;
             }
             catch
             {
@@ -222,12 +309,13 @@ namespace Winflux.Setup
             readonly bool reuseClient = Split && !Same(Previous, DefaultRoot) && Same(Previous, Target);
             readonly List<Change> clientChanges = new List<Change>();
             string clientWork;
+            UiPayload parkedUi;
             Change replacement;
             bool moved, redirected;
             string oldTree;
             readonly string work = Path.Combine(PF, "WinfluxUpgrade-" + Guid.NewGuid().ToString("N"));
             Dictionary<string, string> prior;
-            string cache, oldHash, newHash, oldVersion, dbHash, saved;
+            string cache, oldHash, newHash, oldVersion, oldLauncher, dbHash, saved;
             bool created, wasRunning, stopping, editing, registered, started;
             internal UpgradeSession(string sid, Dictionary<string, string> files)
             {
@@ -237,16 +325,17 @@ namespace Winflux.Setup
 
             bool Identify()
             {
-                string manifest;
+                string manifest, displayIcon;
                 using (var key = Registry.LocalMachine.OpenSubKey(Apps))
                 {
                     Require(key != null && (string)key.GetValue("InstallLocation") == Previous &&
-                        (string)key.GetValue("DisplayName") == "Winflux" && (string)key.GetValue("DisplayIcon") == Desktop);
+                        (string)key.GetValue("DisplayName") == "Winflux");
+                    displayIcon = (string)key.GetValue("DisplayIcon");
                     manifest = (string)key.GetValue("Manifest");
                     oldHash = (string)key.GetValue("CacheHash");
                     oldVersion = (string)key.GetValue("DisplayVersion");
                 }
-                newHash = Digest(Setup);
+                newHash = PackagePins.Maintenance;
                 bool same = manifest == PackagePins.Manifest && oldHash == newHash;
                 Require(same || CanUpgrade(manifest, oldHash));
                 cache = Registered(owner, manifest);
@@ -257,6 +346,8 @@ namespace Winflux.Setup
                 using (var stream = File.OpenRead(path))
                     prior = Package.ReadManifest(stream, manifest);
                 prior.Add("SHA256SUMS", manifest);
+                oldLauncher = LauncherPath(Previous, prior);
+                Require(displayIcon == oldLauncher);
                 Require(prior["WinDivert64.sys"] == next["WinDivert64.sys"] && prior["WinDivert.dll"] == next["WinDivert.dll"]);
                 if (oldSplit && !Same(Previous, DefaultRoot))
                 {
@@ -275,7 +366,7 @@ namespace Winflux.Setup
                 FreshDirectory(work, Private);
                 created = true;
                 replacement = new Change(cache, oldHash, newHash, work);
-                using (var input = File.OpenRead(Setup)) replacement.Stage(input);
+                using (var input = Package.Open(Package.Uninstaller)) replacement.Stage(input);
                 if (!reuseClient) return;
 
                 // File.Replace requires the same volume. Keep the registered directory
@@ -298,7 +389,7 @@ namespace Winflux.Setup
                 }
             }
 
-            void SwitchLayout()
+            void SwitchLayout(UiPayload installedUi)
             {
                 StopDriver();
                 string home = oldSplit ? DefaultRoot : Previous;
@@ -308,6 +399,13 @@ namespace Winflux.Setup
                 moved = true;
                 string previousDb = Path.Combine(oldSplit ? Path.Combine(oldTree,"Service") : oldTree, "runtime", "experiment.db");
                 Require(Digest(previousDb) == dbHash);
+                // With a custom client on the same path, the old UI is outside
+                // oldTree. Keep it intact in the pinned same-volume sibling.
+                if (reuseClient && installedUi != null)
+                {
+                    UiPayload.MoveTree(Previous, clientWork);
+                    parkedUi = installedUi;
+                }
                 Split = Switching = true;
                 layout.Create(owner, next, previousDb, dbHash, reuseClient);
                 foreach (var change in clientChanges) change.Apply(false);
@@ -356,7 +454,7 @@ namespace Winflux.Setup
                         (reverse && (string)key.GetValue("CacheHash") == newHash));
                     registered = true;
                     key.SetValue("InstallLocation", Client);
-                    key.SetValue("DisplayIcon", Desktop);
+                    key.SetValue("DisplayIcon", reverse ? oldLauncher : Desktop);
                     if (Split) key.SetValue("ServiceRoot", Root);
                     else key.DeleteValue("ServiceRoot", false);
                     key.SetValue("Manifest", reverse ? prior["SHA256SUMS"] : PackagePins.Manifest);
@@ -375,7 +473,8 @@ namespace Winflux.Setup
                 CheckServices();
                 Require(Registered(owner, files["SHA256SUMS"]) == cache && Digest(cache) == (reverse ? oldHash : newHash));
                 using (var key = Registry.LocalMachine.OpenSubKey(Apps))
-                    Require((string)key.GetValue("DisplayVersion") == (reverse ? oldVersion : CurrentVersion));
+                    Require((string)key.GetValue("DisplayVersion") == (reverse ? oldVersion : CurrentVersion) &&
+                        (string)key.GetValue("DisplayIcon") == LauncherPath(Client, files));
                 Require(CheckStopped(owner) == saved);
                 if (dbHash != null)
                     Require(Digest(Db) == dbHash);
@@ -436,6 +535,12 @@ namespace Winflux.Setup
                                 Switching = false;
                                 Split = oldSplit;
                             }
+                            if (parkedUi != null)
+                            {
+                                parkedUi.VerifyTree(clientWork, (path, dir) => Protected(path, dir, false));
+                                UiPayload.MoveTree(clientWork, Previous);
+                                parkedUi = null;
+                            }
                             Directory.Move(oldTree, oldSplit ? DefaultRoot : Previous);
                             moved = false;
                             if (redirected) SetServiceCommand();
@@ -467,6 +572,7 @@ namespace Winflux.Setup
                     }
                     string db = Path.Combine(broker, "runtime", "experiment.db");
                     Require(Digest(db) == dbHash && Digest(Db) == dbHash);
+                    if (!reuseClient && prior.ContainsKey(UiPayload.Manifest)) CheckUi(client, prior).DeleteTree(client);
                     foreach (var path in paths) File.Delete(path);
                     File.Delete(Path.Combine(broker, ".winflux-install-owner.json"));
                     File.Delete(Path.Combine(broker, "owner-config.json"));
@@ -488,6 +594,11 @@ namespace Winflux.Setup
                 if (clientWork != null)
                 {
                     Protected(clientWork, true, true);
+                    if (parkedUi != null)
+                    {
+                        parkedUi.VerifyTree(clientWork, (path, dir) => Protected(path, dir, false));
+                        parkedUi.DeleteTree(clientWork);
+                    }
                     foreach (var change in clientChanges) change.Clean();
                     priorLease.Release();
                     Directory.Delete(clientWork, false);
@@ -527,7 +638,7 @@ namespace Winflux.Setup
                         // confirming the original broker is inactive and stopping the Windows service.
                         if (DesktopOpen())
                             return 40;
-                        using (File.Open(Desktop, FileMode.Open, FileAccess.Read, FileShare.None))
+                        using (File.Open(oldLauncher, FileMode.Open, FileAccess.Read, FileShare.None))
                         using (var svc = new ServiceController(Service))
                         {
                             CheckServices();
@@ -543,12 +654,12 @@ namespace Winflux.Setup
                         }
                         code = 45;
                         Require(!DesktopOpen() && Registered(owner, prior["SHA256SUMS"]) == cache);
-                        ValidateTree(owner, prior);
+                        var installedUi = ValidateTree(owner, prior);
                         Require(CheckStopped(owner) == saved);
                         dbHash = Digest(Db);
                         editing = true;
                         SetupHandoffProbe.Progress(58);
-                        SwitchLayout();
+                        SwitchLayout(installedUi);
                         SetupHandoffProbe.Progress(72);
                         Verify(false);
                     }

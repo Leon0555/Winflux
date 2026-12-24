@@ -72,7 +72,7 @@ internal static class ServiceSnapshot
     }
 }
 
-// WebView2 only receives a non-reversible reference. The encrypted envelope
+// The renderer only receives a non-reversible reference. The encrypted envelope
 // lives in the installed service or, before a save/apply, this window's pending map.
 internal sealed class PendingLogins
 {

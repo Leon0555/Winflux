@@ -47,7 +47,7 @@ namespace AppRoute.Contracts
 
         public static bool DesktopOnly(string name)
         {
-            return name.StartsWith("AppRoute.Desktop.", StringComparison.Ordinal) ||
+            return name == "Winflux.exe" || name.StartsWith("AppRoute.Desktop.", StringComparison.Ordinal) ||
                 name.StartsWith("Microsoft.Web.WebView2.", StringComparison.Ordinal) ||
                 name == "WebView2Loader.dll" || name == "Winflux.ico" || name == "Notices.txt";
         }

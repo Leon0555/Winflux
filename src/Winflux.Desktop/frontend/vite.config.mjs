@@ -1,24 +1,41 @@
-import {defineConfig} from 'vite'
-import {readFileSync} from 'node:fs'
-import {fileURLToPath} from 'node:url'
+import { defineConfig } from 'vite'
+import { sereinNotices } from '@serein/ui/notices'
+import { build, release } from './tools/version.mjs'
 
-const version=readFileSync(new URL('../../../integration/Winflux.Setup/Version.txt',import.meta.url),'utf8').trim()
-const release=readFileSync(new URL('../../../integration/Winflux.Setup/Release.txt',import.meta.url),'utf8').trim()
-if(!/^\d{4}\.\d{2}\.\d{2}\.\d+$/.test(version))throw Error('Invalid Winflux version')
-if(!/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(-rc\.(0|[1-9]\d*))?$/.test(release))throw Error('Invalid Winflux release')
-
-export default defineConfig(({mode})=>({
-  resolve: {
-    alias: {
-      '#startup-data': fileURLToPath(new URL(
-        mode === 'installed' ? './src/InstalledData.ts' : '../../../tests/Winflux.Desktop/Preview/fixtures.ts',
-        import.meta.url
-      ))
-    }
+export default defineConfig({
+  base: './',
+  resolve: { dedupe: ['react', 'react-dom'] },
+  define: {
+    'import.meta.env.WINFLUX_LABEL': JSON.stringify('构建号 ' + build),
+    'import.meta.env.WINFLUX_RELEASE': JSON.stringify('Winflux ' + release),
   },
-  define:{
-    'import.meta.env.WINFLUX_LABEL':JSON.stringify('构建号 '+version),
-    'import.meta.env.WINFLUX_RELEASE':JSON.stringify('Winflux '+release)
+  plugins: [sereinNotices(), {
+    name: 'local-dev-websocket',
+    apply: 'serve',
+    transformIndexHtml: html => html.replace("connect-src 'none'", "connect-src 'self' ws://127.0.0.1:*"),
+  }],
+  build: {
+    license: { fileName: 'THIRD-PARTY.md' },
+    target: 'chrome140',
+    assetsInlineLimit: 0,
+    rollupOptions: {
+      onwarn(warning, report) {
+        // Astryx and Motion mark React client components in this client-only UI.
+        if (warning.code === 'MODULE_LEVEL_DIRECTIVE' && warning.message.includes('use client')) return
+        report(warning)
+      },
+      output: {
+        manualChunks(id) {
+          if (!id.includes('/node_modules/')) return
+          id = '/' + id.split('/node_modules/').at(-1)
+          if (id.includes('/@astryxdesign/')) {
+            if (id.includes('/Table/')) return
+            if (/\/(theme|i18n|locales|gestures|motion|keyboard|utils|icons)\//.test(id)) return 'astryx-base'
+          }
+          if (id.includes('/react-dom/') || id.includes('/react/') || id.includes('/scheduler/')) return 'react'
+          if (id.includes('/motion-') || id.includes('/framer-motion/')) return 'motion'
+        },
+      },
+    },
   },
-  build:{license:mode==='installed'?{fileName:'frontend-licenses.md'}:false}
-}))
+})

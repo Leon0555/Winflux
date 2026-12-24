@@ -69,6 +69,7 @@ namespace Winflux.Setup
         {
             readonly DirectoryLease lease = new DirectoryLease();
             readonly List<string> written = new List<string>();
+            readonly Stack<string> folders = new Stack<string>();
             bool home, broker, driver, custom, locked, runtime;
             internal void Create(string owner, Dictionary<string,string> files, string sourceDb, string digest, bool reuseClient = false)
             {
@@ -97,6 +98,23 @@ namespace Winflux.Setup
                         Write(path, src, Public, files[name]);
                     written.Add(path);
                 }
+                // For a reused client its previous UI has already been set aside.
+                // Create each directory with the same protected ACL as the host.
+                var ui = UiPayload.Embedded(files);
+                string uiRoot = Path.Combine(Client, UiPayload.Folder);
+                foreach (string dir in new[] { "" }.Concat(ui.Directories))
+                {
+                    string path = UiPayload.Location(uiRoot, dir);
+                    FreshDirectory(path, Public);
+                    folders.Push(path);
+                }
+                using (var archive = Package.Open(UiPayload.Archive))
+                    ui.Visit(archive, PackagePins.UiArchive, delegate(string name, Action<Stream> unpack, string hash)
+                    {
+                        string path = UiPayload.Location(uiRoot, name);
+                        Write(path, unpack, Public, hash);
+                        written.Add(path);
+                    });
                 string marker = Path.Combine(Root, ".winflux-install-owner.json");
                 WriteText(marker, new JavaScriptSerializer().Serialize(new
                 {
@@ -128,6 +146,7 @@ namespace Winflux.Setup
                     Directory.Delete(Runtime, false);
                 }
                 foreach (var path in written) File.Delete(path);
+                while (folders.Count != 0) Directory.Delete(folders.Pop(), false);
                 if (locked) lease.Release();
                 if (custom && locked) Directory.Delete(Client, false);
                 if (driver) Directory.Delete(Driver, false);

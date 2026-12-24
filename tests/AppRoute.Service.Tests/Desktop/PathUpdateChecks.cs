@@ -30,16 +30,33 @@ internal static class PathUpdateChecks
         // Simulated process relationships, real signed desktop binaries if present.
         // Do not launch the browser or connect it to the broker.
         var edge=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86),@"Microsoft\Edge\Application");
-        var desktopMain=Path.Combine(edge,"msedge.exe");
         var desktopHelper=Path.Combine(edge,"pwahelper.exe");
-        if(File.Exists(desktopMain)&&File.Exists(desktopHelper)&&
-           System.Diagnostics.FileVersionInfo.GetVersionInfo(desktopMain).ProductVersion==System.Diagnostics.FileVersionInfo.GetVersionInfo(desktopHelper).ProductVersion){
+        // Edge ships several executables with the same product version. During
+        // certificate rotation only some of them share the helper's signer.
+        foreach (var executable in new[] { "msedge.exe", "msedge_proxy.exe" })
+        {
+            var desktopMain = Path.Combine(edge, executable);
+            if (!File.Exists(desktopMain) || !File.Exists(desktopHelper)) continue;
+            var mainInfo = System.Diagnostics.FileVersionInfo.GetVersionInfo(desktopMain);
+            var helperInfo = System.Diagnostics.FileVersionInfo.GetVersionInfo(desktopHelper);
+            if (mainInfo.ProductVersion != helperInfo.ProductVersion ||
+                mainInfo.ProductName != helperInfo.ProductName || mainInfo.CompanyName != helperInfo.CompanyName) continue;
+            // Read embedded PE signatures only to classify the test fixture.
+            // The production code independently validates trust with WinVerifyTrust.
+#pragma warning disable SYSLIB0057
+            using var mainCert = System.Security.Cryptography.X509Certificates.X509Certificate.CreateFromSignedFile(desktopMain);
+            using var helperCert = System.Security.Cryptography.X509Certificates.X509Certificate.CreateFromSignedFile(desktopHelper);
+#pragma warning restore SYSLIB0057
             var signed=new AppPathUpdates(running:()=>[new(desktopHelper,true,[desktopMain]),
                 new(Environment.ProcessPath!,true,[desktopMain]),new(Path.Combine(edge,"unknown.exe"),true,[desktopMain])]);
             var source=pair with{Rules=[pair.Rules[0] with{Executable=desktopMain}]};
             var expanded=signed.WithHelpers(source);
-            check(expanded.Rules.Count==2&&expanded.Rules[1].Executable==desktopHelper&&expanded.Rules[1].FollowRuleId==source.Rules[0].Id,
-                "matching installed product, version and trusted signer confirm a conventional helper without executing it");
+            if (mainCert.GetRawCertData().AsSpan().SequenceEqual(helperCert.GetRawCertData()))
+                check(expanded.Rules.Count==2&&expanded.Rules[1].Executable==desktopHelper&&expanded.Rules[1].FollowRuleId==source.Rules[0].Id,
+                    "matching installed product, version and trusted signer confirm a conventional helper without executing it");
+            else
+                check(expanded.Rules.SequenceEqual(source.Rules),
+                    "same product and version with a different signer does not automatically follow");
         }
         var partial=new AppPathUpdates(Lookup,p=>!p.EndsWith("worker.exe"),_=>true);
         check(partial.Scan(pair) is {updates.Length:0,missing.Length:2},"no split migration when an enabled helper is unavailable even if old files remain");

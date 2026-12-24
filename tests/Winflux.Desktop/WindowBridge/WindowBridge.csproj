@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <PlatformTarget>x64</PlatformTarget>
+    <Desktop>../../../src/Winflux.Desktop</Desktop>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="$(Desktop)/host/WindowSession.cs;$(Desktop)/host/WindowState.cs" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(WithElectron)' == 'true'">
+    <Content Include="$(Desktop)/frontend/dist-installed/**/*" Link="UI/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

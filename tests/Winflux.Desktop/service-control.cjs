@@ -1,38 +1,16 @@
-const {chromium}=require('playwright')
-const path=require('node:path'),fs=require('node:fs'),assert=require('node:assert/strict')
-;(async()=>{
- const browser=await chromium.launch({executablePath:'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',headless:true,args:['--disable-background-networking']})
- try{
- const p=await browser.newPage({viewport:{width:884,height:561},locale:'zh-CN'})
- p.setDefaultTimeout(5000)
- const errors=[]
- p.on('pageerror',e=>{console.error(e.message); errors.push(e.message)})
- p.on('console',msg=>{if(msg.type()==='error')console.log(msg.text().slice(0,155))})
- const dir=path.resolve(__dirname,'../../src/Winflux.Desktop/frontend',process.argv.includes('--installed')?'dist-installed':'dist')
- await p.route('**/*',r=>{
- const u=new URL(r.request().url()),file=path.resolve(dir,'.'+u.pathname)
- if(u.origin!=='https://winflux.test'||!file.startsWith(dir+path.sep)||!fs.existsSync(file))return r.abort()
- return r.fulfill({path:file})
- })
- // All data below are fixtures. This browser never opens a Windows pipe.
+const {renderer,mockHost,url}=require('./renderer.cjs')
+const assert=require('node:assert/strict')
+const path=require('node:path'),fs=require('node:fs')
+renderer(async(p,errors)=>{
+ await mockHost(p)
  await p.addInitScript(()=>{
-   const listeners=new Set()
-   window.winfluxReadOnly=true
-   window.winfluxEditor=true
-   window.winfluxControl=true
-   window.winfluxFirst=!sessionStorage.getItem('reopened')
    window.state={revision:'1',state:'Stopped',phase:'None',driverCode:null,different:false,
     config:{rules:[{id:'one',app:'C:\\Apps\\One.exe',route:'a',enabled:true}],proxies:[{id:'a',name:'Alpha',protocol:'HTTP',address:'localhost',port:'8080'}]},
     epoch:"records",through:"9007199254740993",history:[{app:"One",via:"Alpha",time:"10:33:45",run:0,ok:true,previous:false}],recordsAvailable:true,runId:null,activeRevision:null,publication:null,applied:0}
-   const emit=data=>listeners.forEach(fn=>fn({data:structuredClone(data)}))
+   const emit=data=>window.emitHost(data)
    window.emitRelease=emit
-   window.messages=[]
-   window.chrome.webview={
-    addEventListener:(_,fn)=>listeners.add(fn),
-    removeEventListener:(_,fn)=>listeners.delete(fn),
-    postMessage:msg=>{
-      // WebView2 serializes bridge messages as JSON, omitting undefined optional labels.
-      window.messages.push(JSON.parse(JSON.stringify(msg)))
+   window.handleMessage=msg=>{
+      window.messages.push(msg)
       setTimeout(()=>{
        const s=window.state
        const send=(status,view=s)=>emit({op:'daily.result',status,view,requestId:msg.requestId,revision:s.revision})
@@ -63,10 +41,9 @@ const path=require('node:path'),fs=require('node:fs'),assert=require('node:asser
        }
        if(msg.op==='daily.save'){s.config=msg.config;s.revision=String(+s.revision+1);if(s.paths){s.paths.missing=[];s.paths.suggestions=[]}send('saved')}
       },45)
-    }
    }
  })
- await p.goto('https://winflux.test/index.html')
+ await p.goto(url)
  const button=name=>p.getByRole('button',{name,exact:true}).last()
  const has=text=>p.getByText(text,{exact:false}).first().waitFor()
  const click=label=>button(label).click()
@@ -85,7 +62,7 @@ const path=require('node:path'),fs=require('node:fs'),assert=require('node:asser
  await shell('代理未启动')
  assert.equal(await button('重新核查').count(),0)
  if(process.env.WINFLUX_PREVIEW)await p.screenshot({path:process.env.WINFLUX_PREVIEW})
- if(process.argv.includes('--installed')){
+ {
    await click('设置')
    const version=fs.readFileSync(path.resolve(__dirname,'../../integration/Winflux.Setup/Version.txt'),'utf8').trim()
    const release=fs.readFileSync(path.resolve(__dirname,'../../integration/Winflux.Setup/Release.txt'),'utf8').trim()
@@ -112,7 +89,8 @@ const path=require('node:path'),fs=require('node:fs'),assert=require('node:asser
        const link=document.querySelector('.releaseLink'),github=document.querySelector('.github')
        const a=link.getBoundingClientRect(),b=github.getBoundingClientRect()
        const row=document.querySelector('.versionRow')
-       return [a.width>=40&&a.height>=40,b.right<=a.left,github.scrollWidth<=github.clientWidth,
+       const separated=innerWidth<=960 ? a.bottom<=b.top && a.left===b.left : b.right<=a.left
+       return [a.width>=40&&a.height>=40,separated,github.scrollWidth<=github.clientWidth,
          row.scrollWidth<=row.clientWidth,row.getBoundingClientRect().bottom<=innerHeight+1,
          getComputedStyle(link).color===getComputedStyle(document.querySelector('.updateFeedback .link')).color]
      })
@@ -128,14 +106,15 @@ const path=require('node:path'),fs=require('node:fs'),assert=require('node:asser
    assert.deepEqual(await calls('release.open'),[{op:'release.open'},{op:'release.open'}])
    await click('检查更新');await reply('unavailable')
    await has('暂时无法检查更新');await icon.waitFor()
-   await click('科技蓝');await click('深色')
+   await click('海洋');await click('深色')
    await p.setViewportSize({width:1184,height:740})
-   await p.waitForTimeout(250)
+   await p.waitForFunction(()=>document.documentElement.dataset.scheme==='dark'&&document.documentElement.dataset.palette==='ocean')
+   await icon.evaluate(el=>Promise.allSettled(el.getAnimations().map(a=>a.finished)))
    await inspect()
    await click('检查更新');await reply('available','1.0.0')
    await has('新版 1.0.0 · 前往下载')
    if(process.env.WINFLUX_RELEASE_PREVIEW)await p.screenshot({path:process.env.WINFLUX_RELEASE_PREVIEW+'-dark.png'})
-   await click('落日橙');await click('浅色')
+   await click('落日');await click('浅色')
    await p.setViewportSize({width:884,height:561})
    await click('检查更新');await reply('empty');await has('暂无可用发布版本')
    assert.equal((await calls('release.check')).length,6)
@@ -178,8 +157,9 @@ const path=require('node:path'),fs=require('node:fs'),assert=require('node:asser
  await p.evaluate(()=>window.badApply=true)
  await click('应用 1 项更改');await has('原线路仍生效');await has('当前 · Alpha')
  assert.equal(await p.getByText('状态未知',{exact:false}).count(),0)
- await click('应用 1 项更改');await has('未能应用');await has('当前 · Alpha')
- await click('应用 1 项更改');await has('阻止新连接');await idle()
+ await click('应用 1 项更改');await has('新配置已保存');await has('当前 · Alpha')
+ await button('稍后处理').waitFor()
+ await click('重新应用');await has('阻止新连接');await idle()
  const [missing,first,next]=await calls('daily.apply')
  assert.deepEqual(missing.config,first.config)
  assert.deepEqual([first.runId,first.revision,first.activeRevision,first.publication,first.config.rules[0].route],['run','1','1','pub','block'])
@@ -276,7 +256,51 @@ const path=require('node:path'),fs=require('node:fs'),assert=require('node:asser
    window.emitRelease({op:'daily.auto',status:'applied',pathNotice:'Studio.exe · 新增 1 个助手。'})
  })
  await has('Studio.exe · 新增 1 个助手。')
- await has('跟随 Studio.exe')
+ const linked=p.locator('.rule .app[data-linked=true]')
+ await linked.waitFor()
+ assert.equal(await linked.count(),1)
+ assert.equal(await linked.locator('small').count(),0)
+ const ruleNames=()=>p.locator('.rule .identity strong').allInnerTexts()
+ assert.deepEqual(await ruleNames(),['Studio.exe','net.exe','worker.exe','Desk.exe'])
+ const indent=await p.locator('.rule .identity').evaluateAll(labels=>labels.map(el=>el.getBoundingClientRect().left))
+ assert(indent[1]>indent[0] && indent[2]===indent[0],'indent only the confirmed helper')
+ const fold=p.locator('.fold')
+ const count=p.locator('.foldCount')
+ assert.equal(await count.count(),0)
+ const icon=await p.locator('.rule .appIcon').first().boundingBox()
+ const arrow=await fold.boundingBox()
+ assert(arrow.x+arrow.width<=icon.x,'fold precedes the app icon')
+ await fold.click()
+ await linked.waitFor({state:'detached'})
+ assert.equal(await count.innerText(),'+1')
+ assert.deepEqual(await ruleNames(),['Studio.exe','worker.exe','Desk.exe'])
+ assert.equal(await p.evaluate(()=>window.winfluxPending),false)
+ await p.keyboard.press('Control+f')
+ const find=p.getByRole('textbox',{name:'搜索规则'})
+ assert.ok(await find.evaluate(el=>el===document.activeElement))
+ await find.fill('net.exe')
+ await linked.waitFor()
+ await p.waitForFunction(()=>document.querySelectorAll('.rule .identity').length===2)
+ assert.deepEqual(await ruleNames(),['Studio.exe','net.exe'])
+ await find.press('Escape')
+ await linked.waitFor({state:'detached'})
+ assert.equal(await fold.getAttribute('aria-expanded'),'false')
+ await click('概览')
+ await p.locator('.tile').first().click()
+ await linked.waitFor()
+ await p.locator('.ruleIdentity[data-locate]').waitFor()
+ await fold.click()
+ await linked.waitFor({state:'detached'})
+ await click('概览');await click('规则')
+ assert.equal(await fold.getAttribute('aria-expanded'),'false')
+ await count.click()
+ await linked.waitFor()
+ assert.equal(await count.count(),0)
+ assert(await fold.evaluate(el=>el===document.activeElement),'count restores focus to the group toggle')
+ await fold.press('Space')
+ await linked.waitFor({state:'detached'})
+ await fold.press('Enter')
+ await linked.waitFor()
  await idle()
  assert.equal((await calls('daily.apply')).length,1)
  assert.equal(await p.locator('.decision').count(),0)
@@ -284,6 +308,17 @@ const path=require('node:path'),fs=require('node:fs'),assert=require('node:asser
    await p.locator('.routeChoice [role=combobox]').nth(i).click()
    await p.getByRole('option',{name:label,exact:true}).click()
  }
+ const toggleHelper=p.locator('.rule [role=switch]').nth(1)
+ await toggleHelper.click()
+ await has('跟随 Studio.exe → 独立规则')
+ await toggleHelper.click()
+ await linked.waitFor()
+ assert.equal(await p.locator('.decision').count(),0)
+ await selectRoute(1,'阻止')
+ await selectRoute(1,'Alpha')
+ assert.equal(await linked.count(),1)
+ assert.equal(await p.locator('.decision').count(),0)
+ assert.equal((await calls('daily.apply')).length,1)
  await selectRoute(0,'直连');await has('应用 2 项更改')
  assert.equal(await p.evaluate(()=>window.winfluxPending),true)
  assert.equal((await calls('daily.apply')).length,1)
@@ -292,7 +327,8 @@ const path=require('node:path'),fs=require('node:fs'),assert=require('node:asser
  await p.locator('.removeRule').first().click();await has('同时删除 1 个跟随助手的规则')
  await click('确认删除');await has('应用 2 项更改')
  await click('撤销');await idle()
- await selectRoute(3,'阻止');await has('应用 1 项更改')
+ await selectRoute(1,'阻止');await has('应用 1 项更改')
+ assert.equal(await linked.count(),0,'a manually overridden helper is independent')
  await selectRoute(0,'直连');await has('应用 2 项更改')
  await p.evaluate(()=>window.state.different=true)
  await click('应用 2 项更改');await idle()
@@ -315,5 +351,4 @@ const path=require('node:path'),fs=require('node:fs'),assert=require('node:asser
  console.log('PASS one unread tray summary on restore, no repeat on refresh')
  assert.deepEqual(errors,[])
  console.log('PASS bounded clear, startup self-check, invalid path at Start and Apply, retries and retained draft, stop unverified, opt-in start once')
- }finally{await browser.close()}
-})().catch(e=>{console.error(e);process.exitCode=1})
+}).catch(e=>{console.error(e);process.exitCode=1})

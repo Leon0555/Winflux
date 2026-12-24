@@ -13,12 +13,18 @@ using System.Windows.Forms;
 
 [assembly: AssemblyProduct("Winflux")]
 [assembly: AssemblyCopyright("Copyright (c) 2026 AppRoute contributors")]
+#if WINFLUX_MAINTENANCE
+[assembly: AssemblyTitle("Winflux 卸载程序")]
+[assembly: AssemblyDescription("Winflux 卸载程序 · Windows 11 x64")]
+#else
 [assembly: AssemblyTitle("Winflux 安装程序")]
 [assembly: AssemblyDescription("Winflux 安装程序 · Windows 11 x64")]
+#endif
 namespace Winflux.Setup
 {
     internal static class Package
     {
+        internal const string Uninstaller = "Uninstall.exe";
         internal static Stream Open(string name)
         {
             var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("Winflux." + name);
@@ -35,6 +41,17 @@ namespace Winflux.Setup
         {
             if (Hash(stream) != hash)
                 throw new InvalidDataException("安装文件校验失败。");
+        }
+        internal static void Verify(Action<Stream> unpack, string hash)
+        {
+            using (var sha = SHA256.Create())
+            using (var output = new CryptoStream(Stream.Null, sha, CryptoStreamMode.Write))
+            {
+                unpack(output);
+                output.FlushFinalBlock();
+                if (BitConverter.ToString(sha.Hash).Replace("-", "") != hash)
+                    throw new InvalidDataException("界面文件校验失败。");
+            }
         }
         internal static Dictionary<string, string> ReadManifest(Stream manifest, string pin)
         {
@@ -53,28 +70,42 @@ namespace Winflux.Setup
             }
             return files;
         }
-        internal static Dictionary<string, string> Read()
+        internal static Dictionary<string, string> Read(bool verifyContent = false)
         {
             Dictionary<string, string> files;
             using (var manifest = Open("SHA256SUMS"))
                 files = ReadManifest(manifest, PackagePins.Manifest);
-#if WINFLUX_ASTRYX
             if (files.Count != PackagePins.Count || files["AppRoute.Desktop.dll"] != PackagePins.Desktop ||
-                !files.ContainsKey("WebView2Loader.dll") || !files.ContainsKey("Microsoft.Web.WebView2.Wpf.dll"))
+                !files.ContainsKey(Install.Launcher) || files.ContainsKey(Install.LegacyLauncher) ||
+                !files.ContainsKey(UiPayload.Manifest) || files.ContainsKey("WebView2Loader.dll"))
                 throw new InvalidDataException();
-#else
-            if (files.Count != 19)
-                throw new InvalidDataException();
-#endif
             if (files["AppRoute.Service.dll"] != PackagePins.Broker ||
                 files["WinDivert64.sys"] != PackagePins.Driver)
                 throw new InvalidDataException();
             files.Add("SHA256SUMS", PackagePins.Manifest);
+#if WINFLUX_MAINTENANCE
+            // Removal validates the installed files and their UI index against the
+            // pinned inventory. It never needs another copy of the installed binaries.
+            if (Assembly.GetExecutingAssembly().GetManifestResourceNames().Length != 2)
+                throw new InvalidDataException("卸载程序包含未知资源。");
+            UiPayload.Embedded(files);
+#else
             foreach (var item in files)
                 using (var stream = Open(item.Key))
                     Verify(stream, item.Value);
-            if (Assembly.GetExecutingAssembly().GetManifestResourceNames().Length != files.Count)
+            if (Assembly.GetExecutingAssembly().GetManifestResourceNames().Length != files.Count + 2)
                 throw new InvalidDataException("安装包包含未知资源。");
+            using (var tool = Open(Uninstaller))
+                Verify(tool, PackagePins.Maintenance);
+            var ui = UiPayload.Embedded(files);
+            using (var stream = Open(UiPayload.Archive))
+            {
+                if (verifyContent)
+                    ui.Visit(stream, PackagePins.UiArchive, (name, input, expected) => Verify(input, expected));
+                else
+                    Verify(stream, PackagePins.UiArchive);
+            }
+#endif
             return files;
         }
     }
@@ -92,7 +123,7 @@ namespace Winflux.Setup
                 try
                 {
                     SetupHandoffProbe.CheckPackageBinding();
-                    Package.Read();
+                    Package.Read(true);
                     using (var bad = new MemoryStream(new byte[1]))
                     {
                         try
@@ -113,6 +144,10 @@ namespace Winflux.Setup
                     return 12;
                 }
             }
+#if WINFLUX_MAINTENANCE
+            if (!(args.Length == 1 && args[0] == "--uninstall") &&
+                !(args.Length == 2 && args[0] == "--uninstall-worker")) return 13;
+#endif
             try { Install.SelectInstallation(); }
             catch
             {
@@ -329,9 +364,6 @@ namespace Winflux.Setup
                     break;
                 case 28:
                     message = "无法在 Windows 中登记或核对卸载信息。请检查系统权限和安全软件记录。";
-                    break;
-                case 29:
-                    message = "未检测到 Microsoft Edge WebView2 运行时。请先从微软官网下载并安装 WebView2 运行时，然后重试。";
                     break;
                 case 30:
                     message = "安装文件或账号不匹配。请用原账号和相同版本卸载。";

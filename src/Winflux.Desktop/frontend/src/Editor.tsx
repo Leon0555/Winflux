@@ -1,15 +1,15 @@
 import {useEffect,useLayoutEffect,useRef,useState} from 'react'
 import {Button} from '@astryxdesign/core/Button'
-import {describeChanges} from './Feedback'
-import {canEdit,controls,type PathChange,type Snapshot,type useService} from './Service'
-import {native} from './Picker'
-import type {Config,ProxyEntry} from './Routing'
+import {ChangeSummary,describeChanges} from './Feedback'
+import type {PathChange,Snapshot,useService} from './Service'
+import {native,onReply,type HostReply} from './Host'
+import {endpoint,type Config,type ProxyEntry} from './Routing'
 
-type Reply={op:string;requestId:string;status:string;revision?:string;view?:Snapshot|null;operation?:string|null;auth?:string;pathNotice?:string}
+type Reply=HostReply&{requestId:string;status:string}
 type Login={id:string;protocol:string;address:string;port:string;username:string;password:string}
 type Job={revision:string;config:Config;confirmed:boolean}
 const reasons:Record<string,string>={
- rejected:'未能应用，仍用原线路。更改已保存，下次启动生效。',
+ rejected:'新配置已保存，当前仍使用原线路。',
  failed:'启动失败，请核查后台状态。',limit:'本次已应用 20 次，请停止并重新启动代理。',
  empty:'请至少保留一条启用的规则。',unsupported:'当前后台暂不支持在线应用。',
  refused:'后台拒绝了操作，请检查配置与运行状态。',
@@ -28,15 +28,14 @@ function send(message:{op:string;revision:string;config?:Config;confirmed?:boole
  return new Promise<Reply>(resolve=>{
    const requestId=crypto.randomUUID()
    function finish(reply:Reply){
-     clearTimeout(timeout);native?.removeEventListener('message',receive);resolve(reply)
+     clearTimeout(timeout);unsubscribe();resolve(reply)
    }
-   function receive(event:MessageEvent<unknown>){
-     const data=event.data as Partial<Reply>
+   function receive(data:HostReply){
      if(data?.op==='daily.result'&&data.requestId===requestId&&typeof data.status==='string')finish(data as Reply)
    }
    const unavailable=()=>finish({op:'daily.result',requestId,status:'unavailable'})
    const timeout=setTimeout(unavailable,17000)
-   native?.addEventListener('message',receive)
+   const unsubscribe=onReply(receive)
    try{if(native)native.postMessage({...message,requestId});else unavailable()}catch{unavailable()}
  })
 }
@@ -45,25 +44,34 @@ export function useEditor(service:ReturnType<typeof useService>,modal:string,tel
  const [job,setJob]=useState<Job|null>(null)
  const [issue,setIssue]=useState('')
  const [probe,setProbe]=useState('')
- const [results,setResults]=useState<Record<string,string>>({})
+ const [results,setResults]=useState<Record<string,{key:string;label:string;time:string}>>({})
  const [approved,approve]=useState(false)
  const working=useRef(false)
- const open=canEdit&&!!modal
+ const open=!!modal
  const [online,stage]=useState<{base:Snapshot;config:Config;operation?:string|null}|null>(null)
  const [action,act]=useState('')
  const [warning,warn]=useState('')
  const [stopAttempt,markStop]=useState<string|null>(null)
  const {data,running,stopped}=service
+ // Keep probes only for unchanged endpoints in the last confirmed configuration.
+ useEffect(()=>{
+   const proxies=data?.config.proxies
+   if(!proxies)return
+   setResults(prev=>{
+     const keep=Object.entries(prev).filter(([id,result])=>proxies.some(p=>p.id===id&&endpoint(p)===result.key))
+     return keep.length===Object.keys(prev).length?prev:Object.fromEntries(keep)
+   })
+ },[data?.config.proxies])
  const waiting=!!action
  const blocked=!!job||!!probe||waiting
  const applying=data?.phase==='Applying'||data?.phase==='Unknown'
  const stale=!!online&&(!data||data.revision!==online.base.revision||
    (!stopped&&(data.runId!==online.base.runId||data.activeRevision!==online.base.activeRevision||data.publication!==online.base.publication)))
- const live=controls&&running&&stopAttempt!==data?.runId&&!applying&&!data?.stopPending&&!!data?.publication&&!!data?.activeRevision
+ const live=running&&stopAttempt!==data?.runId&&!applying&&!data?.stopPending&&!!data?.publication&&!!data?.activeRevision
  // The native watcher owns automatic changes, including while this window is closed.
  // A pending manual edit can include a verified path change in its single Apply.
  const draft=online?.config??data?.config
- const moves=controls&&!stale&&!data?.different&&(live||stopped)&&draft
+ const moves=!stale&&!data?.different&&(live||stopped)&&draft
    ?data?.paths?.updates.filter(m=>draft.rules.some(r=>r.id===m.id&&r.app===m.from)&&
        !draft.rules.some(r=>r.app.toLowerCase()===m.to.toLowerCase()))??[]:[]
  const updating=live&&!!moves.length&&!!data&&!!draft
@@ -71,11 +79,10 @@ export function useEditor(service:ReturnType<typeof useService>,modal:string,tel
    const move=moves.find(m=>m.id===r.id)
    return move?{...r,app:move.to}:r
  })}}:online
- const enabled=canEdit&&!blocked&&!stale&&(stopped?!online:live)
+ const enabled=!blocked&&!stale&&(stopped?!online:live)
  useLayoutEffect(()=>{
-   service.locked.current=(blocked&&!(controls&&job&&issue&&!waiting))||open
-   if(canEdit)(window as Window & {winfluxPending?:boolean}).winfluxPending=blocked||open||!!online
- },[blocked,open,online,service.locked,issue,job,waiting])
+   service.locked.current=(blocked&&!(job&&issue&&!waiting))||open
+ },[blocked,open,service.locked,issue,job,waiting])
  const retryStop=!!data?.runId&&!stopped&&(data.stopPending||stopAttempt===data.runId)
  const canStop=!!data?.runId&&!stopped&&data.state!=='Unavailable'
  const canStart=stopped&&!!data?.config.rules.some(r=>r.enabled)&&!online&&!job
@@ -85,7 +92,7 @@ export function useEditor(service:ReturnType<typeof useService>,modal:string,tel
    retryStop?'停止待确认':service.title
  const hint=retryStop?'尚未确认停止，请重新核查或重试停止。':service.hint||
    (stopped&&moves.length?'启动时将自动更新 '+moves.length+' 条程序路径。':'')
- const first=useRef(controls&&(window as Window & {winfluxFirst?:boolean}).winfluxFirst===true&&auto)
+ const first=useRef(native?.init.first===true&&auto)
  useEffect(()=>{
    if(!first.current||service.loading)return
    first.current=false
@@ -101,7 +108,7 @@ export function useEditor(service:ReturnType<typeof useService>,modal:string,tel
    }
  },[data,online,running,stopped,stopAttempt])
  async function execute(kind:'start'|'stop'|'apply'){
-   if(!controls||working.current||!data)return
+   if(working.current||!data)return
    const apply=kind==='apply'
    if(apply&&(!decision||stale||!live||data.applied>=20))return
    if(kind==='start'&&!canStart||kind==='stop'&&!canStop)return
@@ -113,7 +120,7 @@ export function useEditor(service:ReturnType<typeof useService>,modal:string,tel
    const view=reply.view??null
    if(!['ownerCheck','startPath','applyPath'].includes(reply.status))service.replace(view)
    if(kind==='stop')markStop(reply.status==='stopped'?null:data.runId)
-   if(reply.status==='applied'){stage(null);setResults({});tell('已应用，新连接使用新规则')}
+   if(reply.status==='applied'){stage(null);tell('已应用，新连接使用新规则')}
    else if(reply.status==='started')tell(reply.pathNotice?'代理已启动 · '+reply.pathNotice:'代理已启动')
    else if(reply.status==='stopped')tell('代理已停止')
    else{
@@ -126,7 +133,7 @@ export function useEditor(service:ReturnType<typeof useService>,modal:string,tel
    service.refresh()
  }
  async function clearHistory(){
-   if(!controls||working.current||!data?.epoch||!data.through)return
+   if(working.current||!data?.epoch||!data.through)return
    working.current=true;service.pause();act('clear');warn('');tell('')
    const reply=await send({op:'daily.clear',revision:data.revision,epoch:data.epoch,through:data.through})
    working.current=false;act('');service.locked.current=false
@@ -141,23 +148,22 @@ export function useEditor(service:ReturnType<typeof useService>,modal:string,tel
  const message=online&&(!data||applying)?'正在核查运行状态，草稿已保留。':stale?'后台状态已变化。请核对当前配置，草稿尚未覆盖后台。':
    warning||(capped?'本次已应用 20 次，请停止并重新启动代理。':!online&&running?data?.autoIssue:'')
  const hasRecheck=!!warning&&!(decision&&!stale&&live)&&!job&&!(online&&!stale&&stopped&&data)
- const changes=controls&&(decision||message)?<section className="decision" aria-label="更改操作">
-   <div className="summary" role={message?'alert':'status'}>
-    <strong className={message?'danger':undefined}>{message||delta}</strong>
-    {decision&&<p>{message?delta:stopped?'代理已停止，修改仍保留在此窗口。':updating?'应用前新版可能直接联网。已有连接保持原线路。':'仅对新连接生效，已有连接保持原线路。'}</p>}
-   </div>
+ const rejected=!!decision&&!stale&&live&&warning===reasons.rejected
+ const changes=(decision||message)?<section className="decision" aria-label="更改操作">
+   <ChangeSummary title={message||delta} alert={!!message}
+     detail={!decision?undefined:rejected?(capped?'本次应用次数已用完，重启代理后生效。':'可重新应用，或在下次启动代理时生效。'):message?delta:stopped?'代理已停止，修改仍保留在此窗口。':updating?'应用前新版可能直接联网。已有连接保持原线路。':'仅对新连接生效，已有连接保持原线路。'}/>
    <div className="tools">
-    {online&&<Button variant="ghost" label={stale||data?.different?'放弃草稿':'撤销'} isDisabled={waiting}
+    {online&&<Button variant="ghost" label={rejected?'稍后处理':stale||data?.different?'放弃草稿':'撤销'} isDisabled={waiting}
       onClick={()=>{stage(null);warn('');service.refresh()}}/>}
     {online&&!stale&&stopped&&data?<Button label="保存修改" variant="primary" isDisabled={waiting}
       onClick={()=>{stage(null);warn('');void submit({revision:data.revision,config:online.config,confirmed:false})}}/>:
-    decision&&!stale&&live?<Button label={'应用 '+dirty!.dirty+' 项更改'} variant="primary" isDisabled={waiting||capped}
+    decision&&!stale&&live?<Button label={rejected?'重新应用':'应用 '+dirty!.dirty+' 项更改'} variant="primary" isDisabled={waiting||capped}
       isLoading={action==='apply'} onClick={()=>execute('apply')}/>:
     hasRecheck&&<Button label="重新核查" isDisabled={waiting} onClick={()=>{warn('');service.refresh()}}/>}
    </div>
  </section>:null
  const revision=service.data?.revision
- const needsConsent=canEdit&&revision==='0'&&!approved
+ const needsConsent=revision==='0'&&!approved
  async function submit(task:Job){
    if(working.current)return
    working.current=true;service.pause()
@@ -166,7 +172,7 @@ export function useEditor(service:ReturnType<typeof useService>,modal:string,tel
    working.current=false
    if(reply.status==='saved'&&reply.revision){
      service.saved(reply.revision,task.config)
-     setResults({});setJob(null);tell('已自动保存')
+     setJob(null);tell('已自动保存')
    }else setIssue(reply.status)
  }
  function change(config:Config){
@@ -192,7 +198,8 @@ export function useEditor(service:ReturnType<typeof useService>,modal:string,tel
    const reply=await send({op:'daily.test',revision,proxyId:p.id})
    working.current=false
    const label=reply.status==='passed'?'测试通过':reply.status==='authFailed'?(p.auth?'认证失败':'需要认证'):reply.status==='tlsFailed'?'TLS 验证失败':reply.status==='failed'?'测试失败':'暂时无法测试'
-   setResults(prev=>({...prev,[revision+p.id]:label}))
+   const time=new Date().toTimeString().slice(0,5)
+   setResults(prev=>({...prev,[p.id]:{key:endpoint(p),label,time}}))
    setProbe('')
    if(reply.status==='conflict'||reply.status==='running'){
      tell('配置或运行状态已改变，正在重新读取')
@@ -211,6 +218,6 @@ export function useEditor(service:ReturnType<typeof useService>,modal:string,tel
      {issue!=='conflict'&&<Button variant="primary" label="重试保存" onClick={()=>submit(job)}/>}
    </div>}
  </section>:changes
- return {protect,clearHistory,hasRecheck,power,powerLabel,powerDisabled,title,hint,change,enabled,blocked,needsConsent,approve,feedback,moves,draft:job?.config??online?.config,test,probe,
-   result:(p:ProxyEntry)=>probe===p.id?'测试中…':results[(revision??'')+p.id]}
+ return {pending:blocked||open||!!online,protect,clearHistory,hasRecheck,power,powerLabel,powerDisabled,title,hint,change,enabled,blocked,needsConsent,approve,feedback,moves,draft:job?.config??online?.config,test,probe,
+   result:(p:ProxyEntry)=>results[p.id]?.key===endpoint(p)?results[p.id]:undefined}
 }

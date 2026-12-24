@@ -1,31 +1,11 @@
-const {chromium}=require('playwright')
-const path=require('node:path'),fs=require('node:fs'),assert=require('node:assert/strict')
-;(async()=>{
- const browser=await chromium.launch({executablePath:'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',headless:true,args:['--disable-background-networking']})
- try{
- const p=await browser.newPage({viewport:{width:884,height:561},locale:'zh-CN'})
- p.setDefaultTimeout(5000)
- const errors=[]
- p.on('pageerror',e=>{console.error(e.message); errors.push(e.message)})
- p.on('console',msg=>{if(msg.type()==='error')console.log(msg.text().slice(0,155))})
- const dir=path.resolve(__dirname,'../../src/Winflux.Desktop/frontend',process.argv.includes('--installed')?'dist-installed':'dist')
- await p.route('**/*',r=>{
- const u=new URL(r.request().url()),file=path.resolve(dir,'.'+u.pathname)
- if(u.origin!=='https://winflux.test'||!file.startsWith(dir+path.sep)||!fs.existsSync(file))return r.abort()
- return r.fulfill({path:file})
- })
- // All data below are fixtures. This browser never opens a Windows pipe.
+const {renderer,mockHost,url}=require('./renderer.cjs')
+const assert=require('node:assert/strict')
+renderer(async(p,errors)=>{
+ await mockHost(p)
  await p.addInitScript(()=>{
-   const listeners=new Set()
-   window.winfluxReadOnly=true
-   window.winfluxEditor=true
    window.state={revision:'0',state:'Stopped',phase:'None',driverCode:null,different:false,config:{rules:[],proxies:[]},history:[],recordsAvailable:true}
-   const emit=data=>listeners.forEach(fn=>fn({data}))
-   window.messages=[]
-   window.chrome.webview={
-    addEventListener:(_,fn)=>listeners.add(fn),
-    removeEventListener:(_,fn)=>listeners.delete(fn),
-    postMessage:msg=>{
+   const emit=data=>window.emitHost(data)
+   window.handleMessage=msg=>{
       if(msg.op==='daily.protect'){
         const status=window.sealFail?'unavailable':'protected'
         const auth=msg.login.username==='fixture-user'?'A'.repeat(64):'B'.repeat(64)
@@ -45,14 +25,12 @@ const path=require('node:path'),fs=require('node:fs'),assert=require('node:asser
          emit({op:'daily.result',requestId:msg.requestId,status,revision:window.state.revision})
        }
       },60)
-    }
    }
-   window.reply=data=>listeners.forEach(fn=>fn({data:{op:'daily.snapshot',data}}))
    localStorage.setItem('lab:auto','yes')
    localStorage.setItem('lab:confirmed','yes')
    localStorage.setItem('winflux.lab.stored.v1',JSON.stringify({rules:[],proxies:[{name:'STALE DEMO'}]}))
  })
- await p.goto('https://winflux.test/index.html')
+ await p.goto(url)
  const button=name=>p.getByRole('button',{name,exact:true}).last()
  const has=text=>p.getByText(text,{exact:false}).first().waitFor()
  const click=label=>button(label).click()
@@ -81,7 +59,8 @@ const path=require('node:path'),fs=require('node:fs'),assert=require('node:asser
  await p.getByRole('switch',{name:'One 启用'}).click()
  await p.waitForFunction(()=>window.state.revision==='3');await idle()
  assert.equal((await saves())[2].config.rules[0].id,id)
- await click('代理');await click('编辑Alpha');await click('删除代理');await has('代理仍被引用');await click('返回编辑');await click('取消')
+ await click('代理');await has('测试通过')
+ await click('编辑Alpha');await click('删除代理');await has('代理仍被引用');await click('返回编辑');await click('取消')
  await p.evaluate(()=>window.refuse='unavailable')
  await click('编辑Alpha');await field('名称','Retry');await click('完成');await has('无法确认保存结果')
  assert(await p.evaluate(()=>window.winfluxPending))
@@ -134,6 +113,7 @@ const path=require('node:path'),fs=require('node:fs'),assert=require('node:asser
  await field('搜索应用或路径','codex.exe')
  assert.equal(await p.locator('.candidate').count(),2)
  await click('关联 1')
+ assert.equal(await p.getByRole('textbox',{name:'搜索应用或路径'}).inputValue(),'codex.exe')
  await p.locator('.candidate input').press('Space')
  await click('添加规则');await idle()
  await p.waitForFunction(()=>window.state.config.rules.length===2)
@@ -144,7 +124,7 @@ const path=require('node:path'),fs=require('node:fs'),assert=require('node:asser
  assert(!rules.some(r=>r.app.includes('Other')))
  assert(!await p.locator('.ruleStatus .choosePath').count())
  console.log('PASS initial idle, manual path repair, preserved rule, optional parent-linked worker, distinct paths, keyboard selection')
- if(process.argv.includes('--installed')){
+ {
    await p.reload();await has('代理未启动');await click('代理');await click('添加代理');await click('确认并继续')
    await field('名称','示例代理');await field('地址','proxy.example');await field('端口','8443')
    const auth=p.getByRole('switch',{name:'账号密码认证'})
@@ -166,6 +146,8 @@ const path=require('node:path'),fs=require('node:fs'),assert=require('node:asser
    const first=(await saves())[0].config.proxies[0]
    assert.equal(first.protocol,'HTTPS');assert.equal(first.auth,'A'.repeat(64))
    assert.ok(!JSON.stringify(await saves()).includes('fixture-'))
+   assert(await p.evaluate(()=>window.hostState.every(({session})=>
+      !/fixture-|password|username|auth|address|proxies/.test(JSON.stringify(session)))))
    assert.ok(await p.evaluate(()=>!JSON.stringify(localStorage).includes('fixture-')&&!JSON.stringify(sessionStorage).includes('fixture-')))
    await click('编辑示例代理');await has('已设置')
    assert.equal(await pass.count(),0)
@@ -186,6 +168,7 @@ const path=require('node:path'),fs=require('node:fs'),assert=require('node:asser
    await p.evaluate(()=>window.testStatus='tlsFailed')
    await click('测试');await has('TLS 验证失败')
    await click('编辑Renamed');await auth.click();await click('完成');await idle()
+   await has('尚未测试')
    assert.equal((await saves())[3].config.proxies[0].auth,undefined)
    await p.evaluate(()=>window.testStatus='authFailed')
    await click('测试');await has('需要认证')
@@ -194,5 +177,4 @@ const path=require('node:path'),fs=require('node:fs'),assert=require('node:asser
  }
  assert.deepEqual(errors,[])
  console.log('PASS first consent, autosave, saved probe, rule identity, reference guard, retry, conflict draft and running lock')
- }finally{await browser.close()}
-})().catch(e=>{console.error(e);process.exitCode=1})
+}).catch(e=>{console.error(e);process.exitCode=1})

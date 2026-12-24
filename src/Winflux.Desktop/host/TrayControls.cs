@@ -5,14 +5,12 @@ internal sealed partial class Program
 {
     readonly System.Windows.Threading.DispatcherTimer pathTimer = new() { Interval = TimeSpan.FromMilliseconds(2500) };
     ServiceControl? follower;
-    bool checkingPaths, cleanSuspend;
+    bool checkingPaths;
     string? lastPathNotice, autoIssue;
     (Guid? run, string? revision, string message)? unread;
 
     void WatchPaths(string? state)
     {
-        if (!controlService)
-            return;
         if (state == "Running" && !pathTimer.IsEnabled)
             pathTimer.Start();
         if (state is "Idle" or "Stopped")
@@ -25,21 +23,10 @@ internal sealed partial class Program
         }
     }
 
-    bool InTray => window == null || !window.IsVisible || window.WindowState == System.Windows.WindowState.Minimized;
-    async Task<bool> CanFollow(int ticket)
-    {
-        if (exiting || editing || ticket != readGeneration || !pathTimer.IsEnabled)
-            return false;
-        if (window == null && web == null)
-            return true;
-        if (!ready || web?.CoreWebView2 is not { } core || core.Source != PageUrl)
-            return false;
-        if (InTray && cleanSuspend)
-            return true;
-        if (await PendingEditor(core))
-            return false;
-        return !exiting && !editing && ticket == readGeneration && web?.CoreWebView2 == core && pathTimer.IsEnabled;
-    }
+    bool InTray => ui is not { Visible: true, Closing: false };
+    bool CanFollow(int ticket) =>
+        !exiting && !editing && ticket == readGeneration && pathTimer.IsEnabled &&
+        (ui == null || ui is { Ready: true, Pending: false, Closing: false });
 
     // The shell can silently suppress a notification. Retain just the latest
     // unopened message in memory, scoped to the confirmed run and revision.
@@ -50,7 +37,7 @@ internal sealed partial class Program
         lastPathNotice = null;
         autoIssue = null;
         unread = null;
-        if (!InTray && ready && web?.CoreWebView2?.Source == PageUrl)
+        if (!InTray && ui?.Ready == true)
             return message;
         unread = (result.view?.runId, result.view?.activeRevision, message);
         tray.ShowBalloonTip(5000, result.status == "started" ? "Winflux · 代理已启动" : "Winflux · 规则已更新",
@@ -75,7 +62,7 @@ internal sealed partial class Program
         try
         {
             var monitor = follower ??= new ServiceControl(daily);
-            Task<bool> Ready() => app.Dispatcher.InvokeAsync(() => CanFollow(ticket)).Task.Unwrap();
+            Task<bool> Ready() => app.Dispatcher.InvokeAsync(() => CanFollow(ticket)).Task;
             var result = await Task.Run(() => monitor.FollowApps(Ready));
             if (exiting || result == null || editing || ticket != readGeneration || monitor != follower)
                 return;
@@ -105,13 +92,13 @@ internal sealed partial class Program
                 if (InTray)
                     tray.ShowBalloonTip(5000, "Winflux", issue, Forms.ToolTipIcon.Warning);
             }
-            if (!InTray && web?.CoreWebView2 is { } core && core.Source == PageUrl)
-                core.PostWebMessageAsJson(System.Text.Json.JsonSerializer.Serialize(new
+            if (!InTray && ui is { Closing: false } core)
+                core.Send(new
                 {
                     op = "daily.auto",
                     result.status,
                     pathNotice
-                }));
+                });
         }
         catch (Exception) { /* A failed observation must not interfere with Stop. */ }
         finally
@@ -144,7 +131,7 @@ internal sealed partial class Program
                 var state = await Task.Run(() => new ServiceControl(daily).Read());
                 bool stop = ServiceControl.CanStop(state);
                 bool start = ServiceControl.CanStart(state);
-                if (start && ready && web?.CoreWebView2 is { } core && await PendingEditor(core))
+                if (start && ui?.Pending == true)
                     start = false;
                 if (ticket != generation || exiting)
                     return;
@@ -168,7 +155,7 @@ internal sealed partial class Program
             var cmd = pending;
             if (exiting || editing)
                 return;
-            if (cmd == null)
+            if (cmd == null || cmd.op == "daily.start" && ui?.Pending == true)
             {
                 Activate();
                 return;
@@ -189,14 +176,14 @@ internal sealed partial class Program
                 return;
             WatchPaths(result.view?.state);
             var pathNotice = PathNotice(result);
-            if (web?.CoreWebView2 is { } core && core.Source == PageUrl)
-                core.PostWebMessageAsJson(System.Text.Json.JsonSerializer.Serialize(new
+            if (ui is { Closing: false } core)
+                core.Send(new
                 {
                     op = "daily.tray",
                     result.status,
                     result.view,
                     pathNotice
-                }));
+                });
             if (result.status is "started" or "stopped")
             {
                 if (result.pathNotice == null)

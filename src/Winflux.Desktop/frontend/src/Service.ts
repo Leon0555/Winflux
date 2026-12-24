@@ -1,12 +1,7 @@
-/// <reference types="vite/client" />
 import {useCallback,useEffect,useRef,useState} from 'react'
-import {native} from './Picker'
+import {native,onReply,type HostReply} from './Host'
 import type {Config,RecordItem} from './Routing'
 
-// No fallback to a simulated session if the installed bridge is unavailable.
-export const connected=import.meta.env.MODE==='installed'||(window as Window & {winfluxReadOnly?:boolean}).winfluxReadOnly===true
-export const canEdit=connected&&(window as Window & {winfluxEditor?:boolean}).winfluxEditor===true
-export const controls=canEdit&&(window as Window & {winfluxControl?:boolean}).winfluxControl===true
 export type PathChange={id:string;from:string;to:string}
 export type Snapshot={
  autoIssue?:string|null
@@ -19,7 +14,7 @@ export type Snapshot={
 
 export function useService(ruleId?:string,notify?:(message:string)=>void){
  const [data,set]=useState<Snapshot|null>(null)
- const [loading,load]=useState(connected)
+ const [loading,load]=useState(!!native)
  const locked=useRef(false)
  const target=useRef(ruleId)
  const requested=useRef<string|undefined>(undefined)
@@ -32,11 +27,11 @@ export function useService(ruleId?:string,notify?:(message:string)=>void){
    clearTimeout(timer.current);timer.current=undefined;set(view);load(false)
  },[])
  const refresh=useCallback((quiet=false)=>{
-   if(locked.current||!connected||timer.current!==undefined)return
+   if(locked.current||!native||timer.current!==undefined)return
    if(!quiet)load(true)
    timer.current=window.setTimeout(()=>{timer.current=undefined;if(!locked.current)set(null);load(false)},12500)
    requested.current=target.current
-   native?.postMessage(target.current?{op:'daily.read',ruleId:target.current}:{op:'daily.read'})
+   native.postMessage(target.current?{op:'daily.read',ruleId:target.current}:{op:'daily.read'})
  },[])
  useEffect(()=>{
    if(target.current===ruleId)return
@@ -44,35 +39,35 @@ export function useService(ruleId?:string,notify?:(message:string)=>void){
    refresh(true)
  },[ruleId,refresh])
  useEffect(()=>{
-   if(!connected)return
-   const receive=({data:reply}:MessageEvent)=>{
-     if(controls&&reply?.op==='daily.auto'){
+   if(!native)return
+   const receive=(reply:HostReply)=>{
+     if(reply?.op==='daily.auto'){
        if(reply.status==='applied'&&reply.pathNotice)notify?.(reply.pathNotice)
        clearTimeout(timer.current);timer.current=undefined
        refresh(true);return
      }
-     if(controls&&reply?.op==='daily.tray'){
+     if(reply?.op==='daily.tray'){
        if(reply.status==='started'&&reply.pathNotice)notify?.(reply.pathNotice)
        if(!locked.current&&reply.status!=='ownerCheck'&&reply.status!=='startPath')replace(reply.view??null)
        refresh();return
      }
      if(reply?.op!=='daily.snapshot'||timer.current===undefined)return
      clearTimeout(timer.current);timer.current=undefined
-     if(controls&&reply.pathNotice&&reply.data?.state==='Running')notify?.(reply.pathNotice)
+     if(reply.pathNotice&&reply.data?.state==='Running')notify?.(reply.pathNotice)
      // A selection can change while the desktop host is reading from the pipe.
      if(requested.current!==target.current){refresh(true);return}
-     if(!locked.current)set(reply.data)
+     if(!locked.current)set(reply.data??null)
      load(false)
    }
-   native?.addEventListener('message',receive)
-   const visible=()=>{if(!document.hidden)refresh(controls)}
+   const unsubscribe=onReply(receive)
+   const visible=()=>{if(!document.hidden)refresh(true)}
    document.addEventListener('visibilitychange',visible)
-   const interval=window.setInterval(visible,controls?2500:10000)
+   const interval=window.setInterval(visible,2500)
    refresh()
    return ()=>{
      clearTimeout(timer.current);timer.current=undefined;clearInterval(interval)
      document.removeEventListener('visibilitychange',visible)
-     native?.removeEventListener('message',receive)
+     unsubscribe()
    }
  },[refresh,replace,notify])
  const running=data?.state==='Running'

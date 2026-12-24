@@ -16,27 +16,17 @@
     <AssemblyName>AppRoute.Desktop</AssemblyName>
     <Product>Winflux</Product>
     <AssemblyTitle>Winflux</AssemblyTitle>
+    <InformationalVersion>$([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)../../../integration/Winflux.Setup/Release.txt').Trim())</InformationalVersion>
+    <FileVersion>$(InformationalVersion.Split('-')[0]).0</FileVersion>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <OutputPath>bin/Installed/</OutputPath>
   </PropertyGroup>
-  <ItemGroup Condition="'$(WinfluxInstalled)' == 'true'">
-    <EmbeddedResource Include="../../../integration/Winflux.Setup/Release.txt" LogicalName="Winflux.Release"/>
-    <EmbeddedResource Include="../frontend/dist-installed/**/*" Exclude="../frontend/dist-installed/frontend-licenses.md">
-      <LogicalName>Winflux.Web/%(RecursiveDir)%(Filename)%(Extension)</LogicalName>
-    </EmbeddedResource>
-  </ItemGroup>
-  <ItemGroup Condition="'$(WinfluxInstalled)' != 'true'">
-    <Compile Include="../../../tests/Winflux.Desktop/Preview/*.cs" Link="Preview/%(Filename)%(Extension)" />
-  </ItemGroup>
-  <Target Name="CheckInstalledWeb" BeforeTargets="PrepareForBuild" Condition="'$(WinfluxInstalled)' == 'true'">
-    <Error Condition="!Exists('../frontend/dist-installed/index.html')" Text="Build the installed frontend before publishing."/>
-  </Target>
   <ItemGroup>
+    <EmbeddedResource Include="../../../integration/Winflux.Setup/Release.txt" LogicalName="Winflux.Release"/>
     <ProjectReference Include="../../AppRoute.Contracts/AppRoute.Contracts.csproj" />
     <Using Include="System.IO" />
     <Compile Include="../../AppRoute.Service/DriverApplicationId.cs" Link="Desktop/DriverApplicationId.cs" />
     <Compile Include="../Client/*.cs" Link="Client/%(Filename)%(Extension)" />
-    <PackageReference Include="Microsoft.Web.WebView2" Version="[1.0.4402.50]" />
     <Content Include="../brand/Winflux.ico" Link="Winflux.ico" CopyToOutputDirectory="PreserveNewest" />
-    <Content Condition="'$(WinfluxInstalled)' != 'true'" Include="../frontend/dist/**/*" Link="web/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

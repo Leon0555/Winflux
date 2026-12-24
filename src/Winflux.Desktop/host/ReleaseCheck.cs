@@ -62,7 +62,7 @@ internal sealed class ReleaseCheck : IDisposable
         _ = Check();
     }
 
-    // Startup reads once, including when WebView2 is recreated. A manual check
+    // Startup reads once, including when the user reopens the window. A manual check
     // starts a fresh request unless one is already in progress.
     internal Task<Result> Check(bool manual = false)
     {

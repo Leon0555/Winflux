@@ -1,9 +1,8 @@
 import {useEffect,useRef,useState} from 'react'
 import {Button} from '@astryxdesign/core/Button'
 import {ArrowUpRight,CircleArrowUp,Github} from 'lucide-react'
-import {native} from './Picker'
+import {native,onReply,type HostReply} from './Host'
 
-const installed=import.meta.env.MODE==='installed'
 type Check='idle'|'checking'|'available'|'current'|'empty'|'unavailable'
 
 export function useRelease(tell:(message:string)=>void){
@@ -13,7 +12,7 @@ export function useRelease(tell:(message:string)=>void){
  useEffect(()=>{
    if(!native)return
    const bridge=native
-   const receive=({data}:MessageEvent)=>{
+   const receive=(data:HostReply)=>{
      if(data?.op==='release.read'||data?.op==='release.check'){
        const tag=typeof data.version==='string'&&data.version.length<=80?data.version:''
        if(data.op==='release.read'){
@@ -30,9 +29,9 @@ export function useRelease(tell:(message:string)=>void){
      }
      if((data?.op==='release.open'||data?.op==='github')&&data.error)tell('无法打开浏览器。')
    }
-   bridge.addEventListener('message',receive)
-   if(installed)bridge.postMessage({op:'release.read'})
-   return ()=>{bridge.removeEventListener('message',receive);window.clearTimeout(deadline.current)}
+   const unsubscribe=onReply(receive)
+   bridge.postMessage({op:'release.read'})
+   return ()=>{unsubscribe();window.clearTimeout(deadline.current)}
  },[tell])
  const refresh=()=>{
    if(!native){setCheck('unavailable');return}
@@ -49,13 +48,12 @@ type Update=ReturnType<typeof useRelease>
 export function ProjectLinks({update}:{update:Update}){
  const hint='发现新版 '+update.version+'，前往 GitHub 下载'
  return <div className="projectLinks">
-   <button type="button" className="github" title="在浏览器中打开 GitHub 项目" onClick={update.project}><Github size={17}/>GitHub{!update.version&&<ArrowUpRight size={14}/>}</button>
+   <button type="button" className="github" title="在浏览器中打开 GitHub 项目" onClick={update.project}><Github size={17}/><span className="navLabel">GitHub</span>{!update.version&&<ArrowUpRight size={14}/>}</button>
    {update.version&&<button type="button" className="releaseLink" aria-label={hint} title={hint} onClick={update.open}><CircleArrowUp aria-hidden="true" size={19}/></button>}
  </div>
 }
 
 export function VersionRow({update}:{update:Update}){
- if(!installed)return <div className="pref"><strong>Winflux · Astryx 15</strong><span className="sub">体验版</span></div>
  const status=update.check==='current'?'已是最新版本':update.check==='unavailable'?'暂时无法检查更新':
    update.check==='empty'?'暂无可用发布版本':update.check==='checking'?'正在检查…':''
  return <div className="pref versionRow">

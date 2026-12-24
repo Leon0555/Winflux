@@ -26,7 +26,17 @@ namespace Winflux.Setup
         internal static bool Switching;
         static string Client { get { return Existing && !Switching ? Previous : Target; } }
         static string Driver { get { return Split ? AppRoute.Contracts.InstallLocation.DriverRoot : Previous; } }
-        internal static string Desktop { get { return Path.Combine(Client, "AppRoute.Desktop.exe"); } }
+        internal const string Launcher = "Winflux.exe", LegacyLauncher = "AppRoute.Desktop.exe";
+        internal static string Desktop { get { return Path.Combine(Client, Launcher); } }
+
+        // Select the old executable only from the authenticated inventory. Never guess
+        // from the presence of an extra file or follow an arbitrary DisplayIcon path.
+        internal static string LauncherPath(string folder, IDictionary<string, string> inventory)
+        {
+            bool current = inventory.ContainsKey(Launcher);
+            Require(current != inventory.ContainsKey(LegacyLauncher));
+            return Path.Combine(folder, current ? Launcher : LegacyLauncher);
+        }
         static readonly string Gate = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "WinfluxV3Lifecycle");
         static string Runtime { get { return Path.Combine(Root, "runtime"); } }
         static string Marker { get { return Path.Combine(Runtime, "first-install.sha256"); } }
@@ -88,6 +98,10 @@ namespace Winflux.Setup
         }
         static string Write(string path, Stream input, string acl, string expected)
         {
+            return Write(path, target => input.CopyTo(target), acl, expected);
+        }
+        static string Write(string path, Action<Stream> fill, string acl, string expected)
+        {
             var security = new FileSecurity();
             security.SetSecurityDescriptorSddlForm(acl);
             // A partial cache or restored DB must not survive a failed copy. Never delete a
@@ -96,7 +110,7 @@ namespace Winflux.Setup
             try
             {
                 using (dest)
-                    input.CopyTo(dest);
+                    fill(dest);
                 string actual;
                 using (var read = File.OpenRead(path))
                     actual = Package.Hash(read);
@@ -139,19 +153,6 @@ namespace Winflux.Setup
                 Available(Path.Combine(dir, @"shared\Microsoft.NETCore.App"), "System.Private.CoreLib.dll") &&
                 Available(Path.Combine(dir, @"shared\Microsoft.WindowsDesktop.App"), "PresentationFramework.dll");
         }
-#if WINFLUX_ASTRYX
-        static bool WebViewPresent()
-        {
-            const string suffix=@"Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}";
-            foreach(var hive in new[]{Registry.LocalMachine,Registry.CurrentUser})
-            using(var key=hive.OpenSubKey((hive==Registry.LocalMachine?@"SOFTWARE\WOW6432Node\":@"SOFTWARE\")+suffix))
-            {
-                Version v;
-                if(key!=null && Version.TryParse(key.GetValue("pv") as string,out v) && v.Major>0)return true;
-            }
-            return false;
-        }
-#endif
         static int PrepareRuntime()
         {
             return RuntimePresent() ? 0 : 21;
@@ -238,8 +239,9 @@ namespace Winflux.Setup
             string target = Path.Combine(programs, "Winflux.lnk");
             if (File.Exists(target))
             {
-                Require(IsProductLink(target));
-                if (Same(Previous, Client)) return;
+                bool current;
+                Require(IsProductLink(target, out current));
+                if (current) return;
             }
             dynamic shell = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell", true));
             string staged = Path.Combine(programs, "Winflux-" + Guid.NewGuid().ToString("N") + ".lnk");
@@ -294,10 +296,6 @@ namespace Winflux.Setup
             {
                 SetupHandoffProbe.Progress(16);
                 var files = Package.Read();
-#if WINFLUX_ASTRYX
-                stage=29;
-                if(!WebViewPresent())return stage;
-#endif
                 stage = 48;
                 VerifyDestination();
                 stage = 20;
@@ -333,6 +331,7 @@ namespace Winflux.Setup
                 WriteText(registration, "", Private);
                 SetupHandoffProbe.Progress(38);
                 layout.Create(owner, files, SavedDb, saved);
+                CheckUi(Client, files);
                 stage = 26;
                 cache = AddRegistration(owner, ref stage);
                 SetupHandoffProbe.Progress(65);

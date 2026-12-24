@@ -9,7 +9,7 @@ using Result = ServiceEditor.Result;
 internal sealed class ServiceControl(RoutingClient client, AppPathUpdates? paths = null, PendingLogins? pending = null)
 {
     internal Task<DailyRoutingState> Read() => client.Send<DailyRoutingState>(DailyRoutingProtocol.GetState, new DailyGetStatePayload());
-    // Use the active service configuration, never a draft from the WebView. Execute
+    // Use the active service configuration, never a draft from the renderer. Execute
     // rechecks the run, revision, publication and registration before dispatch.
     (Guid? run, long revision, Guid? publication)? paused;
     internal async Task<Result?> FollowApps(Func<Task<bool>> ready)

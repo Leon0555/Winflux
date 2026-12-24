@@ -10,3 +10,7 @@ minimumReleaseAgeExclude:
   - '@astryxdesign/cli@0.7.25'
   - '@astryxdesign/core@0.7.25'
   - '@astryxdesign/theme-neutral@0.7.25'
+overrides:
+  '@serein/tokens': file:vendor/serein-tokens-1.0.1-c7d225b.tgz
+  '@serein/motion': file:vendor/serein-motion-1.0.1-c7d225b.tgz
+  '@serein/ui': file:vendor/serein-ui-1.0.1-c7d225b.tgz
