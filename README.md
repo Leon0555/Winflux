@@ -106,3 +106,39 @@ Winflux 使用未经修改的 [WinDivert 2.2.2](https://github.com/basil00/WinDi
 Winflux 自有源码采用 [MPL 2.0](LICENSE)，另有标明的文件和第三方组件遵循各自的许可。
 
 Copyright (c) 2026 AppRoute contributors
+
+### 维护者政策 · No Anthropic
+
+> [!IMPORTANT]
+> **Winflux 维护者明确反对将本项目材料直接或间接用于任何与 Anthropic 相关的模型、产品或服务。**
+
+我们要求**所有使用 Winflux 或其项目材料的个人和组织**，以及本项目的开发者、维护者和贡献者，遵守以下政策。
+
+项目材料包括源代码、文档、设计资源、模板、技能、测试数据，以及包含上述材料的衍生内容。
+
+- **模型与工具**　禁止使用 Anthropic 提供的任何模型、产品或服务读取、索引、分析、审查、修改、生成、测试或以其他方式处理项目材料，包括 Claude 系列模型和 Claude Code。
+- **间接接入**　禁止通过第三方平台、API、代理、中转服务、兼容接口、插件、智能体或自动化流程调用上述模型或服务处理项目材料。使用第三方模型的 Claude Code 同样适用。
+- **训练与评测**　禁止将项目材料用于 Anthropic 相关模型、产品或服务的数据收集、训练、微调、蒸馏、评测、基准测试或其他改进活动。
+
+**维护者不接受违反上述政策产生的代码、文档、设计或其他形式的贡献。**
+
+本声明表达维护者的项目立场及贡献政策，不改变 [MPL 2.0](LICENSE) 已授予的权利，也不增加许可条件。第三方组件遵循各自的许可证。
+
+---
+
+### Maintainer Policy · No Anthropic
+
+> [!IMPORTANT]
+> **The Winflux maintainers explicitly oppose the direct or indirect use of project materials with any Anthropic-related model, product, or service.**
+
+We require **all individuals and organizations that use Winflux or its project materials**, as well as all developers, maintainers, and contributors to this project, to follow this policy.
+
+Project materials include source code, documentation, design assets, templates, skills, test data, and derivative materials containing any of the above.
+
+- **Models and tools** — Do not use any Anthropic model, product, or service, including Claude models and Claude Code, to read, index, analyze, review, modify, generate, test, or otherwise process project materials.
+- **Indirect access** — Do not use third-party platforms, APIs, proxies, relays, compatibility layers, plugins, agents, or automated workflows to process project materials through those models or services. This policy also applies to Claude Code when used with third-party models.
+- **Training and evaluation** — Do not use project materials for data collection, training, fine-tuning, distillation, evaluation, benchmarking, or other activities to improve Anthropic-related models, products, or services.
+
+**The maintainers will not accept code, documentation, designs, or other contributions produced in violation of this policy.**
+
+This statement expresses the maintainers’ position and contribution policy. It does not change the rights granted under [MPL 2.0](LICENSE) or impose additional licensing conditions. Third-party components remain subject to their respective licenses.
