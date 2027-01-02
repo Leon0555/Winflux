@@ -12,11 +12,7 @@
 <p align="center">
   <a href="docs/guide.md#安装与覆盖升级"><img src="https://img.shields.io/badge/Windows-11-1976D2" alt="Windows 11"></a>
   <a href="docs/guide.md#安装与覆盖升级"><img src="https://img.shields.io/badge/Arch-x64-526477" alt="x64"></a>
-  <a href="https://dotnet.microsoft.com/zh-cn/download/dotnet/10.0"><img src="https://img.shields.io/badge/.NET_Desktop-10-6747B9?logo=dotnet&amp;logoColor=white" alt=".NET Desktop 10"></a>
-  <a href="https://github.com/Leon0555/Winflux/releases/latest"><img src="https://img.shields.io/github/v/release/Leon0555/Winflux?label=Release&amp;color=E86631" alt="最新版"></a><br>
   <a href="https://github.com/Leon0555/Winflux/actions/workflows/routing.yml"><img src="https://img.shields.io/github/actions/workflow/status/Leon0555/Winflux/routing.yml?branch=main&amp;label=Routing%20CI&amp;logo=githubactions&amp;logoColor=white" alt="Routing CI"></a>
-  <a href="https://github.com/Leon0555/Winflux/releases"><img src="https://img.shields.io/github/downloads/Leon0555/Winflux/total?label=Downloads&amp;color=168071" alt="GitHub 发布附件累计下载量" title="所有版本的发布附件累计下载量"></a>
-  <a href="https://github.com/Leon0555/Winflux/stargazers"><img src="https://img.shields.io/github/stars/Leon0555/Winflux?style=flat&amp;label=Stars&amp;logo=github&amp;color=B77416" alt="GitHub Stars"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MPL_2.0-536177" alt="MPL 2.0"></a>
 </p>
 
