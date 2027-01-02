@@ -6,29 +6,32 @@
 </h1>
 
 <p align="center">
-  <strong>让不同应用同时使用不同代理</strong><br>
-  Windows 11 x64 &nbsp;·&nbsp; 2.0.1 &nbsp;·&nbsp; <a href="LICENSE">MPL 2.0</a>
+  <strong>让不同应用同时使用不同代理</strong>
 </p>
 
 <p align="center">
-  <a href="https://github.com/Leon0555/Winflux/actions/workflows/routing.yml"><img src="https://github.com/Leon0555/Winflux/actions/workflows/routing.yml/badge.svg?branch=main" alt="Routing CI"></a>
+  <a href="docs/guide.md#安装与覆盖升级"><img src="https://img.shields.io/badge/Windows-11-1976D2" alt="Windows 11"></a>
+  <a href="docs/guide.md#安装与覆盖升级"><img src="https://img.shields.io/badge/Arch-x64-526477" alt="x64"></a>
+  <a href="https://dotnet.microsoft.com/zh-cn/download/dotnet/10.0"><img src="https://img.shields.io/badge/.NET_Desktop-10-6747B9?logo=dotnet&amp;logoColor=white" alt=".NET Desktop 10"></a>
+  <a href="https://github.com/Leon0555/Winflux/releases/latest"><img src="https://img.shields.io/github/v/release/Leon0555/Winflux?label=Release&amp;color=E86631" alt="最新版"></a><br>
+  <a href="https://github.com/Leon0555/Winflux/actions/workflows/routing.yml"><img src="https://img.shields.io/github/actions/workflow/status/Leon0555/Winflux/routing.yml?branch=main&amp;label=Routing%20CI&amp;logo=githubactions&amp;logoColor=white" alt="Routing CI"></a>
+  <a href="https://github.com/Leon0555/Winflux/releases"><img src="https://img.shields.io/github/downloads/Leon0555/Winflux/total?label=Downloads&amp;color=168071" alt="GitHub 发布附件累计下载量" title="所有版本的发布附件累计下载量"></a>
+  <a href="https://github.com/Leon0555/Winflux/stargazers"><img src="https://img.shields.io/github/stars/Leon0555/Winflux?style=flat&amp;label=Stars&amp;logo=github&amp;color=B77416" alt="GitHub Stars"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MPL_2.0-536177" alt="MPL 2.0"></a>
 </p>
 
 <p align="center">
   <a href="https://github.com/Leon0555/Winflux/releases/download/v2.0.1/Winflux-2.0.1-win11-x64-setup.exe"><strong>下载 Winflux 2.0.1</strong></a> &nbsp;·&nbsp;
   <a href="CHANGELOG.md">更新日志</a> &nbsp;·&nbsp;
   <a href="#快速开始">快速开始</a> &nbsp;·&nbsp;
-  <a href="docs/screenshots.md">界面预览</a> &nbsp;·&nbsp;
+  <a href="#界面预览">界面预览</a> &nbsp;·&nbsp;
   <a href="#代理范围">代理范围</a> &nbsp;·&nbsp;
   <a href="docs/guide.md">使用指南</a>
 </p>
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/overview-dark.png">
-  <img src="docs/images/overview-light.png" width="100%" alt="Winflux 2.0 概览。Edge 和 OneNote 使用不同代理，Windows Terminal 直连。">
-</picture>
+<a href="docs/images/sunset/overview.png"><img src="docs/images/sunset/overview.png" width="100%" alt="Winflux 2.0.1 落日深色模式概览。Edge 和 OneNote 使用不同代理，Windows Terminal 直连。"></a>
 
-<p align="center"><sub>示例配置 · Edge 走办公代理，OneNote 走开发专线，Windows Terminal 直连。</sub></p>
+<p align="center"><sub>落日 · 深色　｜　示例配置中，Edge 走办公代理，OneNote 走开发专线，Windows Terminal 直连。</sub></p>
 
 用 Winflux，你可以在 Windows 11 上为每个应用单独选择线路。支持 HTTP、HTTPS 和 SOCKS5 代理，也可以直连或阻止联网。没有配置规则的应用照常联网。Winflux 不改系统代理，不使用 TUN，也不解密 HTTPS。
 
@@ -39,7 +42,7 @@
 - **换线前看清影响。** 选好新线路，列表仍会显示当前线路。底部列出待应用的更改，你可以确认或撤销。换线后，在「连接」里能看到标有「换线前」的记录。
 - **窗口随空间调整。** 窄窗口下侧栏自动收起，也可以手动切换。「落日」和「海洋」两套主题都支持浅色、深色和跟随系统。
 
-[查看 2.0 的八个使用场景](docs/screenshots.md) · [查看 2.0.1 发布说明](https://github.com/Leon0555/Winflux/releases/tag/v2.0.1)
+[查看 2.0.1 发布说明](https://github.com/Leon0555/Winflux/releases/tag/v2.0.1)
 
 ## 快速开始
 
@@ -63,6 +66,37 @@ Windows 打包应用升级换了路径，或应用启动了新的后台助手，
 假设 Edge 正通过「办公代理」下载文件。在「规则」里把 Edge 切到「备用代理」，点击「应用 1 项更改」。确认生效后，**原下载连接继续走办公代理，Edge 新建的连接走备用代理**。OneNote 的线路不变。[查看换线前后](docs/screenshots.md#运行中换线)
 
 代理未启动时，编辑完成后自动保存。关闭主窗口后，代理会继续运行。要同时停止代理并退出客户端，请右键托盘图标，选择「停止代理并退出」。
+
+## 界面预览
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <strong>测试代理</strong><br>
+      <sub>分别测试 HTTPS、SOCKS5 和 HTTP 线路。</sub><br><br>
+      <a href="docs/images/sunset/proxies.png"><img src="docs/images/sunset/proxies.png" width="100%" alt="代理列表显示三条示例线路的协议、地址和测试结果。"></a>
+    </td>
+    <td width="50%" valign="top">
+      <strong>批量添加应用</strong><br>
+      <sub>同时选中 Excel 和 Word，指定办公代理。</sub><br><br>
+      <a href="docs/images/sunset/add-app.png"><img src="docs/images/sunset/add-app.png" width="100%" alt="添加应用窗口已选中 Excel 和 Word，准备添加两条规则。"></a>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <strong>运行中换线</strong><br>
+      <sub>把 Edge 切到备用代理，应用前可以撤销。</sub><br><br>
+      <a href="docs/images/sunset/apply.png"><img src="docs/images/sunset/apply.png" width="100%" alt="Edge 当前使用办公代理，底部列出一项待应用的线路变更。"></a>
+    </td>
+    <td width="50%" valign="top">
+      <strong>核对连接</strong><br>
+      <sub>新连接走备用代理，旧记录标有「换线前」。</sub><br><br>
+      <a href="docs/images/sunset/connections.png"><img src="docs/images/sunset/connections.png" width="100%" alt="连接页显示 Edge 换线前后的握手记录，OneNote 仍走开发专线。"></a>
+    </td>
+  </tr>
+</table>
+
+以上截图使用示例数据，点击可查看原图。[查看「落日」浅色和「海洋」深色的完整图库](docs/screenshots.md)
 
 ## 代理范围
 
