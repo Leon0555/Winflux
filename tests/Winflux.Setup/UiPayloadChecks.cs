@@ -12,7 +12,7 @@ namespace Winflux.Setup
     internal static class PackagePins
     {
         internal const int Count = 19;
-        internal const string Version = "2026.12.24.14", Release = "2.0.0", Layout = "";
+        internal const string Version = "2027.01.02.1", Release = "2.0.1", Layout = "";
         internal const string Desktop = "", UiArchive = "", Maintenance = "";
         internal const string Manifest = "1000000000000000000000000000000000000000000000000000000000000001";
         internal const string Broker = "2000000000000000000000000000000000000000000000000000000000000002";

@@ -84,6 +84,9 @@ namespace Winflux.Setup
         // 2026.12.24.13, the last preview before the public 2.0.0 build.
         const string Preview200DManifest = "568B44249871CB77A4C9C674CA12560AE827E14B4FA49A88DFFF56DAC896372F";
         const string Preview200DMaintenance = "B383B1F195271DAEEEBF35CA919A0EF85F6497817F3399A33257FD6D869897AC";
+        // Public 2.0.0, build 2026.12.24.14.
+        const string Release200Manifest = "CD61327D373176A06D91364DCEEBA45AA75745125AC7D2E8EFC1EFEB80DCF1A0";
+        const string Release200Maintenance = "7C57F458E58CCF1EEAE9815C5320428414B6BF1033AB00B40D891785283DB605";
 
         // Bind each supported predecessor to both its complete payload and its cached installer.
         // A saved configuration receipt alone is not authority to overwrite an installation.
@@ -118,10 +121,14 @@ namespace Winflux.Setup
                 (manifest == Preview200Manifest && cache == Preview200Package) ||
                 (manifest == Preview200BManifest && cache == Preview200BPackage) ||
                 (manifest == Preview200CManifest && cache == Preview200CMaintenance) ||
-                (manifest == Preview200DManifest && cache == Preview200DMaintenance);
+                (manifest == Preview200DManifest && cache == Preview200DMaintenance) ||
+                (manifest == Release200Manifest && cache == Release200Maintenance);
         }
         static void CheckUpgradePolicy()
         {
+            Require(CanUpgrade(Release200Manifest, Release200Maintenance) &&
+                !CanUpgrade(Release200Manifest, Preview200DMaintenance) && !CanUpgrade(Preview200DManifest, Release200Maintenance) &&
+                !CanUpgrade(Release200Manifest, "6F631ACE9B4B0C928697B3A2258F7CCF6E78C5836633CCB3477EE6F4F4B9B0CA"));
             Require(CanUpgrade(Preview200DManifest, Preview200DMaintenance) &&
                 !CanUpgrade(Preview200DManifest, Preview200CMaintenance) && !CanUpgrade(Preview200CManifest, Preview200DMaintenance) &&
                 !CanUpgrade(Preview200DManifest, "51E29FF712D9CCA01E20F4165D60DD3422CBD9276D04362389BFF2F4EAB382B0"));

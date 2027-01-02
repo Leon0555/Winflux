@@ -50,26 +50,46 @@ internal sealed partial class Program : IDisposable
         var menu = tray.ContextMenuStrip = new Forms.ContextMenuStrip();
         menu.Items.Add("打开 Winflux", null, (_, _) => Activate());
         AttachTrayControls(menu);
-        menu.Items.Add("退出 Winflux", null, (_, _) => Exit());
     }
 
     bool Current(WindowSession source) => !exiting && ui == source && !source.Closing;
 
-    void Exit()
+    async Task Exit(Guid? menuRun)
     {
-        if (exiting) return;
-        if (editing || ui is { Ready: true, Pending: true, Closing: false })
+        if (exiting || editing) return;
+        editing = true;
+        readGeneration++;
+        try
         {
-            Activate();
-            if (Forms.MessageBox.Show(ui, "仍有编辑或保存结果未确认。退出后不能恢复未保存的内容，确定退出？",
-                tray.Text, Forms.MessageBoxButtons.YesNo, Forms.MessageBoxIcon.Warning,
-                Forms.MessageBoxDefaultButton.Button2) != Forms.DialogResult.Yes)
+            bool confirmedDraft = ui is { Ready: true, Pending: true, Closing: false };
+            if (confirmedDraft && !ConfirmDiscard()) return;
+            if (!await Task.Run(() => new ServiceControl(daily).ConfirmStoppedForExit(menuRun)))
+            {
+                Forms.MessageBox.Show("无法确认代理已停止，Winflux 未退出。请在概览中核查状态后重试。",
+                    "Winflux", Forms.MessageBoxButtons.OK, Forms.MessageBoxIcon.Warning);
                 return;
+            }
+            // The window can acquire an unsaved draft while the service is stopping.
+            if (!confirmedDraft && ui is { Ready: true, Pending: true, Closing: false } && !ConfirmDiscard())
+                return;
+            exiting = true;
+            pathTimer.Stop();
+            if (ui == null) app.Shutdown();
+            else ui.Close();
         }
-        exiting = true;
-        pathTimer.Stop();
-        if (ui == null) app.Shutdown();
-        else ui.Close();
+        finally
+        {
+            editing = false;
+            readGeneration++;
+        }
+    }
+
+    bool ConfirmDiscard()
+    {
+        Activate();
+        return Forms.MessageBox.Show(ui, "仍有编辑或保存结果未确认。退出后不能恢复未保存的内容，确定退出？",
+            tray.Text, Forms.MessageBoxButtons.YesNo, Forms.MessageBoxIcon.Warning,
+            Forms.MessageBoxDefaultButton.Button2) == Forms.DialogResult.Yes;
     }
 
     async void Activate()

@@ -117,7 +117,11 @@ internal sealed partial class Program
         };
         var item = new Forms.ToolStripMenuItem("读取后台中…") { Enabled = false };
         menu.Items.Add(item);
+        menu.Items.Add(new Forms.ToolStripSeparator());
+        var quit = new Forms.ToolStripMenuItem("退出 Winflux") { Enabled = false };
+        menu.Items.Add(quit);
         ServiceEditor.Command? pending = null;
+        quit.Click += async (_, _) => await Exit(pending?.op == "daily.stop" ? pending.runId : null);
         int generation = 0;
         menu.Closed += (_, _) => generation++;
         menu.Opened += async (_, _) =>
@@ -126,6 +130,8 @@ internal sealed partial class Program
             pending = null;
             item.Enabled = false;
             item.Text = "读取后台中…";
+            quit.Enabled = false;
+            quit.Text = "退出 Winflux";
             try
             {
                 var state = await Task.Run(() => new ServiceControl(daily).Read());
@@ -137,6 +143,8 @@ internal sealed partial class Program
                     return;
                 item.Text = stop ? "停止代理" : start ? "启动代理" : "查看运行状态";
                 item.Enabled = !editing;
+                quit.Text = stop ? "停止代理并退出" : "退出 Winflux";
+                quit.Enabled = !editing;
                 if (stop || start)
                     pending = new(stop ? "daily.stop" : "daily.start", Guid.NewGuid(),
                     state.SavedRevision.ToString(System.Globalization.CultureInfo.InvariantCulture), runId: state.RunId);
@@ -147,6 +155,7 @@ internal sealed partial class Program
                 {
                     item.Text = "查看运行状态";
                     item.Enabled = true;
+                    quit.Enabled = !editing;
                 }
             }
         };

@@ -14,9 +14,17 @@ internal static class EditorChecks
         public bool LoseSaveReply;
         public int Saves;
         public bool FailNextApply;
+        public bool FailRead, FailStop;
+        public int Stops;
         public int Applies;
         public async Task<byte[]> Exchange(byte[] request){
             var op=RoutingStore.Parse<ExperimentalRequest>(request).Operation;
+            if (op == "get_state" && FailRead) throw new IOException();
+            if (op == "stop")
+            {
+                Stops++;
+                if (FailStop) throw new IOException();
+            }
             if(op=="apply"){
                 Applies++;
                 if(FailNextApply){FailNextApply=false;throw new IOException();}
@@ -138,6 +146,11 @@ internal static class EditorChecks
             void Check(bool ok,string name){if(!ok)throw new Exception(name);Console.WriteLine("PASS "+name);}
             await TestUpdates(Check);
             var beforeFirstRun=store.Read();
+            var idleExit = new ServiceControl(new RoutingClient(transport));
+            Check(await idleExit.ConfirmStoppedForExit(null) && transport.Stops == 0, "idle exit sends no stop");
+            transport.FailRead = true;
+            Check(!await idleExit.ConfirmStoppedForExit(null), "unavailable service keeps tray open");
+            transport.FailRead = false;
             var cold=new DailyConnectionsResult{Availability=DailyConnectionAvailability.Unavailable,Epoch=Guid.NewGuid(),ThroughSequence=0,Connections=[]};
             Check(ServiceSnapshot.Project(beforeFirstRun,cold) is {recordsNotStarted:true,recordsAvailable:false},"unused service has not begun collection");
             var past=beforeFirstRun with{RunId=Guid.NewGuid(),State=ExperimentalRunState.Stopped};
@@ -212,7 +225,8 @@ internal static class EditorChecks
             },()=>new(50,100),store.VerifyTerminal,publications:new(store,Owner,DailyApplyIntegrationChecks.Resolve));
             var recent=new RecentConnections();
             var broker=new RoutingBroker(Owner,store,runtime,recent:recent);
-            var controller=new ServiceControl(new RoutingClient(new Transport(broker)));
+            var session = new Transport(broker);
+            var controller=new ServiceControl(new RoutingClient(session));
             try{
                 var start=await controller.Execute(new("daily.start",Guid.NewGuid(),"6"));
                 Check(start.status=="started"&&start.view?.applied==0,"start readback: "+start.status);
@@ -267,9 +281,18 @@ internal static class EditorChecks
                 var applied=await controller.Execute(apply with{requestId=Guid.NewGuid(),revision=denied.view!.revision});
                 Check(applied.status=="applied"&&applied.view?.applied==1&&applied.view.config.rules[0].route=="block"&&
                     applied.view.operation==applied.operation&&applied.view.publication!=original.publication,"apply readback: "+applied.status);
-                var stopped=await controller.Execute(stop);
-                Check(stopped.status=="stopped"&&store.Read().State==ExperimentalRunState.Stopped&&lifecycle.Unloads==1,
-                    "stop verified despite stale editor revision: "+stopped.status);
+                Check(!await controller.ConfirmStoppedForExit(null) &&
+                      !await controller.ConfirmStoppedForExit(Guid.NewGuid()) && session.Stops == 0,
+                    "stale tray exit cannot stop a different run");
+                session.FailStop = true;
+                Check(!await controller.ConfirmStoppedForExit(run) && session.Stops == 1 &&
+                      store.Read().State == ExperimentalRunState.Running, "failed stop retains client without resubmitting");
+                session.FailStop = false;
+                Check(await controller.ConfirmStoppedForExit(run) &&
+                      store.Read().State == ExperimentalRunState.Stopped && lifecycle.Unloads == 1,
+                    "stop and exit verified despite stale editor revision");
+                Check(await controller.ConfirmStoppedForExit(null) && await controller.ConfirmStoppedForExit(run) &&
+                      session.Stops == 2, "already stopped exits without another stop");
             }finally{await broker.ShutdownAsync().WaitAsync(TimeSpan.FromSeconds(5));}
             await PathUpdateChecks.Run(root,Owner,draft,Check);
         }finally{if(File.Exists(file))File.Delete(file);}

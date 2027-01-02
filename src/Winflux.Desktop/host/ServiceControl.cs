@@ -47,6 +47,25 @@ internal sealed class ServiceControl(RoutingClient client, AppPathUpdates? paths
     internal static bool CanStart(DailyRoutingState s) => s.State is ExperimentalRunState.Idle or ExperimentalRunState.Stopped
         && s.SavedRevision > 0 && s.SavedConfiguration?.Rules.Any(r => r.Enabled) == true;
 
+    // A plain Exit must never stop a run that started after the menu opened.
+    internal async Task<bool> ConfirmStoppedForExit(Guid? menuRun)
+    {
+        if (menuRun is Guid run)
+        {
+            var result = await Execute(new("daily.stop", Guid.NewGuid(), "0", runId: run));
+            return result.status == "stopped" ||
+                result is { status: "conflict", view.state: "Stopped" } && result.view.runId == run;
+        }
+        try
+        {
+            return (await Read()).State is ExperimentalRunState.Idle or ExperimentalRunState.Stopped;
+        }
+        catch (Exception)
+        {
+            return false;
+        }
+    }
+
     static Result Reply(string status, DailyRoutingState s, Guid? op = null) => new(status, view: ServiceSnapshot.Project(s, null), operation: op);
     // Only called after the service has confirmed the exact configuration. Do not
     // send directories, proxy endpoints or account information to a notification.

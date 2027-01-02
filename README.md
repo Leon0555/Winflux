@@ -7,7 +7,7 @@
 
 <p align="center">
   <strong>让不同应用同时使用不同代理</strong><br>
-  Windows 11 x64 &nbsp;·&nbsp; 2.0.0 &nbsp;·&nbsp; <a href="LICENSE">MPL 2.0</a>
+  Windows 11 x64 &nbsp;·&nbsp; 2.0.1 &nbsp;·&nbsp; <a href="LICENSE">MPL 2.0</a>
 </p>
 
 <p align="center">
@@ -15,7 +15,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Leon0555/Winflux/releases/download/v2.0.0/Winflux-2.0.0-win11-x64-setup.exe"><strong>下载 Winflux 2.0.0</strong></a> &nbsp;·&nbsp;
+  <a href="https://github.com/Leon0555/Winflux/releases/download/v2.0.1/Winflux-2.0.1-win11-x64-setup.exe"><strong>下载 Winflux 2.0.1</strong></a> &nbsp;·&nbsp;
   <a href="CHANGELOG.md">更新日志</a> &nbsp;·&nbsp;
   <a href="#快速开始">快速开始</a> &nbsp;·&nbsp;
   <a href="docs/screenshots.md">界面预览</a> &nbsp;·&nbsp;
@@ -34,19 +34,20 @@
 
 ## 2.0 有哪些变化？
 
+- **退出时停止代理。** 从 2.0.1 起，选择托盘菜单的「停止代理并退出」后，Winflux 会等到确认代理已停止再退出。如果无法确认，托盘图标会保留，方便核查和重试。
 - **找规则更快。** 后台助手跟在主程序下方，可以一起折叠。按 `Ctrl + F` 搜应用、路径或线路，鼠标悬停在应用名上就能看到完整路径。
 - **换线前看清影响。** 选好新线路，列表仍会显示当前线路。底部列出待应用的更改，你可以确认或撤销。换线后，在「连接」里能看到标有「换线前」的记录。
 - **窗口随空间调整。** 窄窗口下侧栏自动收起，也可以手动切换。「落日」和「海洋」两套主题都支持浅色、深色和跟随系统。
 
-[查看 2.0 的八个使用场景](docs/screenshots.md) · [查看发布说明](https://github.com/Leon0555/Winflux/releases/tag/v2.0.0)
+[查看 2.0 的八个使用场景](docs/screenshots.md) · [查看 2.0.1 发布说明](https://github.com/Leon0555/Winflux/releases/tag/v2.0.1)
 
 ## 快速开始
 
-**[下载 Windows 11 x64 安装包](https://github.com/Leon0555/Winflux/releases/download/v2.0.0/Winflux-2.0.0-win11-x64-setup.exe)** · [SHA-256 校验文件](https://github.com/Leon0555/Winflux/releases/download/v2.0.0/SHA256SUMS.txt) · [安装与升级](docs/guide.md#安装与覆盖升级)
+**[下载 Windows 11 x64 安装包](https://github.com/Leon0555/Winflux/releases/download/v2.0.1/Winflux-2.0.1-win11-x64-setup.exe)** · [SHA-256 校验文件](https://github.com/Leon0555/Winflux/releases/download/v2.0.1/SHA256SUMS.txt) · [安装与升级](docs/guide.md#安装与覆盖升级)
 
 请自备代理服务。安装包约 99 MiB，内含 Electron，未签名。缺少 [.NET 10 桌面运行时（x64）](https://dotnet.microsoft.com/zh-cn/download/dotnet/10.0) 时，安装器会引导你前往微软官网下载。
 
-> **从 1.0 升级**　先停止代理，右键托盘图标选择「退出 Winflux」，用原 Windows 账号运行安装包并点击「立即更新」。无需先卸载，代理和规则都会保留。
+> **从 2.0.0 或 1.0 升级**　先停止代理，右键托盘图标选择「退出 Winflux」，用原 Windows 账号运行安装包并点击「立即更新」。无需先卸载，代理和规则都会保留。
 
 1. **添加代理**　在「代理」里填写地址、端口和协议。首次添加时确认代理范围，自动保存后点「测试」。
 2. **选择线路**　打开「规则 → 添加应用」，搜索应用，或拖入 `.exe`、`.lnk` 文件。可一次为多个应用选择同一条线路。
@@ -61,7 +62,7 @@ Windows 打包应用升级换了路径，或应用启动了新的后台助手，
 
 假设 Edge 正通过「办公代理」下载文件。在「规则」里把 Edge 切到「备用代理」，点击「应用 1 项更改」。确认生效后，**原下载连接继续走办公代理，Edge 新建的连接走备用代理**。OneNote 的线路不变。[查看换线前后](docs/screenshots.md#运行中换线)
 
-代理未启动时，编辑完成后自动保存。关闭窗口不会停止代理。需要停止时，请在「概览」或托盘菜单操作。
+代理未启动时，编辑完成后自动保存。关闭主窗口后，代理会继续运行。要同时停止代理并退出客户端，请右键托盘图标，选择「停止代理并退出」。
 
 ## 代理范围
 

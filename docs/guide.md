@@ -2,18 +2,18 @@
 
 # 使用指南
 
-适用于 **Winflux 2.0.0**，构建号 `2026.12.24.14`。查看[更新日志](../CHANGELOG.md)或[完整窗口截图](screenshots.md)。
+适用于 **Winflux 2.0.1**，构建号 `2027.01.02.1`。查看[更新日志](../CHANGELOG.md)或[完整窗口截图](screenshots.md)。
 
 [安装与升级](#安装与覆盖升级) · [代理认证](#代理与认证) · [应用规则](#应用和路径) · [换线](#保存与应用) · [窗口和托盘](#窗口和托盘) · [DNS](#dns-查询) · [连接排查](#连接排查) · [检查更新](#检查更新)
 
 ## 安装与覆盖升级
 
-支持 Windows 11 x64。请自备代理服务。[下载 Winflux 2.0.0 安装包](https://github.com/Leon0555/Winflux/releases/download/v2.0.0/Winflux-2.0.0-win11-x64-setup.exe) · [发布说明](https://github.com/Leon0555/Winflux/releases/tag/v2.0.0) · [SHA256SUMS.txt](https://github.com/Leon0555/Winflux/releases/download/v2.0.0/SHA256SUMS.txt)
+支持 Windows 11 x64。请自备代理服务。[下载 Winflux 2.0.1 安装包](https://github.com/Leon0555/Winflux/releases/download/v2.0.1/Winflux-2.0.1-win11-x64-setup.exe) · [发布说明](https://github.com/Leon0555/Winflux/releases/tag/v2.0.1) · [SHA256SUMS.txt](https://github.com/Leon0555/Winflux/releases/download/v2.0.1/SHA256SUMS.txt)
 
 安装包约 99 MiB。2.0 随包提供 Electron，无需另装 WebView2。安装器未签名。建议在下载目录打开 PowerShell，计算安装包的 SHA-256，与发布页中的值逐位核对。若不一致，请勿运行。
 
 ```powershell
-Get-FileHash -Algorithm SHA256 .\Winflux-2.0.0-win11-x64-setup.exe
+Get-FileHash -Algorithm SHA256 .\Winflux-2.0.1-win11-x64-setup.exe
 ```
 
 ### 首次安装
@@ -28,12 +28,12 @@ Get-FileHash -Algorithm SHA256 .\Winflux-2.0.0-win11-x64-setup.exe
 
 ### 覆盖升级
 
-从 1.0.0 或公开的 1.0 预发布版升级时，无需先卸载。默认沿用已选择的客户端目录。早期版本的 `WinfluxExperimental` 目录会迁移到 `C:\Program Files\Winflux`。需要换盘时可在「自定义安装」中选择新位置。
+从 2.0.0、1.0.0 或公开的 1.0 预发布版升级时，无需先卸载。默认沿用已选择的客户端目录。早期版本的 `WinfluxExperimental` 目录会迁移到 `C:\Program Files\Winflux`。需要换盘时可在「自定义安装」中选择新位置。
 
 1. 先应用或撤销待处理的编辑。停止代理，等到「概览」显示「代理未启动」。如果状态未知，先点「重新核查」。
 2. 右键托盘图标，选择「退出 Winflux」。仅关闭窗口仍会保留托盘。
 3. 用原 Windows 账号运行新版安装包，确认客户端位置和快捷方式选项，点击「立即更新」。升级会重启后台服务，保留代理、规则和已确认的代理范围。
-4. 打开「设置 → 关于」，核对版本为 **Winflux 2.0.0**，构建号为 `2026.12.24.14`。在「规则」中检查各应用的线路。如果此前开启了「打开 Winflux 时自动启动代理」，请留意概览中的运行状态。
+4. 打开「设置 → 关于」，核对版本为 **Winflux 2.0.1**，构建号为 `2027.01.02.1`。在「规则」中检查各应用的线路。如果此前开启了「打开 Winflux 时自动启动代理」，请留意概览中的运行状态。
 
 安装器拒绝覆盖时，请记录提示和错误代码，保留原安装目录与配置。不要手动删除服务、驱动或数据库。
 
@@ -105,7 +105,9 @@ Get-FileHash -Algorithm SHA256 .\Winflux-2.0.0-win11-x64-setup.exe
 
 - **收起侧栏**　点「设置」旁的按钮只保留图标，再点一次即可展开。窗口较窄时侧栏可自动收起。悬停在图标上能看到菜单名称。
 - **调节外观**　在「设置 → 外观」选择「落日」或「海洋」，明暗模式可选「系统」「浅色」或「深色」。品牌图标保持橙色。
-- **关闭与退出**　关闭主窗口不会停止代理。双击托盘图标可以恢复窗口。要停用代理，请在「概览」或托盘菜单操作，并等待状态确认。
+- **关闭窗口**　点「×」后代理继续运行，双击托盘图标可以恢复窗口。
+- **停止代理**　在「概览」或托盘菜单选择「停止代理」，客户端会保留在托盘中。
+- **退出 Winflux**　从 2.0.1 起，代理运行时选择托盘菜单的「停止代理并退出」。确认停止后，客户端才会退出。如果无法确认，托盘图标会保留，请打开「概览」核查后重试。代理未启动时，直接选择「退出 Winflux」。使用 2.0.0 或更早版本时，请先手动停止代理再退出。
 - **找回快捷方式**　从开始菜单打开 Winflux，或在客户端安装目录中双击 `Winflux.exe`。不要单独启动 `UI\Winflux.UI.exe`。可右键单击 `Winflux.exe`，选择「显示更多选项 → 发送到 → 桌面快捷方式」。
 
 ## DNS 查询
